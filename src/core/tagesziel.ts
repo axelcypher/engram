@@ -35,7 +35,7 @@ export function heute(l: Lage): Rest {
 
   // Angefangenes wird immer zu Ende gebracht.
   for (const f of p.faeden) {
-    if (stand.ausgesetzt(f.eintrag, f.faehigkeit, lerntag)) continue;
+    if (stand.ausgesetzt(f.eintrag, f.faehigkeit, lerntag) || stand.verschoben(f.eintrag, lerntag)) continue;
     const k = kosten(inhalt.eintrag(f.eintrag)!, f.faehigkeit);
     if (f.phase === 'einfuehrung') nimm(k.zeigen + k.uebung + k.erste, 3);
     else if (f.phase === 'uebung' || f.phase === 'nachfehler') nimm(k.uebung + k.erste, 2);

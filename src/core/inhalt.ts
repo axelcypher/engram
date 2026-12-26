@@ -182,7 +182,7 @@ export class Inhalt {
   pruefregel = (e: Eintrag, faehigkeit: string): Pruefregel => this.pruefregeln[this.deklaration(e, faehigkeit)?.antwortsprache ?? 'de'] ?? deutsch;
 
   /** Hat die andere Antwort dieselbe Frage? Dann ist sie „andere passende Antwort“. */
-  private gleicheFrage(a: Eintrag, b: Eintrag, faehigkeit: string, sinn?: number): boolean {
+  gleicheFrage(a: Eintrag, b: Eintrag, faehigkeit: string, sinn?: number): boolean {
     const norm = (s: string) => s.normalize('NFKC').toLowerCase().trim();
     const x = new Set(this.frage(a, faehigkeit, sinn).map(norm));
     return this.frage(b, faehigkeit).some((t) => x.has(norm(t)));

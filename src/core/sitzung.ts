@@ -92,7 +92,7 @@ export function faellige({ inhalt, stand, lerntag }: Pick<Lage, 'inhalt' | 'stan
     .filter((k) => {
       const e = inhalt.eintrag(k.eintrag);
       return k.faellig <= lerntag && k.letzter < lerntag && e && !e.entfallen && inhalt.regel(e, k.faehigkeit) && !e.ohne?.includes(k.faehigkeit)
-        && !stand.ausgesetzt(k.eintrag, k.faehigkeit, lerntag) && stand.einstellung('eintrag', k.eintrag, 'verschoben') !== lerntag;
+        && !stand.ausgesetzt(k.eintrag, k.faehigkeit, lerntag) && !stand.verschoben(k.eintrag, lerntag);
     })
     .map((k) => ({ k, r: stand.erinnerung(k, lerntag) }))
     .sort((a, b) => b.r - a.r || (a.k.eintrag < b.k.eintrag ? -1 : 1))
@@ -139,7 +139,7 @@ export function neueEintraege({ inhalt, stand, lerntag }: Pick<Lage, 'inhalt' | 
     const seit = stand.eingefuehrt.get(id);
     return seit && !stand.gekonnt.has(id) && tageZwischen(seit, lerntag) < VERSCHIEBEN_TAGE;
   });
-  const offen = inhalt.reihe.filter((e) => !stand.eingefuehrt.has(e.id) && !stand.ausgesetzt(e.id, undefined, lerntag) && stand.einstellung('eintrag', e.id, 'verschoben') !== lerntag);
+  const offen = inhalt.reihe.filter((e) => !stand.eingefuehrt.has(e.id) && !stand.ausgesetzt(e.id, undefined, lerntag) && !stand.verschoben(e.id, lerntag));
   const mit = offen.map((e) => ({ e, v: vorgezogen(e) }));
   const reihe = [...mit.filter((x) => x.v).sort((a, b) => (a.v > b.v ? -1 : a.v < b.v ? 1 : 0)), ...mit.filter((x) => !x.v)].map((x) => x.e);
   const jeArt = new Map<string, number>();
@@ -223,7 +223,7 @@ export function plane(l: Lage): Plan {
     const e = inhalt.eintrag(id);
     if (!e || e.entfallen || seit >= lerntag) continue;
     const leit = inhalt.leitend(e);
-    if (inhalt.regel(e, leit) && !stand.karten.has(kartenId(id, leit)) && !f.has(kartenId(id, leit)) && !stand.ausgesetzt(id, leit, lerntag)) nachholen.push({ eintrag: e, faehigkeit: leit });
+    if (inhalt.regel(e, leit) && !stand.karten.has(kartenId(id, leit)) && !f.has(kartenId(id, leit)) && !stand.ausgesetzt(id, leit, lerntag) && !stand.verschoben(id, lerntag)) nachholen.push({ eintrag: e, faehigkeit: leit });
   }
 
   const warten = wartende(l), menge = mengen(l, warten.length);
@@ -243,7 +243,7 @@ export function plane(l: Lage): Plan {
   const begonnen = new Set(tag.schritte.flatMap((x) => (x.typ === 'paarschau' || (x.typ === 'antwort' && x.daten.modus === 'paar') ? [x.daten.paar!] : [])));
   const uebbar = (id: string) => { const e = inhalt.eintrag(id); return !!e && !e.entfallen && !!inhalt.regel(e, inhalt.leitend(e)) && !stand.ausgesetzt(id, inhalt.leitend(e), lerntag); };
   const paare = [...stand.paare.values()]
-    .filter((p) => p.aktivSeit && !p.beendet && uebbar(p.a) && uebbar(p.b))
+    .filter((p) => p.aktivSeit && !p.beendet && uebbar(p.a) && uebbar(p.b) && (stand.eingefuehrt.has(p.a) || stand.eingefuehrt.has(p.b)) && paarbar(inhalt, inhalt.eintrag(p.a)!, inhalt.eintrag(p.b)!))
     .filter((p) => { const q = stand.paarfragen(p.schluessel, lerntag); return !begonnen.has(p.schluessel) || q.length < (q[0]?.paarVon ?? PAARFRAGEN); })
     .sort((a, b) => Number(begonnen.has(b.schluessel)) - Number(begonnen.has(a.schluessel)) || (a.aktivSeit! < b.aktivSeit! ? -1 : 1));
   const plaetze = s.paareTag - begonnen.size;
@@ -268,7 +268,7 @@ export function naechsteAufgabe(l: Lage): Aufgabe | null {
     const zweck: Zweck = f.phase === 'frei' ? 'nachfehler' : (f.phase as Zweck);
     return aufgabe(l, e, f.faehigkeit, zweck, f.phase === 'uebung' || f.phase === 'nachfehler', f.meide);
   };
-  const gestoppt = (f: Faden) => stand.ausgesetzt(f.eintrag, f.faehigkeit, lerntag) || stand.einstellung('eintrag', f.eintrag, 'verschoben') === lerntag;
+  const gestoppt = (f: Faden) => stand.ausgesetzt(f.eintrag, f.faehigkeit, lerntag) || stand.verschoben(f.eintrag, lerntag);
   const offen = p.faeden.filter((f) => !gestoppt(f)).sort(nachAb);
   const andere = <T,>(liste: T[], id: (x: T) => string): T | undefined => liste.find((x) => id(x) !== letzterEintrag);
 
@@ -417,6 +417,29 @@ function angebot(l: Lage, e: Eintrag, faehigkeit: string, typ: Aufgabentyp, rnd:
   return falsch.length ? mische([e.id, ...falsch.map((x) => x.id)], rnd) : null;
 }
 
+/** Fragen, in denen genau diese beiden als Antworten stehen können und nur eine davon stimmt. */
+const paarrichtungen = (inhalt: Inhalt, e: Eintrag, o: Eintrag) => inhalt.faehigkeiten(e).flatMap((f) => {
+  const id = inhalt.regel(e, f.id)?.neu.uebung.find((t) => inhalt.typ(t).art === 'auswahl' && !inhalt.typ(t).braucht?.includes('falscheTexte'));
+  return id && inhalt.faehigkeiten(o).some((x) => x.id === f.id) && !inhalt.gemeinsameAntwort(e, o, f.id) && !inhalt.gleicheFrage(e, o, f.id) ? [{ f: f.id, t: inhalt.typ(id) }] : [];
+}).slice(0, 2);
+
+/** Lassen sich die beiden im Vergleich üben? Nicht bei gleicher Antwort, gesperrter Beziehung oder ohne passende Auswahlfrage. */
+export const paarbar = (inhalt: Inhalt, a: Eintrag, b: Eintrag): boolean =>
+  a.id !== b.id && !inhalt.sperrt(a.id, b.id) && paarrichtungen(inhalt, a, b).length > 0 && paarrichtungen(inhalt, b, a).length > 0;
+
+/** Einträge, die heute noch etwas zu tun geben: fällig, nachzuholen oder angefangen. */
+export function heuteDran(l: Pick<Lage, 'inhalt' | 'stand' | 'lerntag'>): Set<string> {
+  const { inhalt, stand, lerntag } = l, aus = new Set(faellige(l).map((k) => k.eintrag));
+  const frei = (id: string, f: string) => !stand.ausgesetzt(id, f, lerntag) && !stand.verschoben(id, lerntag);
+  const f = faeden(inhalt, stand.tag(lerntag).schritte);
+  for (const x of f.values()) if (x.phase !== 'fertig' && frei(x.eintrag, x.faehigkeit)) aus.add(x.eintrag);
+  for (const [id, seit] of stand.eingefuehrt) {
+    const e = inhalt.eintrag(id), leit = e && inhalt.leitend(e);
+    if (e && leit && !e.entfallen && seit < lerntag && inhalt.regel(e, leit) && !stand.karten.has(kartenId(id, leit)) && !f.has(kartenId(id, leit)) && frei(id, leit)) aus.add(id);
+  }
+  return aus;
+}
+
 /** Paarübung: Gegenüberstellung, vier Fragen in gemischter Reihenfolge, wenn möglich eine Lücke. */
 function paaraufgabe(l: Lage, p: Paar): Aufgabe {
   const { inhalt, stand, lerntag } = l, fragen = stand.paarfragen(p.schluessel, lerntag);
@@ -431,11 +454,7 @@ function paaraufgabe(l: Lage, p: Paar): Aufgabe {
   const von = fragen[0]?.paarVon ?? PAARFRAGEN + (luecke ? 1 : 0);
   if (fragen.length >= PAARFRAGEN && luecke) return { art: 'lernen', zweck: 'paar', eintrag: luecke.e, faehigkeit: luecke.f, typ: luecke.t, kontext: luecke.k, paar: p, paarVon: von };
 
-  const richtungen = (e: Eintrag) => inhalt.faehigkeiten(e).flatMap((f) => {
-    const id = inhalt.regel(e, f.id)?.neu.uebung.find((t) => inhalt.typ(t).art === 'auswahl' && !inhalt.typ(t).braucht?.includes('falscheTexte'));
-    return id ? [{ f: f.id, t: inhalt.typ(id) }] : [];
-  }).slice(0, 2);
-  const liste = mische(beide.flatMap((e) => { const r = richtungen(e); return [0, 1].map((i) => ({ e, r: r[i % r.length]! })); }), zufall(lerntag, p.schluessel));
+  const liste = mische(beide.flatMap((e) => { const r = paarrichtungen(inhalt, e, e === beide[0] ? beide[1] : beide[0]); return [0, 1].map((i) => ({ e, r: r[i % r.length]! })); }), zufall(lerntag, p.schluessel));
   const q = liste[Math.min(fragen.length, liste.length - 1)]!;
   return { art: 'lernen', zweck: 'paar', eintrag: q.e, faehigkeit: q.r.f, typ: q.r.t, angebot: mische([p.a, p.b], zufall(lerntag, p.schluessel, fragen.length)), paar: p, paarVon: von };
 }

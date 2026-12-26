@@ -224,6 +224,8 @@ function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre }: Rahmen 
   // Der Graph liegt über der Aufgabe, damit es danach an derselben Stelle weitergeht.
   const [graph, setGraph] = useState<string | null>(null);
   const verbunden = inhalt.beziehungenVon(a.eintrag.id).length > 0 || [...lager.lage().stand.paare.values()].some((p) => p.aktivSeit && !p.beendet && (p.a === a.eintrag.id || p.b === a.eintrag.id));
+  // Frisch gelesen: Die Notiz kann gerade auf der Seite des Eintrags entstanden sein
+  const notiz = lager.lage().inhalt.eintrag(a.eintrag.id)?.notiz;
   const zeigeGraph = () => { beruehre(); halt(); history.pushState({ graph: true }, ''); setGraph(a.eintrag.id); };
   useEffect(() => { const f = () => setGraph(null); addEventListener('popstate', f); return () => removeEventListener('popstate', f); }, []);
   const lagen = useRef<HTMLDivElement>(null);
@@ -252,7 +254,7 @@ function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre }: Rahmen 
     if (c === 't') return tu(() => ton(gezeigt ? bild.ton[0]?.zu : tonJetzt));
     if (c === 'k' && einf) return tu(() => void fuehreEin('kenne'));
     if (c === 'k' && phase === 'fertig') return tu(korrigiere);
-    if (c === 'g' && offen && verbunden) return tu(zeigeGraph);
+    if (c === 'g' && offen) return tu(zeigeGraph);
     if (phase !== 'frage') return;
     if (auswahl && /^[1-4]$/.test(c)) return tu(() => { const o = a.angebot![Number(c) - 1]; if (o) waehle(o); });
     if (aufdecken && gezeigt && (c === '1' || c === '2')) return tu(() => void selbst(c === '1'));
@@ -342,6 +344,7 @@ function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre }: Rahmen 
               <div class="klammer"><span lang={bild.beispiel.lang} class="satz2 rb"><Satz segmente={bild.beispiel.segmente} zielklasse={bild.zielklasse} /></span>{bild.beispiel.text && <p class="de klein">{bild.beispiel.text}</p>}</div>
             </Abschnitt>
           )}
+          {loesungOffen && !raten && notiz && <Abschnitt label="Notiz"><div class="klammer"><p class="de erl">{notiz}</p></div></Abschnitt>}
           {loesungOffen && !raten && bild.erlaeuterungen.map((x) => <Abschnitt key={x.label} label={x.label}><div class="klammer"><p class="de erl">{x.text}</p></div></Abschnitt>)}
           {loesungOffen && !raten && bild.ton.length > 0 && (
             <Abschnitt label="Aussprache">
@@ -368,7 +371,7 @@ function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre }: Rahmen 
           {loesungOffen && bild.verwandt.length > 0 && !raten && (
             <div class="tags">{bild.verwandt.map((v) => <span key={v.id} class={`rand ${v.klasse}`}><i>{v.art}</i><span lang={v.lang}>{v.titel}</span> {v.text}</span>)}</div>
           )}
-          <div class={`tags ${bild.zielklasse}`}>{bild.marken.map((m) => <span key={m} class="tag">{m}</span>)}{offen && verbunden && <button type="button" class="link imgraph" onClick={zeigeGraph}>Verwandte im Graph zeigen<kbd>G</kbd></button>}</div>
+          <div class={`tags ${bild.zielklasse}`}>{bild.marken.map((m) => <span key={m} class="tag">{m}</span>)}{offen && <button type="button" class="link imgraph" onClick={zeigeGraph}>{verbunden ? 'Verwandte und Notiz' : 'Notiz und mehr'}<kbd>G</kbd></button>}</div>
         </div>
       </div>
       {graph && <div class="ueberlage" ref={lagen} tabIndex={-1}><Graph lager={lager} dunkel={dunkel} start={graph} zurueck={() => history.back()} /></div>}

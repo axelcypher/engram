@@ -6,12 +6,13 @@ import { Graph } from './Graph.tsx';
 import { Heute } from './Heute.tsx';
 import type { Lager } from './lager.ts';
 import { Lernen } from './Lernen.tsx';
+import { Liste } from './Liste.tsx';
 import { Lizenzen } from './Lizenzen.tsx';
 import { Mond, Sonne } from './teile.tsx';
 import { lade } from './ton.ts';
 
-type Ansicht = 'heute' | 'lernen' | 'abschluss' | 'graph' | 'einstellungen' | 'lizenzen';
-const PFADE: Record<Ansicht, string> = { heute: '/', lernen: '/lernen', abschluss: '/abschluss', graph: '/graph', einstellungen: '/einstellungen', lizenzen: '/lizenzen' };
+type Ansicht = 'heute' | 'lernen' | 'abschluss' | 'graph' | 'woerter' | 'einstellungen' | 'lizenzen';
+const PFADE: Record<Ansicht, string> = { heute: '/', lernen: '/lernen', abschluss: '/abschluss', graph: '/graph', woerter: '/woerter', einstellungen: '/einstellungen', lizenzen: '/lizenzen' };
 const ansichtAus = (pfad: string): Ansicht => (Object.keys(PFADE) as Ansicht[]).find((a) => PFADE[a] === pfad) ?? 'heute';
 const DUNKEL = 'engram-dunkel';
 /** Ohne eigene Wahl gilt die Einstellung des Geräts. */
@@ -58,7 +59,7 @@ export function App({ lager }: { lager: Lager }) {
     );
   }
   const f = lager.faecher.find((x) => x.id === lager.fach), zusatz = f && darstellungFuer(f.id).zusatz, lernt = ansicht === 'lernen' && lager.hat();
-  const nav: [Ansicht, string][] = [['heute', 'Heute'], ['graph', 'Graph'], ['einstellungen', 'Einstellungen']];
+  const nav: [Ansicht, string][] = [['heute', 'Heute'], ['woerter', f && lager.hat() ? darstellungFuer(f.id).einheit[1] : 'Einträge'], ['graph', 'Graph'], ['einstellungen', 'Einstellungen']];
   return (
     <div class={`${rahmen}${lernt ? ' lernt' : ''}`}><div class="app">
       <header class="top">
@@ -67,7 +68,7 @@ export function App({ lager }: { lager: Lager }) {
         <button type="button" class="leise hell" onClick={() => { merkeDunkel(!dunkel); setDunkel(!dunkel); }}>{dunkel ? <Sonne /> : <Mond />}<span>{dunkel ? 'Hell' : 'Dunkel'}</span></button>
       </header>
       <nav class="nav" aria-label="Bereiche">
-        {nav.map(([a, name]) => <button key={a} type="button" aria-current={(ansicht === 'lizenzen' ? 'einstellungen' : ansicht === 'graph' || ansicht === 'einstellungen' ? ansicht : 'heute') === a ? 'page' : undefined} onClick={() => gehe(a)}>{name}</button>)}
+        {nav.map(([a, name]) => <button key={a} type="button" aria-current={(ansicht === 'lizenzen' ? 'einstellungen' : ansicht === 'graph' || ansicht === 'woerter' || ansicht === 'einstellungen' ? ansicht : 'heute') === a ? 'page' : undefined} onClick={() => gehe(a)}>{name}</button>)}
       </nav>
       <main class="main" key={lernt ? 'l' : ansicht}>
         {(lager.abgelaufen || lager.fehler) && !lernt && (
@@ -76,6 +77,7 @@ export function App({ lager }: { lager: Lager }) {
         {ansicht === 'einstellungen' ? <Einstellungen lager={lager} lizenzen={() => gehe('lizenzen')} />
           : ansicht === 'lizenzen' ? <Lizenzen lager={lager} zurueck={() => gehe('einstellungen')} />
           : ansicht === 'graph' && lager.hat() ? <Graph key={lager.fach} lager={lager} dunkel={dunkel} />
+          : ansicht === 'woerter' && lager.hat() ? <Liste key={lager.fach} lager={lager} imGraph={(id) => { history.pushState(null, '', `/graph?eintrag=${encodeURIComponent(id)}`); setAnsicht('graph'); }} />
           : lernt ? <Lernen key={lager.fach} lager={lager} dunkel={dunkel} beenden={heim} fertig={fertig} />
             : ansicht === 'abschluss' && lager.hat() && lager.lage().stand.tag(lager.lerntag).schritte.length ? <Abschluss lager={lager} heim={heim} lernen={() => gehe('lernen')} />
               : <Heute lager={lager} lernen={() => gehe('lernen')} abschluss={() => gehe('abschluss')} einstellungen={() => gehe('einstellungen')} />}

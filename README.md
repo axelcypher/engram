@@ -5,6 +5,7 @@ A self-hosted learning app with spaced repetition. Subjects plug in as modules, 
 Engram ist eine Lern-App für den eigenen Server. Sie plant Wiederholungen mit [FSRS](https://github.com/open-spaced-repetition/ts-fsrs), prüft getippte Antworten selbst und mischt Wörter, Sätze und Verwechslungspaare zu einem Lerntag mit festem Zeitziel. Gelernt wird im Browser, am PC und am Handy, auch ohne Verbindung.
 
 - **Fächer als Module:** Ein Kartensatz beschreibt sein Fach selbst. Was darüber hinausgeht, etwa Rōmaji-Eingabe und Furigana, bringt ein kleines Modul mit. Dabei sind Japanisch (`ja`) und Songwriting (`song`); andere Fächer laufen mit den Standardregeln.
+- **Liste:** alle Einträge mit Suche, Auswahl und nächstem Termin, dazu eigene Notizen und eigene Antworten.
 - **Graph:** Verbindungen zwischen den Einträgen, so wie der Kartensatz sie vorgibt, mit dem eigenen Lernstand.
 - **Mehrere Konten:** Anmeldung über OpenID Connect. Kartensätze gelten für alle, der Lernstand gehört zum Konto.
 - **Pflege über MCP:** Agenten können Kartensätze durchsuchen und berichtigen, geprüft und mit Verlauf.

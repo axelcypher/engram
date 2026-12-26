@@ -182,6 +182,10 @@ export class Lager {
     return { ...basis, minuten: teil?.minuten ?? 0, fragen: teil?.fragen ?? 0 };
   }
 
+  meldungen = (id: string) => this.ereignisse.flatMap((e) => (e.typ === 'meldung' && e.daten.eintrag === id ? [{ grund: e.daten.grund, tag: e.lerntag }] : []));
+  /** Einträge, zu denen dieses Konto einen Fehler gemeldet hat. */
+  gemeldet = (): Set<string> => new Set(this.ereignisse.flatMap((e) => (e.typ === 'meldung' ? [e.daten.eintrag] : [])));
+
   naechste = (): Aufgabe | null => naechsteAufgabe(this.lage());
 
   /** Zu Beginn ist das zuerst gestartete Fach das Hauptfach. */
