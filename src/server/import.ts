@@ -1,20 +1,8 @@
 import { unzipSync } from 'fflate';
-import { pruefePaket } from '../core/importpruefung.ts';
-import { Inhalt } from '../core/inhalt.ts';
-import { Lernstand } from '../core/lernstand.ts';
-import { naechsteAufgabe } from '../core/sitzung.ts';
 import type { Beziehung, Eintrag, Manifest, Medium, Paket } from '../core/types.ts';
-import { modulFuer } from '../subjects/index.ts';
+import { gleich, Importfehler, LISTE, liesPaket, mitSchemafehlern, nacheinander, pruefeGanz, pruefeTon, SATZARTEN, type Satz, type Satzart, schreibe, sperre } from './bestand.ts';
 import { type Db, transaktion } from './db.ts';
 import type { Medienablage } from './medien.ts';
-
-export class Importfehler extends Error {
-  readonly fehler: string[];
-  constructor(fehler: string[]) {
-    super(fehler[0] ?? 'Import abgelehnt');
-    this.fehler = fehler;
-  }
-}
 
 const TON = /\.(mp3|ogg|opus|m4a|wav)$/i;
 const ENTPACKT_HOECHSTENS = 400 * 1024 * 1024;
@@ -77,69 +65,81 @@ export interface Bericht {
   geaendert: number;
   entfallen: number;
   gesamt: number;
+  /** Sätze, die auf dem Server und im ZIP verschieden geändert wurden. Es gilt die Fassung des Servers. */
+  behalten: string[];
 }
 
-/** Neben der Prüfung ein Probelauf: Was hier nicht rechnet, liefe auch auf keinem Gerät. */
-function pruefeGanz(paket: Paket, bestand: { id: string; entfallen: boolean }[]): string[] {
-  try {
-    const fehler = pruefePaket(paket, { eintraege: bestand }, modulFuer(paket.manifest.fach.id));
-    if (fehler.length) return fehler;
-    const inhalt = new Inhalt(paket, modulFuer(paket.manifest.fach.id));
-    naechsteAufgabe({ inhalt, stand: new Lernstand(inhalt), lerntag: '2030-01-01', minuten: 20, fragen: 100 });
-    return [];
-  } catch (e) {
-    return [`Der Kartensatz ist nicht richtig aufgebaut: ${(e as Error).message}`];
-  }
-}
+type Felder = Record<string, unknown>;
+const istObjekt = (v: unknown): v is Felder => !!v && typeof v === 'object' && !Array.isArray(v);
 
-/** Spielt ein Paket ganz oder gar nicht ein. */
-export async function spieleEin(db: Db, ablage: Medienablage, paket: Paket): Promise<Bericht> {
-  const fach = paket.manifest.fach;
-  try { return await inTransaktion(db, ablage, paket, fach); } catch (e) {
-    // Klasse 22 und 23: Die Daten passen nicht zum Schema.
-    if (/^2[23]/.test((e as { code?: string }).code ?? '')) throw new Importfehler([`Der Kartensatz ist nicht richtig aufgebaut: ${(e as Error).message}`]);
-    throw e;
-  }
-}
-
-function inTransaktion(db: Db, ablage: Medienablage, paket: Paket, fach: Manifest['fach']): Promise<Bericht> {
-  return transaktion(db, async (v) => {
-    await v.query("select pg_advisory_xact_lock(hashtext('import'))");
-    const bestand = (await v.query<{ id: string; entfallen: boolean; daten: Eintrag }>('select id, entfallen, daten from eintrag where fach = $1', [fach.id])).rows;
-    const vorher = (await v.query<{ version: string }>('select version from fach where id = $1', [fach.id])).rows[0]?.version;
-    const fehler = pruefeGanz(paket, bestand);
-    if (!fehler.length) {
-      const fehlend = await ablage.fehlende([...new Set(paket.medien.filter((m) => !m.entfallen).map((m) => m.sha256))]);
-      if (fehlend.length) fehler.push(`${fehlend.length} Tondateien fehlen noch. Bitte zuerst die Tonpakete hochladen.`);
+function mische(basis: unknown, server: unknown, zip: unknown): { wert: unknown; streit: boolean } {
+  if (istObjekt(server) && istObjekt(zip)) {
+    const b = istObjekt(basis) ? basis : {}, wert: Felder = {};
+    let streit = false;
+    for (const k of new Set([...Object.keys(zip), ...Object.keys(server)])) {
+      const r = mische(b[k], server[k], zip[k]);
+      if (r.wert !== undefined) wert[k] = r.wert;
+      streit ||= r.streit;
     }
-    if (fehler.length) throw new Importfehler(fehler);
-
-    await v.query(
-      `insert into fach (id, version, fassung, manifest) values ($1, $2, 1, $3)
-       on conflict (id) do update set version = excluded.version, fassung = fach.fassung + 1, manifest = excluded.manifest, eingespielt = now()`,
-      [fach.id, paket.manifest.datenVersion, paket.manifest],
-    );
-    await v.query('delete from beziehung where fach = $1', [fach.id]);
-    await v.query('delete from medium where fach = $1', [fach.id]);
-    await v.query(
-      `insert into eintrag (id, fach, art, position, entfallen, daten)
-       select d->>'id', $1, d->>'art', (d->>'position')::int, coalesce((d->>'entfallen')::boolean, false), d from jsonb_array_elements($2::jsonb) d
-       on conflict (id) do update set art = excluded.art, position = excluded.position, entfallen = excluded.entfallen, daten = excluded.daten`,
-      [fach.id, JSON.stringify(paket.eintraege)],
-    );
-    await v.query(`insert into beziehung (id, fach, art, von, nach, daten) select d->>'id', $1, d->>'art', d->>'von', d->>'nach', d from jsonb_array_elements($2::jsonb) d`, [fach.id, JSON.stringify(paket.beziehungen)]);
-    await v.query(`insert into medium (id, fach, zu, sha256, daten) select d->>'id', $1, d->>'zu', d->>'sha256', d from jsonb_array_elements($2::jsonb) d`, [fach.id, JSON.stringify(paket.medien)]);
-
-    const alt = new Map(bestand.map((b) => [b.id, b])), gleich = (a: unknown, b: unknown) => ordnung(a) === ordnung(b);
-    return {
-      fach: fach.id, version: paket.manifest.datenVersion, vorher, gesamt: paket.eintraege.length,
-      neu: paket.eintraege.filter((e) => !alt.has(e.id)).length,
-      entfallen: paket.eintraege.filter((e) => e.entfallen && !alt.get(e.id)?.entfallen).length,
-      geaendert: paket.eintraege.filter((e) => { const a = alt.get(e.id); return a && !e.entfallen && !gleich(a.daten, e); }).length,
-    };
-  });
+    return { wert, streit };
+  }
+  const hier = !gleich(server, basis), dort = !gleich(zip, basis);
+  return { wert: hier ? server : zip, streit: hier && dort && !gleich(server, zip) };
 }
 
-/** JSON mit sortierten Schlüsseln, weil jsonb die Reihenfolge nicht behält. */
-const ordnung = (v: unknown): string =>
-  JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+/**
+ * Führt einen auf dem Server geänderten Satz mit dem ZIP zusammen, Feld für Feld gegen die gemeinsame Fassung.
+ * Haben beide dasselbe Feld geändert, gilt der Server.
+ */
+export function fuehreZusammen(basis: Satz | null, server: Satz, zip: Satz | undefined): { satz: Satz; streit: boolean } {
+  if (!zip) return { satz: server, streit: basis !== null && !server.entfallen };
+  // Beide haben unter derselben ID etwas angelegt, das muss nicht dasselbe sein: nicht mischen.
+  if (!basis) return { satz: server, streit: !gleich(server, zip) };
+  const { wert, streit } = mische(basis, server, zip);
+  return { satz: wert as Satz, streit };
+}
+
+/** Spielt ein Paket ganz oder gar nicht ein. Was seit dem letzten ZIP auf dem Server geändert wurde, bleibt. */
+export const spieleEin = (db: Db, ablage: Medienablage, zip: Paket): Promise<Bericht> => nacheinander(() => mitSchemafehlern(() => transaktion(db, async (v) => {
+  const fach = zip.manifest.fach, behalten: string[] = [];
+  await sperre(v);
+  const bestand = await liesPaket(v, fach.id), alt = new Map(bestand?.eintraege.map((e) => [e.id, e]));
+  const basis = (await v.query<{ satz: Satzart; id: string; daten: Satz | null }>('select satz, id, daten from basis where fach = $1', [fach.id])).rows;
+  const paket: Paket = { ...zip };
+  for (const art of SATZARTEN) {
+    const eigene = basis.filter((b) => b.satz === art);
+    if (!eigene.length || !bestand) continue;
+    const liste = [...(zip[LISTE[art]] as Satz[])], stelle = new Map(liste.map((x, i) => [x.id, i])), hier = new Map((bestand[LISTE[art]] as Satz[]).map((x) => [x.id, x]));
+    for (const b of eigene) {
+      const server = hier.get(b.id), i = stelle.get(b.id), z = i === undefined ? undefined : liste[i];
+      // Ein Eintrag aus einem früheren ZIP muss auch hier ausdrücklich entfallen; das meldet die Prüfung.
+      if (!server || (art === 'eintrag' && b.daten && !z)) continue;
+      const { satz, streit } = fuehreZusammen(b.daten, server, z);
+      if (i === undefined) liste.push(satz); else liste[i] = satz;
+      if (streit) behalten.push(b.id);
+      if (z && gleich(satz, z)) await v.query('delete from basis where satz = $1 and id = $2', [art, b.id]);
+      else await v.query('update basis set daten = $3, streit = streit or $4 where satz = $1 and id = $2', [art, b.id, z ? JSON.stringify(z) : null, streit]);
+    }
+    (paket[LISTE[art]] as Satz[]) = liste;
+  }
+
+  const fehler = pruefeGanz(paket, bestand?.eintraege.map((e) => ({ id: e.id, entfallen: e.entfallen ?? false })));
+  if (!fehler.length) fehler.push(...(await pruefeTon(ablage, paket.medien)));
+  if (fehler.length) throw new Importfehler(fehler);
+
+  await v.query(
+    `insert into fach (id, version, fassung, manifest) values ($1, $2, 1, $3)
+     on conflict (id) do update set version = excluded.version, fassung = fach.fassung + 1, manifest = excluded.manifest, eingespielt = now()`,
+    [fach.id, zip.manifest.datenVersion, zip.manifest],
+  );
+  await v.query('delete from beziehung where fach = $1', [fach.id]);
+  await v.query('delete from medium where fach = $1', [fach.id]);
+  for (const art of SATZARTEN) await schreibe(v, fach.id, art, paket[LISTE[art]]);
+
+  return {
+    fach: fach.id, version: zip.manifest.datenVersion, vorher: bestand?.manifest.datenVersion, gesamt: paket.eintraege.length, behalten,
+    neu: paket.eintraege.filter((e) => !alt.has(e.id)).length,
+    entfallen: paket.eintraege.filter((e) => e.entfallen && !alt.get(e.id)?.entfallen).length,
+    geaendert: paket.eintraege.filter((e) => { const a = alt.get(e.id); return a && !e.entfallen && !gleich(a, e); }).length,
+  };
+})));
