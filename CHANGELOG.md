@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.4.1
+
+Ziehen im Graph bricht nicht mehr ab, wenn auf der Seite Text markiert ist. Ein Doppelklick auf den Graphen markiert keinen Text mehr.
+
 ## 0.4.0
 
 Die Liste ist da: alle Einträge eines Fachs mit Suche, Auswahl nach Lernstand, Thema und Art und dem nächsten Termin. Schwierige, gemeldete und selbst ergänzte Einträge lassen sich herausfiltern.

@@ -138,6 +138,16 @@
   display: flex;
   flex-direction: column;
 }
+.gbuehne,
+.gleiste,
+.gmehr {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.gleiste input {
+  user-select: text;
+  -webkit-user-select: text;
+}
 .gbuehne {
   flex: 1;
   min-height: 0;

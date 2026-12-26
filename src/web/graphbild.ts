@@ -142,6 +142,8 @@ export class Graphbild {
     this.groesse = new ResizeObserver(() => this.passeAn());
     this.groesse.observe(buehne);
     this.passeAn();
+    knoten.addEventListener('mousedown', this.ohneAuswahl);
+    knoten.addEventListener('dragstart', (e) => e.preventDefault());
     knoten.addEventListener('pointerdown', this.runter);
     knoten.addEventListener('pointermove', this.bewegt);
     knoten.addEventListener('pointerup', this.hoch);
@@ -643,6 +645,16 @@ export class Graphbild {
     this.male();
   }
 
+  /**
+   * Sonst markiert ein Doppelklick Text neben dem Graphen, und beim nächsten Ziehen nähme der Browser
+   * diese Auswahl mit und bräche das Ziehen ab.
+   */
+  private readonly ohneAuswahl = (e: MouseEvent): void => {
+    e.preventDefault();
+    getSelection()?.removeAllRanges();
+    // Das macht der Browser nach preventDefault nicht mehr selbst
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  };
   private readonly runter = (e: PointerEvent): void => {
     if (e.button !== 0) return;
     const p = this.stelle(e);
