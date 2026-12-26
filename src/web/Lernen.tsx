@@ -7,14 +7,12 @@ import { heute } from '../core/tagesziel.ts';
 import type { Ergebnis } from '../core/types.ts';
 import { darstellungFuer } from '../subjects/darstellungen.ts';
 import type { Lager } from './lager.ts';
-import { Abschnitt, Haken, Kreuz, MitKern, Satz, Schrift, TonKnopf, TonZeichen } from './teile.tsx';
+import { Abschnitt, fokussiere, Haken, Kreuz, MitKern, Satz, Schrift, sperre, SPERRE_MS, TonKnopf, TonZeichen } from './teile.tsx';
 import { halt, spiele } from './ton.ts';
 
 type Lernaufgabe = Extract<Aufgabe, { art: 'lernen' }>;
 interface Resultat { ergebnis: Ergebnis; hinweis?: string; anderer?: string; gewaehlt?: string; ereignis: string }
 
-/** So lange nach einem Wechsel zählt Enter nicht, damit ein gehaltener Tastendruck nichts überspringt. */
-const SPERRE_MS = 350;
 const NOCHMAL: Partial<Record<Lernaufgabe['zweck'], string>> = { nachfehler: 'Noch einmal', pruefung: 'Kurze Prüfung', paar: 'Leicht zu verwechseln' };
 
 export function Lernen({ lager, beenden, fertig }: { lager: Lager; beenden: () => void; fertig: () => void }) {
@@ -53,7 +51,7 @@ function Kopf({ lager, beenden, zurueck, erledigt, tasteZ }: { lager: Lager; bee
     <div class="kopf">
       <button type="button" class="leise" onClick={beenden}>Beenden</button>
       <div class="bahn" aria-hidden="true"><i style={{ width: `${breite}%` }} /></div>
-      <span class="stand">{rest === 0 ? (bleiben ? 'Zeit erreicht' : 'geschafft') : rest === 1 && !erledigt ? 'letzte Aufgabe' : `noch ${rest}`}</span>
+      <span class="stand">{!lager.online && <span class="offline">offline</span>}{rest === 0 ? (bleiben ? 'Ziel erreicht' : 'geschafft') : rest === 1 && !erledigt ? 'letzte Aufgabe' : `noch ${rest}`}</span>
       {zurueck && <button type="button" class="leise" onClick={zurueck}>Rückgängig<kbd>{tasteZ}</kbd></button>}
     </div>
   );
@@ -73,6 +71,7 @@ function Karte({ lager, a, weiter, zurueck, beenden, beruehre }: Rahmen & { a: L
   const [gelegt, setGelegt] = useState<number[]>([]);
   const [info, setInfo] = useState('');
   const [res, setRes] = useState<Resultat | null>(null);
+  const [gezeigt, setGezeigt] = useState(false);
   const [korrektur, setKorrektur] = useState<'richtig' | 'falsch' | null>(null);
   const feld = useRef<HTMLInputElement>(null), haupt = useRef<HTMLButtonElement>(null), flaeche = useRef<HTMLDivElement>(null), hinweis = useRef<HTMLParagraphElement>(null), kan = useRef<HTMLDivElement>(null);
   const beginn = useRef(Date.now()), seit = useRef(Date.now()), cursor = useRef(0), arbeitet = useRef(false), erschwert = useRef(false);
@@ -86,6 +85,7 @@ function Karte({ lager, a, weiter, zurueck, beenden, beruehre }: Rahmen & { a: L
   const tonJetzt = offen ? bild.ton[0]?.zu : bild.tonFrage && inhalt.tonVon(bild.tonFrage) ? bild.tonFrage : undefined;
 
   useEffect(() => { ton(offen ? bild.ton[0]?.zu : bild.tonFrage); }, []);
+  const abSperre = useMemo(sperre, [phase, versuche.length, gezeigt]);
   useLayoutEffect(() => {
     seit.current = Date.now();
     if (flaeche.current) flaeche.current.scrollTop = 0;
@@ -96,13 +96,20 @@ function Karte({ lager, a, weiter, zurueck, beenden, beruehre }: Rahmen & { a: L
   }, [phase]);
   useLayoutEffect(() => {
     if (!versuche.length || phase !== 'frage') return;
+    seit.current = Date.now();
     feld.current?.focus();
     feld.current?.select();
     hinweis.current?.scrollIntoView({ block: 'nearest' });
   }, [versuche.length]);
   // Öffnet sich die Bildschirmtastatur, bleibt das Feld im Bild.
   useEffect(() => {
-    const f = () => { if (document.activeElement === feld.current) feld.current?.closest('.eingabe')?.scrollIntoView({ block: 'nearest' }); };
+    const f = () => {
+      if (document.activeElement !== feld.current) return;
+      feld.current?.closest('.eingabe')?.scrollIntoView({ block: 'nearest' });
+      // Passt nicht alles ins Bild, geht die Lücke vor.
+      const luecke = flaeche.current?.querySelector('.satz .luecke'), oben = flaeche.current?.getBoundingClientRect().top ?? 0;
+      if (luecke && luecke.getBoundingClientRect().top < oben) flaeche.current!.scrollTop += luecke.getBoundingClientRect().top - oben - 4;
+    };
     addEventListener('resize', f);
     visualViewport?.addEventListener('resize', f);
     f();
@@ -182,7 +189,6 @@ function Karte({ lager, a, weiter, zurueck, beenden, beruehre }: Rahmen & { a: L
   };
   const lege = (i: number) => { beruehre(); setGelegt(gelegt.includes(i) ? gelegt.filter((x) => x !== i) : [...gelegt, i]); };
   const weissNicht = () => { if (auswahl) waehle(null); else void schliesse({ ergebnis: 'leer', bewertung: 1 }, [...eingaben, '']); };
-  const [gezeigt, setGezeigt] = useState(false);
   // Die Lösung war schon zu sehen, deshalb geht es gleich weiter.
   const selbst = async (gut: boolean) => { if (!arbeitet.current) { await schliesse({ ergebnis: gut ? 'richtig' : 'falsch', bewertung: gut ? 3 : 1 }, ['']); weiter(); } };
 
@@ -219,7 +225,7 @@ function Karte({ lager, a, weiter, zurueck, beenden, beruehre }: Rahmen & { a: L
     if (e.isComposing || e.keyCode === 229 || e.ctrlKey || e.metaKey) return;
     const ziel = e.target as HTMLElement, imFeld = ziel === feld.current, knopf = ziel.tagName === 'BUTTON' || ziel.tagName === 'A', c = e.key.toLowerCase();
     const tu = (f?: () => void) => { e.preventDefault(); f?.(); };
-    if (c === 'enter' && (e.repeat || (Date.now() - seit.current < SPERRE_MS && !(imFeld && text.wert)))) return tu();
+    if (c === 'enter' && (e.repeat || (Date.now() - seit.current < SPERRE_MS && !(imFeld && text.wert && !versuche.length)))) return tu();
     if (e.repeat && c.length === 1 && !imFeld) return;
     if (e.altKey) return e.code === 'KeyT' ? tu(() => ton(tonJetzt)) : e.code === 'KeyZ' ? tu(nimmZurueck) : undefined;
     if (imFeld) return c === 'enter' ? tu(pruefe) : undefined;
@@ -245,7 +251,7 @@ function Karte({ lager, a, weiter, zurueck, beenden, beruehre }: Rahmen & { a: L
   if (phase === 'fertig' && res) {
     const neu = lager.lage(), faden = faeden(neu.inhalt, neu.stand.tag(neu.lerntag).schritte).get(kartenId(a.eintrag.id, a.faehigkeit));
     letzte = !lager.naechste();
-    if (a.zweck === 'pruefung') folge = istRichtig ? 'Gilt als gekonnt und wird nicht mehr eingeführt.' : 'Dann stellen wir es dir richtig vor.';
+    if (a.zweck === 'pruefung') folge = istRichtig ? (neu.stand.gekonnt.has(a.eintrag.id) ? 'Gilt als gekonnt und wird nicht mehr eingeführt.' : 'Das wird nicht mehr eingeführt und kommt bald als Wiederholung.') : 'Dann stellen wir es dir richtig vor.';
     else if (res.ergebnis === 'andere') folge = 'Das wird nicht gewertet. Es kommt später anders dran.';
     else if (!istRichtig && istFrei(art) && !a.paar) folge = faden?.phase === 'fertig' ? 'Morgen geht es damit weiter.' : 'Das kommt heute noch einmal.';
   }
@@ -260,7 +266,7 @@ function Karte({ lager, a, weiter, zurueck, beenden, beruehre }: Rahmen & { a: L
   const urteil = !res ? '' : res.ergebnis === 'leer' ? '' : res.ergebnis === 'andere' ? 'Passt auch' : istRichtig ? 'Richtig' : 'Falsch';
 
   return (
-    <section class={`ueb ${bild.klasse}`} aria-label="Lernen">
+    <section class={`ueb ${bild.klasse}`} aria-label="Lernen" onClickCapture={abSperre}>
       <Kopf lager={lager} beenden={beenden} zurueck={nimmZurueck} erledigt={phase === 'fertig' && !einf} tasteZ={tippen && phase === 'frage' ? 'Alt+Z' : 'Z'} />
       <div class="body" ref={flaeche} tabIndex={-1}>
         <div class="mitte">
@@ -378,7 +384,7 @@ function Gegenueber({ lager, aufgabe, weiter, zurueck, beenden }: Rahmen & { auf
     await lager.schreibe('paarschau', { fach, paar: aufgabe.paar.schluessel, dauerMs: Date.now() - beginn.current });
     weiter();
   };
-  const beide = [aufgabe.paar.a, aufgabe.paar.b].map((id) => ({ id, ...d.kurz(id, lage) }));
+  const beide = [aufgabe.paar.a, aufgabe.paar.b].map((id) => ({ id, ...d.kurz(id, lage), satz: d.beispiel?.(id, lage) })), abSperre = useMemo(sperre, []);
   useLayoutEffect(() => { haupt.current?.focus({ preventScroll: true }); }, []);
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
@@ -390,7 +396,7 @@ function Gegenueber({ lager, aufgabe, weiter, zurueck, beenden }: Rahmen & { auf
     return () => document.removeEventListener('keydown', f);
   }, [zurueck]);
   return (
-    <section class="ueb" aria-label="Lernen">
+    <section class="ueb" aria-label="Lernen" onClickCapture={abSperre}>
       <Kopf lager={lager} beenden={beenden} zurueck={zurueck} erledigt={false} tasteZ="Z" />
       <div class="body" tabIndex={-1}><div class="mitte">
         <p class="lab">Leicht zu verwechseln: Achte auf den Unterschied</p>
@@ -401,6 +407,7 @@ function Gegenueber({ lager, aufgabe, weiter, zurueck, beenden }: Rahmen & { auf
               {x.neben && <p class="lesung" lang={x.lang}>{x.neben}</p>}
               <p class="heisst">{x.text}</p>
               {x.ton && <TonKnopf spiele={() => void spiele(inhalt.tonVon(x.ton!)?.sha256)} name={`${x.titel} anhören`} />}
+              {x.satz && <div class="klammer"><span lang={x.satz.lang} class="satz2 rb"><Satz segmente={x.satz.segmente} zielklasse={x.klasse} /></span>{x.satz.text && <p class="de klein">{x.satz.text}</p>}</div>}
             </div>
           ))}
         </div>

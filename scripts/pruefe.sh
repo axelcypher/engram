@@ -15,3 +15,13 @@ npm ci
 npm run check
 NODE_ENV=test npm test
 npm run build
+
+# Startprobe wie im Image: nur mit den Paketen für den Betrieb
+probe=$(mktemp -d)
+cp -r dist migrations package.json package-lock.json "$probe"
+(cd "$probe" && npm ci --omit=dev --silent)
+(cd "$probe" && exec env PORT=8099 MEDIA_DIR="$probe/medien" TEST_LOGIN=true PUBLIC_URL=http://localhost:8099 DATABASE_URL="$TEST_DATABASE_URL" node dist/server/main.js > server.log 2>&1) &
+server=$!
+for _ in $(seq 20); do curl -fs http://localhost:8099/health > /dev/null && laeuft=1 && break; sleep 0.5; done
+kill "$server" || true
+[ -n "${laeuft:-}" ] || { cat "$probe/server.log"; echo 'Der gebaute Server startet nicht.'; exit 1; }

@@ -2,6 +2,7 @@ import { faellige, type Lage, mengen, type Plan, plane, rahmen, wartende } from 
 import type { Inhalt } from './inhalt.ts';
 import type { Lernstand } from './lernstand.ts';
 import { kartenId, PAARFRAGEN } from './lernstand.ts';
+import { STARTWERTE } from './startwerte.ts';
 import type { Eintrag } from './types.ts';
 
 /** Median der eigenen Dauer je Aufgabentyp, sonst der Startwert. In Sekunden. */
@@ -16,7 +17,12 @@ export interface Rest extends Plan {
   minuten: number;
   /** Fällige Wiederholungen, für die heute keine Zeit mehr ist. Sie bleiben fällig. */
   bleiben: number;
+  /** Woran der Tag endet, wenn etwas übrig bleibt. */
+  grenze: 'zeit' | 'fragen';
 }
+
+/** Obergrenze der Fragen: Sie wächst mit, wenn jemand mehr Zeit einplant, und schrumpft bei weniger nicht. */
+export const fragenFuer = (minuten: number): number => Math.max(STARTWERTE.fragenTag, Math.round((STARTWERTE.fragenTag * minuten) / STARTWERTE.minutenTag));
 
 /** Was heute noch kommt, wenn alles auf Anhieb stimmt: der Plan, soweit er in die Zeit passt. */
 export function heute(l: Lage): Rest {
@@ -62,7 +68,12 @@ export function heute(l: Lage): Rest {
     nimm((n * 8) / 60, n);
     return true;
   });
-  return { ...p, faellig, neu, neueFaehigkeiten, paare, aufgaben, minuten, bleiben: p.pause ? 0 : Math.max(0, faellige(l).length - faellig.length) };
+  return {
+    ...p, faellig, neu, neueFaehigkeiten, paare, aufgaben, minuten,
+    paareBleiben: p.paareBleiben + p.paare.length - paare.length,
+    bleiben: p.pause ? 0 : Math.max(0, faellige(l).length - faellig.length),
+    grenze: uhr < r.bis && fragen >= r.fragenBis ? 'fragen' : 'zeit',
+  };
 }
 export const restminuten = (l: Lage): number => heute(l).minuten;
 export const restaufgaben = (l: Lage): number => heute(l).aufgaben;

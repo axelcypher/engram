@@ -1174,6 +1174,16 @@ input[type="checkbox"] {
   margin: 6px 0 14px 6px;
   font-size: 22px;
 }
+.paar .klammer {
+  margin: 16px 0 0;
+  padding: 4px 14px;
+}
+.paar .satz2 {
+  font-size: 20px;
+}
+.stand .offline::after {
+  content: " · ";
+}
 
 @container (max-width: 720px) {
   .abschnitt .kan.hoch {
@@ -1267,5 +1277,24 @@ input[type="checkbox"] {
   .lernt .fuss .go {
     width: auto;
     flex: 1;
+  }
+  .lernt .satz {
+    font-size: 22px;
+    line-height: 1.65;
+  }
+  .lernt .klammer .de {
+    font-size: 17px;
+    line-height: 1.25;
+  }
+  .lernt .mittig {
+    margin-top: 2px;
+    font-size: 15px;
+  }
+  .lernt .eingabe input {
+    height: 42px;
+  }
+  .lernt .erwartet {
+    margin-top: 4px;
+    font-size: 13px;
   }
 }

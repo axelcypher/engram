@@ -60,6 +60,8 @@ export function faeden(inhalt: Inhalt, schritte: Schritt[]): Map<string, Faden> 
     const e = inhalt.eintrag(s.daten.eintrag);
     if (!e) return;
     const faehigkeit = s.typ === 'einfuehrung' ? inhalt.leitend(e) : s.daten.faehigkeit, id = kartenId(e.id, faehigkeit);
+    // Ein neuer Kartensatz kann eine Fähigkeit abgeschafft haben.
+    if (!inhalt.regel(e, faehigkeit)) return;
     const f: Faden = m.get(id) ?? { eintrag: e.id, faehigkeit, phase: 'uebung', ab: 0, fehler: 0 };
     m.set(id, f);
     f.meide = undefined;
@@ -89,7 +91,7 @@ export function faellige({ inhalt, stand, lerntag }: Pick<Lage, 'inhalt' | 'stan
   return [...stand.karten.values()]
     .filter((k) => {
       const e = inhalt.eintrag(k.eintrag);
-      return k.faellig <= lerntag && k.letzter < lerntag && e && !e.entfallen && !e.ohne?.includes(k.faehigkeit)
+      return k.faellig <= lerntag && k.letzter < lerntag && e && !e.entfallen && inhalt.regel(e, k.faehigkeit) && !e.ohne?.includes(k.faehigkeit)
         && !stand.ausgesetzt(k.eintrag, k.faehigkeit, lerntag) && stand.einstellung('eintrag', k.eintrag, 'verschoben') !== lerntag;
     })
     .map((k) => ({ k, r: stand.erinnerung(k, lerntag) }))
@@ -175,6 +177,8 @@ export interface Plan {
   neu: Eintrag[];
   neueFaehigkeiten: { eintrag: Eintrag; faehigkeit: string }[];
   paare: Paar[];
+  /** Paare, die heute dran wären, aber nicht mehr ins Tagesziel passen. */
+  paareBleiben: number;
   faeden: Faden[];
   pause: boolean;
   zeitVorbei: boolean;
@@ -206,7 +210,7 @@ export function plane(l: Lage): Plan {
     const e = inhalt.eintrag(id);
     if (!e || e.entfallen || seit >= lerntag) continue;
     const leit = inhalt.leitend(e);
-    if (!stand.karten.has(kartenId(id, leit)) && !f.has(kartenId(id, leit)) && !stand.ausgesetzt(id, leit, lerntag)) nachholen.push({ eintrag: e, faehigkeit: leit });
+    if (inhalt.regel(e, leit) && !stand.karten.has(kartenId(id, leit)) && !f.has(kartenId(id, leit)) && !stand.ausgesetzt(id, leit, lerntag)) nachholen.push({ eintrag: e, faehigkeit: leit });
   }
 
   const warten = wartende(l), menge = mengen(l, warten.length);
@@ -225,15 +229,15 @@ export function plane(l: Lage): Plan {
     : [];
 
   const begonnen = new Set(tag.schritte.flatMap((x) => (x.typ === 'paarschau' || (x.typ === 'antwort' && x.daten.modus === 'paar') ? [x.daten.paar!] : [])));
-  const uebbar = (id: string) => { const e = inhalt.eintrag(id); return !!e && !e.entfallen && !stand.ausgesetzt(id, inhalt.leitend(e), lerntag); };
+  const uebbar = (id: string) => { const e = inhalt.eintrag(id); return !!e && !e.entfallen && !!inhalt.regel(e, inhalt.leitend(e)) && !stand.ausgesetzt(id, inhalt.leitend(e), lerntag); };
   const paare = [...stand.paare.values()]
     .filter((p) => p.aktivSeit && !p.beendet && uebbar(p.a) && uebbar(p.b))
-    .filter((p) => { const q = stand.paarfragen(p.schluessel, lerntag); return begonnen.has(p.schluessel) ? q.length < (q[0]?.paarVon ?? PAARFRAGEN) : !zeitVorbei; })
+    .filter((p) => { const q = stand.paarfragen(p.schluessel, lerntag); return !begonnen.has(p.schluessel) || q.length < (q[0]?.paarVon ?? PAARFRAGEN); })
     .sort((a, b) => Number(begonnen.has(b.schluessel)) - Number(begonnen.has(a.schluessel)) || (a.aktivSeit! < b.aktivSeit! ? -1 : 1));
   const plaetze = s.paareTag - begonnen.size;
-  const paareHeute = [...paare.filter((p) => begonnen.has(p.schluessel)), ...paare.filter((p) => !begonnen.has(p.schluessel)).slice(0, Math.max(0, plaetze))];
+  const angefangen = paare.filter((p) => begonnen.has(p.schluessel)), weitere = paare.filter((p) => !begonnen.has(p.schluessel)).slice(0, Math.max(0, plaetze));
 
-  return { faellig, nachholen, neu, neueFaehigkeiten, paare: paareHeute, faeden: nurHeute, pause, zeitVorbei };
+  return { faellig, nachholen, neu, neueFaehigkeiten, paare: zeitVorbei ? angefangen : [...angefangen, ...weitere], paareBleiben: zeitVorbei ? weitere.length : 0, faeden: nurHeute, pause, zeitVorbei };
 }
 
 /** Die nächste Aufgabe folgt allein aus Protokoll und Inhalt; deshalb geht eine Sitzung auf jedem Gerät weiter. */

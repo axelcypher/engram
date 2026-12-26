@@ -4,7 +4,7 @@ import { pruefePaket } from '../src/core/importpruefung.ts';
 import { kartenId, Lernstand, ordne, ueberlagerungAus, vereinige } from '../src/core/lernstand.ts';
 import { type Aufgabe, faellige, inPause, naechsteAufgabe, plane, waehleKontext, wartende } from '../src/core/sitzung.ts';
 import { lerntagVon, tagPlus } from '../src/core/tag.ts';
-import { heute, teileAuf } from '../src/core/tagesziel.ts';
+import { fragenFuer, heute, teileAuf } from '../src/core/tagesziel.ts';
 import type { Paket } from '../src/core/types.ts';
 import { modulFuer } from '../src/subjects/index.ts';
 import { japanisch } from './daten/ja.ts';
@@ -307,6 +307,22 @@ describe('Tagesplan und Zeitziel', () => {
     l.lerne(T, () => true, { minuten: 1 });
     l.schreibe(T, 'mehr', { fach: 'ja' });
     expect(naechsteAufgabe(l.lage(T, { minuten: 1 }))).toMatchObject({ zweck: 'einfuehrung' });
+  });
+  it('nennt Paare, für die keine Frage mehr übrig ist', () => {
+    gekonnt(l, W, 'ja:w-02');
+    l.schreibe(tag(-1), 'verwechslung', { fach: 'ja', a: W, b: 'ja:w-02' });
+    expect(heute(l.lage(T))).toMatchObject({ paareBleiben: 0 });
+    expect(heute(l.lage(T, { fragen: 0 }))).toMatchObject({ paare: [], paareBleiben: 1, grenze: 'fragen' });
+  });
+  it('erlaubt bei mehr Zeit auch mehr Fragen', () => expect([5, 20, 60].map(fragenFuer)).toEqual([100, 100, 300]));
+  it('kommt damit zurecht, wenn ein Eintrag seine Fähigkeiten verliert', () => {
+    gekonnt(l, W, 'ja:w-02');
+    l.bewerte(T, 'ja:w-03', V, 1);
+    l.schreibe(tag(-1), 'verwechslung', { fach: 'ja', a: W, b: 'ja:w-02' });
+    const p = japanisch(), ohne = p.manifest.fach.arten.find((a) => !a.faehigkeiten.length)!.art;
+    for (const e of p.eintraege) if ([W, 'ja:w-03'].includes(e.id)) e.art = ohne;
+    const neu = new Inhalt(p, modulFuer('ja')), lage = { ...l.lage(tag(30)), inhalt: neu, stand: new Lernstand(neu, l.protokoll) };
+    for (const t of [T, tag(30)]) { expect(() => heute({ ...lage, lerntag: t })).not.toThrow(); expect(() => naechsteAufgabe({ ...lage, lerntag: t })).not.toThrow(); }
   });
   it('übt keine Paare mit ausgesetzten Einträgen', () => {
     gekonnt(l, W, 'ja:w-02');

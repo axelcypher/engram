@@ -92,4 +92,6 @@ export interface Darstellung {
   zusatz?: Textstueck;
   /** Kurzform für Listen, Tagesplan und Gegenüberstellung. */
   kurz: (id: string, l: Lage) => { klasse: string; titel: string; lang?: string; neben?: string; text: string; ton?: string };
+  /** Beispielsatz für die Gegenüberstellung. */
+  beispiel?: (id: string, l: Lage) => { segmente: Segment[]; lang?: string; text?: string } | undefined;
 }

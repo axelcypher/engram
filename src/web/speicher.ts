@@ -29,18 +29,23 @@ const name = (konto: string) => `engram-${konto}`;
 /** Alles, was ein Konto auf diesem Gerät braucht, um ohne Verbindung zu lernen. Je Konto eine eigene Datenbank. */
 export class Speicher {
   private readonly db: IDBPDatabase<Schema>;
+  /** Ein anderes Fenster hat sich abgemeldet und diese Datenbank gelöscht, siehe `Lager.wach`. */
+  zu = false;
   private constructor(db: IDBPDatabase<Schema>) { this.db = db; }
 
   static async oeffne(konto: string): Promise<Speicher> {
-    return new Speicher(await openDB<Schema>(name(konto), 1, {
+    let s: Speicher | undefined;
+    const db = await openDB<Schema>(name(konto), 1, {
       upgrade(db) {
         db.createObjectStore('ereignis', { keyPath: 'id' }).createIndex('offen', 'offen');
         db.createObjectStore('inhalt', { keyPath: 'fach' });
         db.createObjectStore('meta');
       },
       // Beim Abmelden in einem anderen Fenster nicht im Weg stehen
-      blocking: (_alt, _neu, e) => (e.target as IDBDatabase).close(),
-    }));
+      blocking: (_alt, _neu, e) => { (e.target as IDBDatabase).close(); if (s) s.zu = true; },
+      terminated: () => { if (s) s.zu = true; },
+    });
+    return (s = new Speicher(db));
   }
 
   static loesche = (konto: string): Promise<void> => deleteDB(name(konto));
@@ -75,6 +80,14 @@ export class Speicher {
     for (const e of vomServer) void s.put({ id: e.id, e, offen: 0 });
     void t.objectStore('meta').put(stand, 'stand');
     void t.objectStore('meta').put(marke, 'marke');
+    await t.done;
+  }
+
+  /** Füllt eine neu angelegte Datenbank mit dem, was das offene Fenster noch weiß. */
+  async fuelle(meta: Meta, ereignisse: Ereignis[], offen: ReadonlySet<string>): Promise<void> {
+    const t = this.db.transaction(['ereignis', 'meta'], 'readwrite');
+    for (const e of ereignisse) void t.objectStore('ereignis').put({ id: e.id, e, offen: offen.has(e.id) ? 1 : 0 });
+    for (const [k, v] of Object.entries(meta)) void t.objectStore('meta').put(v, k);
     await t.done;
   }
 

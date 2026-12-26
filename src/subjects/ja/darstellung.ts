@@ -149,4 +149,8 @@ export const darstellung: Darstellung = {
     if (!e) return { klasse: 'a-wort', titel: id, text: '' };
     return { klasse: klasse(e), titel: e.titel ?? '', lang: 'ja', neben: e.art === 'phrase' ? undefined : schreibung(e) && lesung(e), text: bedeutung(e), ton: l.inhalt.tonVon(e.id) ? e.id : undefined };
   },
+  beispiel: (id, l) => {
+    const e = l.inhalt.eintrag(id), k = e && beispiel(l, e);
+    return k && { segmente: segmente(k, l, { alleLesungen: true }), lang: 'ja', text: bedeutung(k.eintrag) };
+  },
 };

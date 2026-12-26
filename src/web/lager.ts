@@ -3,7 +3,7 @@ import { kartenId, Lernstand, ordne, ueberlagerungAus } from '../core/lernstand.
 import { type Aufgabe, type Lage, mengen, naechsteAufgabe, neueEintraege, type Schalter } from '../core/sitzung.ts';
 import { STARTWERTE } from '../core/startwerte.ts';
 import { lerntagVon, tagPlus } from '../core/tag.ts';
-import { restminuten, teileAuf } from '../core/tagesziel.ts';
+import { fragenFuer, restminuten, teileAuf } from '../core/tagesziel.ts';
 import type { Ereignis, Ereignistyp, Medium, Paket } from '../core/types.ts';
 import { modulFuer } from '../subjects/index.ts';
 import { type Fachinfo, Speicher } from './speicher.ts';
@@ -22,7 +22,7 @@ interface Fachstand {
   ueber: string;
 }
 
-const KONTO = 'engram-konto', SENDEN_HOECHSTENS = 2000;
+const KONTO = 'engram-konto', SENDEN_HOECHSTENS = 500;
 /** Ereignisse, die auf frühere zurückwirken: Danach wird neu gerechnet statt angehängt. */
 const WIRKT_ZURUECK = new Set<Ereignistyp>(['korrektur', 'rueckgaengig', 'akzeptiert', 'setze']);
 
@@ -66,6 +66,7 @@ export class Lager {
   private marke: string | null = null;
   private laeuft: Promise<void> | null = null;
   private wieder = false;
+  private oeffnet?: Promise<Speicher>;
   private wecker?: ReturnType<typeof setTimeout>;
   private warten: Promise<unknown> = Promise.resolve();
 
@@ -172,12 +173,12 @@ export class Lager {
 
   /** Alles, was der Kern für die nächste Aufgabe braucht. */
   lage(fach = this.fach): Lage {
-    const { inhalt, stand } = this.je.get(fach)!, lerntag = this.lerntag, tagesziel = this.minutenTag;
+    const { inhalt, stand } = this.je.get(fach)!, lerntag = this.lerntag, tagesziel = this.minutenTag, fragen = fragenFuer(tagesziel);
     const basis = { inhalt, stand, lerntag, schalter: this.schalter };
-    if (this.je.size === 1) return { ...basis, minuten: tagesziel, fragen: STARTWERTE.fragenTag };
+    if (this.je.size === 1) return { ...basis, minuten: tagesziel, fragen };
     const hauptfach = this.kontowert<string>('hauptfach') ?? this.erstesFach();
     const ziele = [...this.je].map(([id, f]) => ({ fach: id, geschaetzt: this.schaetze(id, lerntag), ziel: this.fachwert<number>(id, 'minuten') ?? f.inhalt.start.minutenNebenfach, pausiert: this.fachwert<boolean>(id, 'pausiert') }));
-    const teil = teileAuf(tagesziel, STARTWERTE.fragenTag, hauptfach, ziele, STARTWERTE.hauptfachMindestens).get(fach);
+    const teil = teileAuf(tagesziel, fragen, hauptfach, ziele, STARTWERTE.hauptfachMindestens).get(fach);
     return { ...basis, minuten: teil?.minuten ?? 0, fragen: teil?.fragen ?? 0 };
   }
 
@@ -214,8 +215,7 @@ export class Lager {
     if (WIRKT_ZURUECK.has(typ)) this.berechneAlle();
     else for (const f of this.je.values()) f.stand.anwenden(e);
     this.melde();
-    const s = this.speicher!;
-    try { await (this.warten = this.warten.catch(() => {}).then(() => s.neu(e))); this.fehler = ''; } catch {
+    try { await (this.warten = this.warten.catch(() => {}).then(async () => (await this.wach())!.neu(e))); this.fehler = ''; } catch {
       this.fehler = 'Die letzte Antwort ließ sich auf diesem Gerät nicht speichern. Bitte Speicherplatz prüfen und die Seite offen lassen.';
       this.melde();
     }
@@ -235,10 +235,26 @@ export class Lager {
     return this.laeuft;
   };
 
+  /**
+   * Der offene Speicher. Hat sich ein anderes Fenster abgemeldet, ist die Datenbank geschlossen und gelöscht;
+   * dieses Fenster lernt weiter und legt sie mit allem an, was es kennt, sonst fehlten Antworten.
+   */
+  private wach(): Promise<Speicher | undefined> {
+    const konto = this.konto;
+    if (!konto || !this.speicher?.zu) return Promise.resolve(this.speicher);
+    return (this.oeffnet ??= (async () => {
+      const s = await Speicher.oeffne(konto.id);
+      if ((await s.lies('geraet')) === undefined) await s.fuelle({ geraet: this.geraet, nr: this.nr, stand: this.stand, marke: this.marke, faecher: this.faecher }, [...this.bekannt.values()], this.offene);
+      return (this.speicher = s);
+    })().finally(() => { this.oeffnet = undefined; }));
+  }
+
   private async runde(): Promise<void> {
-    const konto = this.konto, s = this.speicher;
-    if (!konto || !s) return;
+    const konto = this.konto;
+    if (!konto) return;
     for (;;) {
+      const s = await this.wach();
+      if (!s) return;
       // Andere Fenster schreiben in denselben Speicher und können schon geschlossen sein.
       const unbekannt = (await s.offene()).filter((e) => !this.bekannt.has(e.id));
       if (unbekannt.length) { for (const e of unbekannt) this.offene.add(e.id); this.nimmAuf(unbekannt); }
@@ -265,22 +281,23 @@ export class Lager {
       for (const e of senden) this.offene.delete(e.id);
       this.stand = a.stand;
       this.marke = a.marke;
-      if (anders.length) this.nimmAuf(anders);
+      if (anders.length) this.nimmAuf(anders, anders.some((e) => !this.bekannt.has(e.id)));
       if (!a.mehr && this.offene.size === 0) return;
     }
   }
 
-  private nimmAuf(neue: Ereignis[]): void {
+  /** Nur `fremd`e lösen eine neue Aufgabe aus, eigene mit berichtigter Uhrzeit nicht. */
+  private nimmAuf(neue: Ereignis[], fremd = true): void {
     for (const e of neue) this.bekannt.set(e.id, e);
     this.ereignisse = [...this.bekannt.values()].sort(ordne);
     this.schaetzungen.clear();
     this.berechneAlle();
-    this.fremd++;
+    if (fremd) this.fremd++;
   }
 
   /** Holt neue Kartensätze; unveränderte kommen aus dem Gerätespeicher. */
   async ladeInhalte(): Promise<void> {
-    const s = this.speicher;
+    const s = await this.wach();
     if (!s) return;
     const r = await hole('/api/faecher');
     if (!r.ok) return;
@@ -325,10 +342,10 @@ export class Lager {
   async abmelden(): Promise<void> {
     await this.gleicheAb();
     let ziel = '/';
-    try { const r = await hole('/auth/logout', { method: 'POST' }); if (r.ok) ziel = ((await r.json()) as { ziel: string }).ziel; } catch { this.fehler = 'Abmelden geht nur mit Verbindung.'; this.melde(); return; }
-    const id = this.konto!.id, offen = (await this.speicher?.offene())?.length ?? 0;
+    try { const r = await hole('/auth/logout', { method: 'POST' }); if (r.ok) ziel = ((await r.json()) as { ziel: string }).ziel; } catch { this.online = false; this.melde(); return; }
+    const id = this.konto!.id, s = await this.wach(), offen = (await s?.offene())?.length ?? 0;
     merke(KONTO, null);
-    this.speicher?.schliesse();
+    s?.schliesse();
     this.speicher = undefined;
     if (!offen && !this.offene.size) await Speicher.loesche(id);
     await leereTon();

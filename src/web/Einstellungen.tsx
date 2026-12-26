@@ -15,7 +15,7 @@ export function Einstellungen({ lager }: { lager: Lager }) {
       {lager.konto?.verwaltet && <Einspielen lager={lager} />}
       <h2>Konto</h2>
       <div class="zeilen">
-        <div><span>{lager.konto?.name}</span><button type="button" class="link" onClick={() => void lager.abmelden()}>Abmelden</button></div>
+        <div><span>{lager.konto?.name}{!lager.online && <small role="status">Abmelden geht erst wieder mit Verbindung.</small>}</span><button type="button" class="link" onClick={() => void lager.abmelden()}>Abmelden</button></div>
       </div>
     </div>
   );
@@ -42,7 +42,7 @@ function Lernziel({ lager }: { lager: Lager }) {
     <>
       <h2>Lernen</h2>
       <div class="zeilen">
-        <Zahl name="Minuten am Tag" hilfe={aktiv.length > 1 ? 'für alle Fächer zusammen' : undefined} wert={lager.minutenTag} von={5} bis={180} setze={(n) => setze('konto', 'konto', 'minutenTag', n ?? STARTWERTE.minutenTag)} />
+        <Zahl name="Minuten am Tag" hilfe={`${aktiv.length > 1 ? 'für alle Fächer zusammen, ' : ''}begrenzt den Tag. Wie viel Neues kommt, steht darunter.`} wert={lager.minutenTag} von={5} bis={180} setze={(n) => setze('konto', 'konto', 'minutenTag', n ?? STARTWERTE.minutenTag)} />
         {aktiv.length > 1 && <label><span>Hauptfach<small>bekommt die Zeit, die die anderen übrig lassen</small></span><select value={hauptfach} onChange={(e) => setze('konto', 'konto', 'hauptfach', e.currentTarget.value)}>{aktiv.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>}
       </div>
       {aktiv.map((f) => (

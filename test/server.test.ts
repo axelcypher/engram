@@ -63,8 +63,8 @@ describe.skipIf(!url)('Server', () => {
     expect((await lade(ton)).json()).toEqual({ ton: 35 });
     expect((await lade(zip(paket()))).json().bericht).toMatchObject({ fach: 'ja', geaendert: 0, entfallen: 0, neu: paket().eintraege.length });
     const inhalt = (await hole('/api/inhalt/ja'));
-    expect(inhalt.headers.etag).toBe('"ja-1"');
-    expect((await app.inject({ url: '/api/inhalt/ja', headers: { cookie, 'if-none-match': '"ja-1"' } })).statusCode).toBe(304);
+    expect(inhalt.headers.etag).toMatch(/^"ja-1-\d+"$/);
+    expect((await app.inject({ url: '/api/inhalt/ja', headers: { cookie, 'if-none-match': String(inhalt.headers.etag) } })).statusCode).toBe(304);
     const m = await hole(`/api/medien/${sha(TON[3]!)}`);
     expect([m.headers['content-type'], m.body]).toEqual(['audio/mpeg', 'Ton 3']);
   });
@@ -75,11 +75,23 @@ describe.skipIf(!url)('Server', () => {
     p.eintraege = p.eintraege.filter((e) => e.id !== 'ja:p-02');
     const r = await lade(zip(p));
     expect([r.statusCode, r.json().fehler]).toEqual([422, ['ja:p-02: fehlt in der Lieferung, ohne als entfallen markiert zu sein.']]);
-    expect((await hole('/api/inhalt/ja')).headers.etag).toBe('"ja-2"');
+    expect((await hole('/api/inhalt/ja')).headers.etag).toMatch(/^"ja-2-/);
     expect((await lade(Buffer.from('kein zip'))).statusCode).toBe(422);
     const q = paket();
     delete (q.manifest.fach as Partial<typeof q.manifest.fach>).beziehungsarten;
     expect((await lade(zip(q))).statusCode).toBe(422);
+    for (const kaputt of [(x: Paket) => { x.eintraege[0]!.position = 1.5; }, (x: Paket) => { x.eintraege[0]!.merkhilfe = 'a\u0000b'; }, (x: Paket) => { delete (x.manifest as Partial<Paket['manifest']>).datenVersion; }]) {
+      const x = paket();
+      kaputt(x);
+      const a = await lade(zip(x));
+      expect([a.statusCode, a.json().fehler[0]]).toEqual([422, expect.stringMatching(/nicht richtig aufgebaut/)]);
+    }
+  });
+  it('entzieht die Verwaltung sofort, wenn die Kennung nicht mehr in der Liste steht', async () => {
+    const andere = await baueApp(db, ladeKonfiguration({ DATABASE_URL: url, TEST_LOGIN: 'true', PUBLIC_URL: origin, ADMIN_SUBJECTS: 'jemand' }));
+    expect((await andere.inject({ url: '/api/ich', headers: { cookie } })).json().verwaltet).toBe(false);
+    await andere.close();
+    expect((await hole('/api/ich')).json().verwaltet).toBe(true);
   });
 
   const ereignis = (nr: number, zeit = '2026-01-01T10:00:00.000Z'): Ereignis =>

@@ -48,7 +48,7 @@ export function liesZip(zip: Uint8Array): Lieferung {
     try { return JSON.parse(new TextDecoder().decode(d)) as T; } catch { throw new Importfehler([`${name} ist kein gültiges JSON.`]); }
   };
   const manifest = json<Manifest>('manifest.json');
-  if (!manifest?.fach?.arten || !manifest.dateien) throw new Importfehler(['Im Manifest fehlt die Fach-Deklaration.']);
+  if (!Array.isArray(manifest?.fach?.arten) || !manifest.dateien) throw new Importfehler(['Im Manifest fehlt die Fach-Deklaration.']);
   const fehler: string[] = [];
   const liste = <T,>(schluessel: string): T[] => {
     const d = manifest.dateien[schluessel];
@@ -95,6 +95,14 @@ function pruefeGanz(paket: Paket, bestand: { id: string; entfallen: boolean }[])
 /** Spielt ein Paket ganz oder gar nicht ein. */
 export async function spieleEin(db: Db, ablage: Medienablage, paket: Paket): Promise<Bericht> {
   const fach = paket.manifest.fach;
+  try { return await inTransaktion(db, ablage, paket, fach); } catch (e) {
+    // Klasse 22 und 23: Die Daten passen nicht zum Schema.
+    if (/^2[23]/.test((e as { code?: string }).code ?? '')) throw new Importfehler([`Der Kartensatz ist nicht richtig aufgebaut: ${(e as Error).message}`]);
+    throw e;
+  }
+}
+
+function inTransaktion(db: Db, ablage: Medienablage, paket: Paket, fach: Manifest['fach']): Promise<Bericht> {
   return transaktion(db, async (v) => {
     await v.query("select pg_advisory_xact_lock(hashtext('import'))");
     const bestand = (await v.query<{ id: string; entfallen: boolean; daten: Eintrag }>('select id, entfallen, daten from eintrag where fach = $1', [fach.id])).rows;

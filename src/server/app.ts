@@ -68,7 +68,7 @@ export async function baueApp(db: Db, k: Konfiguration, web?: string): Promise<F
   const buendel = new Map<string, { marke: string; daten: Promise<Buffer> }>();
   app.get<{ Params: { fach: string } }>('/api/inhalt/:fach', mitKonto(async (_konto, req, antwort) => {
     const id = (req.params as { fach: string }).fach;
-    const f = (await db.query<{ fassung: number }>('select fassung from fach where id = $1', [id])).rows[0];
+    const f = (await db.query<{ fassung: string }>("select fassung || '-' || floor(extract(epoch from eingespielt) * 1000)::text as fassung from fach where id = $1", [id])).rows[0];
     if (!f) return antwort.code(404).send({ fehler: ['Unbekanntes Fach.'] });
     const marke = `"${id}-${f.fassung}"`;
     antwort.headers({ etag: marke, 'cache-control': 'private, no-cache' });
@@ -113,7 +113,7 @@ export async function baueApp(db: Db, k: Konfiguration, web?: string): Promise<F
     b.addHook('onRequest', async (req, antwort) => {
       if (!req.konto?.verwaltet) return antwort.code(403).send({ fehler: ['Dafür fehlt die Berechtigung.'] });
       const davor = zuletzt;
-      zuletzt = new Promise((r) => { antwort.raw.once('close', r).once('finish', r); });
+      zuletzt = new Promise((r) => { if (antwort.raw.destroyed || req.raw.destroyed) r(); else antwort.raw.once('close', r).once('finish', r); });
       await davor;
     });
     b.post('/api/einspielen', { bodyLimit: ZIP_HOECHSTENS }, nurVerwaltung(async (_konto, req) => {

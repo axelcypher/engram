@@ -48,4 +48,15 @@ export function MitKern({ text, kern }: { text: string; kern?: string }) {
 }
 
 export const Abschnitt = ({ label, children }: { label: string; children: ComponentChildren }) => <div class="abschnitt"><p class="lab">{label}</p>{children}</div>;
+/** So lange nach einem Wechsel zählen Enter und Klicks nicht, damit ein doppelter Druck nichts überspringt. */
+export const SPERRE_MS = 350;
+/** Für `onClickCapture`: verschluckt Klicks kurz nach dem Aufruf. Von der Tastatur ausgelöste haben `detail` 0. */
+export const sperre = () => {
+  const seit = Date.now();
+  return (e: MouseEvent): void => { if (e.detail > 0 && Date.now() - seit < SPERRE_MS) { e.preventDefault(); e.stopPropagation(); } };
+};
+
+/** Setzt den Fokus für die Bedienung mit der Tastatur. Am Handy bliebe davon nur ein Rahmen um den Knopf. */
+export const fokussiere = (e?: HTMLElement | null): void => { if (matchMedia('(hover: hover)').matches) e?.focus({ preventScroll: true }); };
+
 export const mehrzahl = (n: number, [eins, viele]: [string, string]): string => (n === 1 ? eins : viele);

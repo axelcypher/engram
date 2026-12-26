@@ -68,7 +68,7 @@ export function japanisch(): Paket {
     ...([['02', '水、ください。', 'みず、ください。', 'Ich hätte gern Wasser.'], ['03', '駅はどこですか。', 'えきはどこですか。', 'Wo ist der Bahnhof?'], ['04', 'ありがとう。', 'ありがとう。', 'Danke.']] as const).map(
       ([nr, titel, lesung, deutsch]): Eintrag => ({ id: `ja:p-${nr}`, art: 'phrase', position: 40, titel, bedeutungen: [{ nr: 1, texte: [deutsch] }], situation: 'Einkaufen', teile: [t(titel)], fachdaten: { lesungen: [lesung] } })),
     satz('01', 'Ich esse zu Hause.', [t('家', '31', { lesung: 'いえ' }), t('で'), t('食べます', '01', { form: 'masu', haupt: true, luecke: true, lesung: 'たべます' }), t('。')]),
-    satz('02', 'Die Tür geht auf.', [t('ドアが'), t('開きます', '18', { form: 'masu', haupt: true, luecke: true, lesung: 'あきます' })]),
+    satz('02', 'Das Fenster öffnet sich.', [t('まどが'), t('開きます', '18', { form: 'masu', haupt: true, luecke: true, lesung: 'あきます' })]),
     satz('03', 'Der Berg ist hoch.', [t('山', '32', { lesung: 'やま' }), t('は'), t('高い', '24', { haupt: true, luecke: true, sinn: 2, lesung: 'たかい' }), t('です。')]),
     satz('04', 'Mein Freund geht morgen.', [t('友達', '07', { lesung: 'ともだち' }), t('は'), t('明日', '26', { lesung: 'あした' }), t('行きます', '25', { form: 'masu', haupt: true, luecke: true, lesung: 'いきます' })]),
     { id: 'ja:t-1', art: 'thema', titel: 'Alltag', position: 1 },
