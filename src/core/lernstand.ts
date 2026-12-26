@@ -112,6 +112,8 @@ export class Lernstand {
   readonly dauern = new Map<string, number[]>();
   readonly inhalt: Inhalt;
   private readonly fsrs: FSRS;
+  /** Gab es je ein ausgesetztes Thema? Spart sonst das Nachsehen bei jedem Eintrag. */
+  private themenAusgesetzt = false;
 
   constructor(inhalt: Inhalt, ereignisse: Ereignis[] = []) {
     this.inhalt = inhalt;
@@ -135,6 +137,7 @@ export class Lernstand {
     if (e.typ === 'setze') {
       const k = `${e.daten.bereich}|${e.daten.id}`;
       this.einstellungen.set(k, { ...this.einstellungen.get(k), [e.daten.feld]: e.daten.wert });
+      if (e.daten.bereich === 'eintrag' && e.daten.feld === 'ausgesetzt' && this.inhalt.rolle(e.daten.id) === 'gruppe') this.themenAusgesetzt = true;
       return;
     }
     if (e.typ === 'verwechslung') {
@@ -249,15 +252,20 @@ export class Lernstand {
     return this.einstellungen.get(`${bereich}|${id}`)?.[feld] as T | undefined;
   }
 
-  /** `true` oder ein Datum, bis zu dem ausgesetzt ist. */
+  /** Das ausgesetzte Thema, zu dem der Eintrag gehört. */
+  ausgesetztesThema = (eintrag: string, tag: string): string | undefined =>
+    this.themenAusgesetzt ? this.inhalt.beziehungenVon(eintrag).find((b) => b.von === eintrag && this.inhalt.rolle(b.nach) === 'gruppe' && giltAusgesetzt(this.einstellung('eintrag', b.nach, 'ausgesetzt'), tag))?.nach : undefined;
+
+  /** `true` oder ein Datum, bis zu dem ausgesetzt ist, am Eintrag selbst oder an seinem Thema. */
   ausgesetzt(eintrag: string, faehigkeit: string | undefined, tag: string): boolean {
-    const gilt = (w: unknown) => w === true || (typeof w === 'string' && w > tag);
-    return gilt(this.einstellung('eintrag', eintrag, 'ausgesetzt')) || (faehigkeit !== undefined && gilt(this.einstellung('eintrag', eintrag, `ausgesetzt.${faehigkeit}`)));
+    return giltAusgesetzt(this.einstellung('eintrag', eintrag, 'ausgesetzt'), tag) || (faehigkeit !== undefined && giltAusgesetzt(this.einstellung('eintrag', eintrag, `ausgesetzt.${faehigkeit}`), tag)) || this.ausgesetztesThema(eintrag, tag) !== undefined;
   }
 
   /** Geöffnet ist eine Fähigkeit, wenn der Eintrag gekonnt ist oder sie schon eine bewertete Antwort hat. */
   offen = (eintrag: string, faehigkeit: string): boolean => this.gekonnt.has(eintrag) || this.karten.has(kartenId(eintrag, faehigkeit));
 }
+
+const giltAusgesetzt = (w: unknown, tag: string): boolean => w === true || (typeof w === 'string' && w > tag);
 
 export const PAARFRAGEN = 4;
 

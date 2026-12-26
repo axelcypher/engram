@@ -1,8 +1,9 @@
+import type { Linienregel } from '../../core/graph.ts';
 import type { Fachmodul } from '../../core/modul.ts';
 import { abstand } from '../../core/text.ts';
 import type { Eintrag, Lernregeln, Teil } from '../../core/types.ts';
 import { mische } from '../../core/zufall.ts';
-import { angleichen } from './kana.ts';
+import { angleichen, mitFehlendemN, nurKana, romajiZuKana } from './kana.ts';
 import { japanisch } from './pruefung.ts';
 
 export interface Ruby {
@@ -96,9 +97,25 @@ function kacheln(e: Eintrag, _faehigkeit: string, rnd: () => number): { loesung:
 const kanjiIn = (s: string) => [...s].filter((c) => /\p{Script=Han}/u.test(c));
 const lesung = (e: Eintrag) => angleichen(daten(e).lesungen?.[0] ?? '');
 
+const linien: Linienregel[] = [
+  { id: 'baut_auf', name: 'Baut auf', quelle: 'baut_auf', namen: ['Baut darauf auf', 'Grundwort'], pfeil: 'vor', an: true, farbe: 1 },
+  { id: 'verwandt', name: 'Verwandt', quelle: 'verwandt', an: true, farbe: 2 },
+  { id: 'gegenteil', name: 'Gegenteil', quelle: 'gegenteil', an: true, farbe: 2, muster: 'strich' },
+  { id: 'verbpaar', name: 'Verbpaar', quelle: 'verbpaar', an: true, farbe: 1, muster: 'strich' },
+  { id: 'gleichklang', name: 'Gleichklang', quelle: 'gleichklang', an: true, farbe: 2, muster: 'punkt' },
+  { id: 'verwechslung', name: 'Von dir verwechselt', quelle: 'verwechslung', an: true, farbe: 4, muster: 'strich' },
+  { id: 'verwechselbar', name: 'Leicht zu verwechseln', quelle: 'verwechselbar', an: false, farbe: 4, muster: 'punkt' },
+  { id: 'aehnlich', name: 'Ähnliche Bedeutung', quelle: 'nicht_als_falsche_antwort', an: false, farbe: 1, muster: 'punkt' },
+  { id: 'kanji', name: 'Kanji', quelle: 'enthaelt', vonArt: 'wort', namen: ['Kanji', 'Wort damit'], an: false, farbe: 3 },
+  { id: 'bestandteile', name: 'Bestandteile', quelle: 'enthaelt', vonArt: 'kanji', namen: ['Bestandteil', 'Steckt in'], an: false, farbe: 3, muster: 'strich' },
+  { id: 'thema', name: 'Thema', quelle: 'thema', namen: ['Thema', 'Wort'], an: false, farbe: 3, muster: 'punkt' },
+  { id: 'satz', name: 'Beispielsatz', quelle: 'kontext', an: false, farbe: 3, muster: 'punkt' },
+];
+
 export const ja: Fachmodul = {
   id: 'ja',
   regeln,
+  linien,
   pruefregeln: { ja: japanisch },
   teilAntworten: (t, was) => [...new Set(was.map((w) => (w === 'lesung' ? teilLesung(t) : t.text)))],
   formen: (e) => (daten(e).formen ?? []).map((f) => ({ form: f.form, texte: [f.text, f.lesung] })),
@@ -117,5 +134,6 @@ export const ja: Fachmodul = {
       return (gemeinsam ? 1 : 0) + 1 / (1 + Math.abs(lesung(a).length - lesung(b).length));
     },
   },
-  suchtexte: (e) => { const d = daten(e); return [...(d.lesungen ?? []), ...(d.schreibungen ?? []), d.romaji ?? '']; },
+  suchtexte: (e) => { const d = daten(e); return [...(d.lesungen ?? []), ...(d.lesungen ?? []).map(angleichen), ...(d.schreibungen ?? []), d.romaji ?? '']; },
+  suchfrage: (text) => [angleichen(romajiZuKana(text.toLowerCase())), mitFehlendemN(text)].filter(nurKana),
 };

@@ -1,3 +1,4 @@
+import type { Linienregel } from './graph.ts';
 import type { Pruefregel } from './pruefung.ts';
 import type { Eintrag, Lernregeln, Teil } from './types.ts';
 
@@ -21,4 +22,8 @@ export interface Fachmodul {
   rangfolge?: Record<string, (ziel: Eintrag, anderer: Eintrag) => number>;
   /** Zusätzliche Texte für die Suche. */
   suchtexte?: (eintrag: Eintrag) => string[];
+  /** Dieselbe Suche in anderer Schrift, zum Beispiel Rōmaji als Kana. Trifft nur Wortanfänge. */
+  suchfrage?: (text: string) => string[];
+  /** Verbindungen im Graphen, in der Reihenfolge der Anzeige. */
+  linien?: Linienregel[];
 }

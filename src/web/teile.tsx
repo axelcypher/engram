@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import type { Segment, Zeichen } from '../core/bild.ts';
+import type { Zustand } from '../core/graph.ts';
 
 const strich = { fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': true } as const;
 export const TonZeichen = () => (
@@ -60,3 +61,17 @@ export const sperre = () => {
 export const fokussiere = (e?: HTMLElement | null): void => { if (matchMedia('(hover: hover)').matches) e?.focus({ preventScroll: true }); };
 
 export const mehrzahl = (n: number, [eins, viele]: [string, string]): string => (n === 1 ? eins : viele);
+
+/** Lernstand als Zeichen; dieselben Formen malt der Graph. */
+export function ZustandZeichen({ z, name }: { z: Zustand; name?: boolean }) {
+  const voll = z === 'gekonnt' || z === 'gefestigt' || z === 'wackelt';
+  return (
+    <svg class="zustand" width="20" height="20" viewBox="0 0 20 20" role={name ? 'img' : undefined} aria-label={name ? `Lernstand: ${z === 'arbeit' ? 'in Arbeit' : z}` : undefined} aria-hidden={name ? undefined : true} fill="none" stroke="currentColor" stroke-width="1.8">
+      <circle cx="10" cy="10" r="5" fill={voll ? 'currentColor' : 'none'} />
+      {z === 'arbeit' && <path d="M5 10a5 5 0 0 0 10 0z" fill="currentColor" />}
+      {z === 'gefestigt' && <circle cx="10" cy="10" r="8.4" />}
+      {z === 'wackelt' && <circle cx="10" cy="10" r="8.4" stroke-dasharray="4.4 4.4" />}
+      {z === 'ausgesetzt' && <path d="M8.4 7.8v4.4M11.6 7.8v4.4" />}
+    </svg>
+  );
+}

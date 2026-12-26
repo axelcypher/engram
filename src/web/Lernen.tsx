@@ -6,6 +6,7 @@ import { istFrei, kartenId } from '../core/lernstand.ts';
 import { heute } from '../core/tagesziel.ts';
 import type { Ergebnis } from '../core/types.ts';
 import { darstellungFuer } from '../subjects/darstellungen.ts';
+import { Graph } from './Graph.tsx';
 import type { Lager } from './lager.ts';
 import { Abschnitt, fokussiere, Haken, Kreuz, MitKern, Satz, Schrift, sperre, SPERRE_MS, TonKnopf, TonZeichen } from './teile.tsx';
 import { halt, spiele } from './ton.ts';
@@ -15,7 +16,7 @@ interface Resultat { ergebnis: Ergebnis; hinweis?: string; anderer?: string; gew
 
 const NOCHMAL: Partial<Record<Lernaufgabe['zweck'], string>> = { nachfehler: 'Noch einmal', pruefung: 'Kurze Prüfung', paar: 'Leicht zu verwechseln' };
 
-export function Lernen({ lager, beenden, fertig }: { lager: Lager; beenden: () => void; fertig: () => void }) {
+export function Lernen({ lager, dunkel, beenden, fertig }: { lager: Lager; dunkel: boolean; beenden: () => void; fertig: () => void }) {
   const [aufgabe, setAufgabe] = useState<Aufgabe | null>(() => lager.naechste());
   const [runde, setRunde] = useState(0);
   const fremd = useRef(lager.fremd), beruehrt = useRef(false);
@@ -37,11 +38,11 @@ export function Lernen({ lager, beenden, fertig }: { lager: Lager; beenden: () =
   const schritte = lager.lage().stand.tag(lager.lerntag).schritte, letzter = schritte.at(-1);
   const zurueck = letzter ? () => { void lager.schreibe('rueckgaengig', { zu: letzter.id }); weiter(); } : undefined;
   if (!aufgabe) return null;
-  const rahmen = { lager, weiter, zurueck, beenden, beruehre: () => { beruehrt.current = true; } };
+  const rahmen = { lager, dunkel, weiter, zurueck, beenden, beruehre: () => { beruehrt.current = true; } };
   return aufgabe.art === 'paarschau' ? <Gegenueber key={runde} {...rahmen} aufgabe={aufgabe} /> : <Karte key={runde} {...rahmen} a={aufgabe} />;
 }
 
-interface Rahmen { lager: Lager; weiter: () => void; zurueck?: () => void; beenden: () => void; beruehre: () => void }
+interface Rahmen { lager: Lager; dunkel: boolean; weiter: () => void; zurueck?: () => void; beenden: () => void; beruehre: () => void }
 
 function Kopf({ lager, beenden, zurueck, erledigt, tasteZ }: { lager: Lager; beenden: () => void; zurueck?: () => void; erledigt: boolean; tasteZ: string }) {
   const l = lager.lage(), getan = l.stand.tag(l.lerntag).schritte.length, { aufgaben: rest, bleiben } = heute(l);
@@ -57,7 +58,7 @@ function Kopf({ lager, beenden, zurueck, erledigt, tasteZ }: { lager: Lager; bee
   );
 }
 
-function Karte({ lager, a, weiter, zurueck, beenden, beruehre }: Rahmen & { a: Lernaufgabe }) {
+function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre }: Rahmen & { a: Lernaufgabe }) {
   const art = a.typ.art, einf = art === 'einfuehrung', auswahl = art === 'auswahl', tippen = art === 'tippen' || art === 'luecke', kacheln = art === 'kacheln', aufdecken = art === 'aufdecken';
   // Der Stand beim Stellen der Frage: Hilfen sollen sich durch die eigene Antwort nicht ändern.
   const lage = useMemo(() => lager.lage(), []), { inhalt } = lage, fach = inhalt.fach.id, d = darstellungFuer(fach);
@@ -220,8 +221,15 @@ function Karte({ lager, a, weiter, zurueck, beenden, beruehre }: Rahmen & { a: L
   const decke = () => { beruehre(); setGezeigt(true); const n = d.bild(a, { lage, phase: 'fertig', hilfen, unterschied }); ton(n.ton[0]?.zu); };
   useLayoutEffect(() => { if (gezeigt) { seit.current = Date.now(); haupt.current?.focus({ preventScroll: true }); } }, [gezeigt]);
 
+  // Der Graph liegt über der Aufgabe, damit es danach an derselben Stelle weitergeht.
+  const [graph, setGraph] = useState<string | null>(null);
+  const verbunden = inhalt.beziehungenVon(a.eintrag.id).length > 0 || [...lager.lage().stand.paare.values()].some((p) => p.aktivSeit && !p.beendet && (p.a === a.eintrag.id || p.b === a.eintrag.id));
+  const zeigeGraph = () => { halt(); history.pushState({ graph: true }, ''); setGraph(a.eintrag.id); };
+  useEffect(() => { const f = () => setGraph(null); addEventListener('popstate', f); return () => removeEventListener('popstate', f); }, []);
+
   const taste = useRef<(e: KeyboardEvent) => void>(() => {});
   taste.current = (e) => {
+    if (graph) return;
     if (e.isComposing || e.keyCode === 229 || e.ctrlKey || e.metaKey) return;
     const ziel = e.target as HTMLElement, imFeld = ziel === feld.current, knopf = ziel.tagName === 'BUTTON' || ziel.tagName === 'A', c = e.key.toLowerCase();
     const tu = (f?: () => void) => { e.preventDefault(); f?.(); };
@@ -234,6 +242,7 @@ function Karte({ lager, a, weiter, zurueck, beenden, beruehre }: Rahmen & { a: L
     if (c === 't') return tu(() => ton(gezeigt ? bild.ton[0]?.zu : tonJetzt));
     if (c === 'k' && einf) return tu(() => void fuehreEin('kenne'));
     if (c === 'k' && phase === 'fertig') return tu(korrigiere);
+    if (c === 'g' && offen && verbunden) return tu(zeigeGraph);
     if (phase !== 'frage') return;
     if (auswahl && /^[1-4]$/.test(c)) return tu(() => { const o = a.angebot![Number(c) - 1]; if (o) waehle(o); });
     if (aufdecken && gezeigt && (c === '1' || c === '2')) return tu(() => void selbst(c === '1'));
@@ -349,9 +358,10 @@ function Karte({ lager, a, weiter, zurueck, beenden, beruehre }: Rahmen & { a: L
           {loesungOffen && bild.verwandt.length > 0 && !raten && (
             <div class="tags">{bild.verwandt.map((v) => <span key={v.id} class={`rand ${v.klasse}`}><i>{v.art}</i><span lang={v.lang}>{v.titel}</span> {v.text}</span>)}</div>
           )}
-          <div class={`tags ${bild.zielklasse}`}>{bild.marken.map((m) => <span key={m} class="tag">{m}</span>)}</div>
+          <div class={`tags ${bild.zielklasse}`}>{bild.marken.map((m) => <span key={m} class="tag">{m}</span>)}{offen && verbunden && <button type="button" class="link imgraph" onClick={zeigeGraph}>Verwandte im Graph zeigen<kbd>G</kbd></button>}</div>
         </div>
       </div>
+      {graph && <div class="ueberlage"><Graph lager={lager} dunkel={dunkel} start={graph} zurueck={() => history.back()} /></div>}
       {!(auswahl && !res) && (
         <div class="fuss"><div class="mitte">
           {tippen && phase === 'frage' && <button type="button" class="go" onClick={pruefe}>Prüfen<kbd>Enter</kbd></button>}
