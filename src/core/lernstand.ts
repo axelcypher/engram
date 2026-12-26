@@ -261,6 +261,9 @@ export class Lernstand {
     return giltAusgesetzt(this.einstellung('eintrag', eintrag, 'ausgesetzt'), tag) || (faehigkeit !== undefined && giltAusgesetzt(this.einstellung('eintrag', eintrag, `ausgesetzt.${faehigkeit}`), tag)) || this.ausgesetztesThema(eintrag, tag) !== undefined;
   }
 
+  /** „Auf morgen verschieben“: nur für diesen Lerntag weg, der Termin bleibt. */
+  verschoben = (eintrag: string, tag: string): boolean => this.einstellung('eintrag', eintrag, 'verschoben') === tag;
+
   /** Geöffnet ist eine Fähigkeit, wenn der Eintrag gekonnt ist oder sie schon eine bewertete Antwort hat. */
   offen = (eintrag: string, faehigkeit: string): boolean => this.gekonnt.has(eintrag) || this.karten.has(kartenId(eintrag, faehigkeit));
 }

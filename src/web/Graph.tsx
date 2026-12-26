@@ -122,7 +122,7 @@ export function Graph({ lager, dunkel, start, zurueck }: { lager: Lager; dunkel:
 
   useEffect(() => {
     const t = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest?.('input, select, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
+      if ((e.target as HTMLElement).closest?.('input, select, textarea, form') || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === '/') { e.preventDefault(); feld.current?.focus(); } else if (e.key === '+' || e.key === '-') bild.current?.zoome(e.key === '+' ? 1.35 : 1 / 1.35);
       else if (e.key === 'Escape' && !e.repeat) { if (zurueck) geh(); else if (gewaehlt && !mitte) oeffne(undefined); }
     };

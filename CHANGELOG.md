@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.4.0
+
+Die Liste ist da: alle Einträge eines Fachs mit Suche, Auswahl nach Lernstand, Thema und Art und dem nächsten Termin. Schwierige, gemeldete und selbst ergänzte Einträge lassen sich herausfiltern.
+
+Auf der Seite eines Eintrags gibt es jetzt eine eigene Notiz, eigene Antworten, „Verwechsle ich mit …“ und „Auf morgen verschieben“. Sie öffnet sich beim Lernen nach der Antwort mit G, auch bei Einträgen ohne Verwandte. Die Notiz erscheint beim Lernen nach der Antwort.
+
+Die Übung für verwechselte Einträge fragt nur noch, was sich bei den beiden unterscheidet.
+
 ## 0.3.0
 
 Der Graph ist da. Er zeigt die Verbindungen aus dem Kartensatz und die eigenen Verwechslungen, ganz oder als Umgebung eines Eintrags, mit Suche, Schaltern je Verbindungsart und Auswahl nach Thema, Art und Lernstand. Jeder Eintrag hat dort seine Seite mit Bedeutung, Lernstand, Verwandten, Beispielen und Ton. Von dort aus lässt er sich vorziehen, als bekannt melden, aussetzen oder als fehlerhaft melden; ganze Themen lassen sich vorziehen und aussetzen. Beim Lernen öffnet G nach der Antwort die Verwandten.

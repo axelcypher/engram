@@ -181,14 +181,16 @@ const vergleichbar = (s: string) => s.normalize('NFKC').toLowerCase().replace(/�
 export function suche(inhalt: Inhalt, text: string, grenze = 12): Eintrag[] {
   const q = vergleichbar(text.trim());
   if (!q) return [];
-  const q2 = inhalt.modul.suchfrage?.(q) ?? [], treffer: { e: Eintrag; p: number }[] = [];
+  const woerter = q.split(/\s+/), q2 = inhalt.modul.suchfrage?.(q) ?? [], treffer: { e: Eintrag; p: number }[] = [];
   for (const e of inhalt.eintraege.values()) {
     if (e.entfallen || inhalt.rolle(e.id) === 'kontext') continue;
     let p = Infinity;
-    for (const t of [e.titel ?? '', ...(e.bedeutungen ?? []).flatMap((b) => b.texte), ...(inhalt.modul.suchtexte?.(e) ?? [])]) {
-      const v = vergleichbar(t);
+    const texte = [e.titel ?? '', ...(e.bedeutungen ?? []).flatMap((b) => b.texte), ...(inhalt.modul.suchtexte?.(e) ?? [])].map(vergleichbar);
+    for (const v of texte) {
       p = Math.min(p, v === q ? 0 : v.startsWith(q) ? 1 : v.includes(q) ? 2 : q2.includes(v) ? 0.2 : q2.some((x) => v.startsWith(x)) ? 2.2 : Infinity);
     }
+    // Mehrere Wörter dürfen in verschiedenen Bedeutungen stehen
+    if (p === Infinity && woerter.length > 1 && woerter.every((w) => texte.some((v) => v.includes(w)))) p = 3;
     if (p < Infinity) treffer.push({ e, p: p + (inhalt.rolle(e.id) ? 0.5 : 0) });
   }
   return treffer.sort((a, b) => a.p - b.p || (a.e.position ?? 1e9) - (b.e.position ?? 1e9)).slice(0, grenze).map((t) => t.e);

@@ -28,6 +28,8 @@ export interface Eintrag {
   ungenau?: Record<string, string[]>;
   ohne?: string[];
   merkhilfe?: string | null;
+  /** Eigene Notiz eines Kontos, nie aus dem Kartensatz. */
+  notiz?: string | null;
   situation?: string;
   teile?: Teil[];
   fachdaten?: Record<string, unknown>;

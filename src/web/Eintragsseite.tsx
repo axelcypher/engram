@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { type Graph, verwandtschaft, type Zustand, zustand } from '../core/graph.ts';
 import { kartenId } from '../core/lernstand.ts';
+import { heuteDran } from '../core/sitzung.ts';
 import { tageZwischen } from '../core/tag.ts';
 import { darstellungFuer } from '../subjects/darstellungen.ts';
+import { Bearbeiten } from './Bearbeiten.tsx';
 import type { Lager } from './lager.ts';
 import { mehrzahl, Satz, TonKnopf, ZustandZeichen } from './teile.tsx';
 import { spiele } from './ton.ts';
@@ -13,24 +15,28 @@ const GRUENDE = ['Ton', 'Übersetzung', 'Satz', 'Antwort', 'Beziehung'];
 const SAETZE = 3, MITGLIEDER = 12;
 const datum = (tag: string) => new Date(`${tag}T12:00:00`).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' });
 
-function wann(faellig: string, heute: string): string {
+export function wann(faellig: string, heute: string): string {
   const n = tageZwischen(heute, faellig);
   return n <= 0 ? 'heute dran' : n === 1 ? 'morgen wieder dran' : n < 60 ? `wieder am ${datum(faellig)}` : `wieder in ${Math.round(n / 30)} Monaten`;
 }
 
 /** Alles zu einem Eintrag: Bedeutung, Lernstand, Verwandte, Beispiele und was man damit tun kann. */
-export function Eintragsseite({ lager, graph, id, oeffne, schliesse, imLernen }: { lager: Lager; graph: Graph; id: string; oeffne: (id: string) => void; schliesse?: () => void; imLernen?: boolean }) {
+export function Eintragsseite({ lager, graph, id, oeffne, schliesse, imLernen, imGraph }: { lager: Lager; graph: Graph; id: string; oeffne: (id: string) => void; schliesse?: () => void; imLernen?: boolean; imGraph?: (id: string) => void }) {
   const lage = lager.lage(), { inhalt, stand, lerntag } = lage, fach = inhalt.fach.id, d = darstellungFuer(fach), e = inhalt.eintrag(id);
   const [mehr, setMehr] = useState<ReadonlySet<string>>(new Set());
   const [melden, setMelden] = useState<'zu' | 'auf' | 'getan'>('zu');
   const [getan, setGetan] = useState<{ text: string; zurueck?: () => void } | null>(null);
   const oben = useRef<HTMLDivElement>(null);
   useEffect(() => { setMehr(new Set()); setMelden('zu'); setGetan(null); oben.current?.closest('.gtafel')?.scrollTo(0, 0); }, [id]);
+  // Jedes Ereignis zeichnet neu, der Lernstand bleibt dabei oft dasselbe Objekt
+  const heute = heuteDran(lage);
   if (!e) return null;
   const k = d.kurz(id, lage), a = d.angaben(id, lage), z = zustand(inhalt, stand, e, lerntag), rolle = inhalt.rolle(id), gruppe = rolle === 'gruppe';
   const setze = (feld: string, wert: unknown) => lager.schreibe('setze', { bereich: 'eintrag', id, feld, wert });
-  const selbst = stand.einstellung('eintrag', id, 'ausgesetzt'), themaAus = stand.ausgesetztesThema(id, lerntag);
+  const aus = stand.einstellung('eintrag', id, 'ausgesetzt'), selbst = aus === true || (typeof aus === 'string' && aus > lerntag), themaAus = stand.ausgesetztesThema(id, lerntag);
   const vorgezogen = typeof stand.einstellung('eintrag', id, 'vorgezogen') === 'string';
+  const verschoben = !!z && stand.verschoben(id, lerntag), dran = !!z && !verschoben && heute.has(id);
+  const meldungen = lager.meldungen(id);
   const verwandte = verwandtschaft(graph, id), saetze = inhalt.kontexteVon(id);
   const klappe = (s: string) => setMehr(new Set([...mehr, s]));
   const kenne = async () => {
@@ -55,6 +61,7 @@ export function Eintragsseite({ lager, graph, id, oeffne, schliesse, imLernen }:
           {z !== 'ausgesetzt' && inhalt.faehigkeiten(e).filter((f) => stand.karten.has(kartenId(id, f.id))).map((f) => <div key={f.id}><dt>{d.faehigkeiten[f.id] ?? gross(f.id)}</dt><dd>{wann(stand.karten.get(kartenId(id, f.id))!.faellig, lerntag)}</dd></div>)}
         </dl>
       )}
+      {(verschoben || dran) && <p class="eheute">{verschoben ? 'Auf morgen verschoben' : 'Heute dran'}</p>}
       {!z && !gruppe && rolle && <p class="eheisst nur">Zum Nachschlagen, wird nicht einzeln abgefragt.</p>}
       {(z || gruppe) && !imLernen && (
         <div class="etun">
@@ -65,10 +72,14 @@ export function Eintragsseite({ lager, graph, id, oeffne, schliesse, imLernen }:
           {themaAus && !selbst ? <span>Ausgesetzt über das Thema <button type="button" class="link" onClick={() => oeffne(themaAus)}>{inhalt.eintrag(themaAus)?.titel}</button></span>
             : selbst ? <button type="button" class="link" onClick={() => void setze('ausgesetzt', false)}>Wieder lernen</button>
               : <button type="button" class="link" onClick={() => void setze('ausgesetzt', true)}>{gruppe ? 'Thema aussetzen' : 'Aussetzen'}</button>}
+          {verschoben ? <button type="button" class="link" onClick={() => void setze('verschoben', null)}>Doch heute lernen</button>
+            : dran && <button type="button" class="link" onClick={() => void setze('verschoben', lerntag)}>Auf morgen verschieben</button>}
+          {imGraph && <button type="button" class="link" onClick={() => imGraph(id)}>Im Graph zeigen</button>}
         </div>
       )}
       <div aria-live="polite">{getan && <p class="egetan">{getan.text}{getan.zurueck && <> <button type="button" class="link" onClick={getan.zurueck}>Zurücknehmen</button></>}</p>}</div>
 
+      {z && <Bearbeiten key={id} lager={lager} e={e} melde={(text, zurueck) => setGetan({ text, zurueck: () => { zurueck(); setGetan(null); } })} />}
       {a.erlaeuterungen.map((x) => <div key={x.label} class="eteil"><h3>{x.label}</h3><p lang={x.lang}>{x.text}</p></div>)}
       {verwandte.map((v) => {
         const s = `${v.linie.id}|${v.name}`, alle = mehr.has(s) ? v.ids : v.ids.slice(0, MITGLIEDER);
@@ -96,7 +107,8 @@ export function Eintragsseite({ lager, graph, id, oeffne, schliesse, imLernen }:
         </div>
       )}
       <div class="eteil">
-        {melden === 'getan' && <p role="status">Danke, der Fehler ist gemeldet.</p>}
+        <div role="status">{melden === 'getan' && <p>Danke, der Fehler ist gemeldet.</p>}</div>
+        {melden !== 'getan' && meldungen.length > 0 && <p class="egemeldet">Von dir gemeldet: {meldungen.map((m) => `${m.grund} (${datum(m.tag)})`).join(', ')}</p>}
         {melden !== 'auf' ? <button type="button" class="link" onClick={() => setMelden('auf')}>{melden === 'getan' ? 'Noch einen Fehler melden' : 'Fehler melden'}</button> : (
           <form class="emelden" onSubmit={(ev) => {
             ev.preventDefault();
