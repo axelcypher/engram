@@ -1,0 +1,28 @@
+# Beispiel für den Betrieb. Davor gehört ein Reverse Proxy mit HTTPS: Ohne HTTPS gibt der Browser
+# weder das Offline-Lernen noch das Mikrofon frei.
+services:
+  engram:
+    image: ghcr.io/axelcypher/engram:latest
+    restart: unless-stopped
+    ports: ['127.0.0.1:8080:8080']
+    environment:
+      PUBLIC_URL: https://engram.example.org
+      TRUST_PROXY: 'true'
+      DB_HOST: db
+      DB_PASSWORD: ${DB_PASSWORD:?}
+      OIDC_DISCOVERY_URL: ${OIDC_DISCOVERY_URL:?}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:?}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?}
+    volumes: ['medien:/medien']
+    depends_on: [db]
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: engram
+      POSTGRES_DB: engram
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes: ['db:/var/lib/postgresql/data']
+volumes:
+  medien:
+  db:

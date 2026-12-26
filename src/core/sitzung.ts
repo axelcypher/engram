@@ -14,7 +14,8 @@ export interface Kontextstelle {
   eintrag: Eintrag;
   teil: Teil;
   luecke: boolean;
-  /** Das eine unbekannte Wort im Kontext. */
+  /** Zahl der unbekannten Inhaltswörter außer dem Ziel; genau eines steht in `unbekannt`. */
+  zahl: number;
   unbekannt?: Teil;
 }
 
@@ -283,12 +284,12 @@ function einfuehrung(l: Lage, e: Eintrag): Aufgabe {
 
 /** Beispiel zur Einführung: am besten eines, in dem nur der neue Eintrag unbekannt ist. */
 export function beispiel(l: Lage, e: Eintrag): Kontextstelle | undefined {
-  const alle = l.inhalt.kontexteVon(e.id).map((k) => stelle(l, k, e, false)).filter((x): x is Kontextstelle & { zahl: number } => !!x);
+  const alle = l.inhalt.kontexteVon(e.id).map((k) => stelle(l, k, e, false)).filter((x): x is Kontextstelle => !!x);
   alle.sort((a, b) => a.zahl - b.zahl || Number(b.teil.haupt ?? false) - Number(a.teil.haupt ?? false));
   return alle[0];
 }
 
-function stelle(l: Lage, k: Eintrag, ziel: Eintrag, luecke: boolean): (Kontextstelle & { zahl: number }) | undefined {
+function stelle(l: Lage, k: Eintrag, ziel: Eintrag, luecke: boolean): Kontextstelle | undefined {
   const teile = k.teile ?? [];
   const teil = teile.find((t) => t.eintrag === ziel.id && t.haupt && (!luecke || t.luecke)) ?? teile.find((t) => t.eintrag === ziel.id && (!luecke || t.luecke));
   if (!teil) return undefined;
@@ -308,7 +309,7 @@ export function waehleKontext(l: Lage, e: Eintrag, luecke: boolean): Kontextstel
   const bewertet = inhalt.kontexteVon(e.id)
     .filter((k) => !heute.has(k.id))
     .map((k) => stelle(l, k, e, luecke))
-    .filter((x): x is Kontextstelle & { zahl: number } => !!x && (e.eigen || x.zahl <= hoechstens))
+    .filter((x): x is Kontextstelle => !!x && (e.eigen || x.zahl <= hoechstens))
     .map((x) => {
       const zuletzt = stand.kontexte.get(x.eintrag.id), u = x.unbekannt?.eintrag;
       return { x, frisch: !zuletzt || tageZwischen(zuletzt, lerntag) >= inhalt.start.kontextRuheTage, zuletzt: zuletzt ?? '', nuetzlich: !x.unbekannt || (!!u && (stand.eingefuehrt.has(u) || naechste.has(u))) };

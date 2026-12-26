@@ -30,7 +30,8 @@ export class Anmeldung {
   /** Erst bei Bedarf laden, damit die App auch startet, wenn der Anbieter gerade nicht antwortet. */
   private lade(): Promise<oidc.Configuration> {
     const { discovery, clientId, clientSecret } = this.k.oidc!;
-    this.anbieter ??= oidc.discovery(new URL(discovery), clientId, clientSecret).catch((e) => { this.anbieter = undefined; throw e; });
+    const url = new URL(discovery), lokal = url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname);
+    this.anbieter ??= oidc.discovery(url, clientId, clientSecret, undefined, lokal ? { execute: [oidc.allowInsecureRequests] } : undefined).catch((e) => { this.anbieter = undefined; throw e; });
     return this.anbieter;
   }
 

@@ -1,0 +1,33 @@
+name: CI
+
+# PR -> Prüfungen und Testbuild · Push main mit neuer Version in package.json -> Image, Release und Deploy-PR
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev, main]
+    tags: ['v*']
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  ci:
+    uses: axelcypher/ci-workflows/.github/workflows/container.yml@v1
+    with:
+      runs-on: '"ubuntu-latest"'
+      deploy-repo: ${{ vars.ENGRAM_DEPLOY_REPOSITORY }}
+      deploy-file: ${{ vars.ENGRAM_DEPLOY_ENV_FILE || '.env' }}
+      deploy-kind: env
+      deploy-key: ${{ vars.ENGRAM_DEPLOY_IMAGE_KEY || 'ENGRAM_IMAGE_VERSION' }}
+      release-on-main: true
+      check-command: bash scripts/pruefe.sh
+      node-version: '24'
+    secrets: inherit

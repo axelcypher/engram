@@ -1,7 +1,7 @@
 import { type Lage, mengen, plane, wartende } from './sitzung.ts';
 import type { Inhalt } from './inhalt.ts';
 import type { Lernstand } from './lernstand.ts';
-import { kartenId } from './lernstand.ts';
+import { kartenId, PAARFRAGEN } from './lernstand.ts';
 
 /** Median der eigenen Dauer je Aufgabentyp, sonst der Startwert. In Sekunden. */
 export function dauer(inhalt: Inhalt, stand: Lernstand, typ: string): number {
@@ -26,6 +26,18 @@ export function restminuten(l: Lage): number {
   for (const f of p.faeden) { const x = erste(l.inhalt.eintrag(f.eintrag)!.art, f.faehigkeit); s += f.phase === 'uebung' || f.phase === 'nachfehler' ? x.uebung + x.erste : x.erste; }
   s += p.paare.length * 40;
   return s / 60;
+}
+
+/** Zahl der Aufgaben, die heute noch kommen, wenn alles auf Anhieb stimmt. */
+export function restaufgaben(l: Lage): number {
+  const p = plane(l), offen = { einfuehrung: 3, uebung: 2, erste: 1, nachfehler: 2, frei: 1, pruefung: 1, fertig: 0 };
+  let n = p.faellig.length + p.nachholen.length + p.neu.length * 3 + p.neueFaehigkeiten.length * 2;
+  for (const f of p.faeden) if (!l.stand.ausgesetzt(f.eintrag, f.faehigkeit, l.lerntag)) n += offen[f.phase];
+  for (const x of p.paare) {
+    const fragen = l.stand.paarfragen(x.schluessel, l.lerntag), gezeigt = l.stand.tag(l.lerntag).schritte.some((s) => s.typ === 'paarschau' && s.daten.paar === x.schluessel);
+    n += (fragen[0]?.paarVon ?? PAARFRAGEN) - fragen.length + (gezeigt ? 0 : 1);
+  }
+  return n;
 }
 
 export interface Fachziel {

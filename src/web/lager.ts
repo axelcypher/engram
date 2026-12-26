@@ -1,0 +1,309 @@
+import { Inhalt } from '../core/inhalt.ts';
+import { kartenId, Lernstand, ordne, ueberlagerungAus } from '../core/lernstand.ts';
+import { type Aufgabe, type Lage, mengen, naechsteAufgabe, neueEintraege, type Schalter } from '../core/sitzung.ts';
+import { STARTWERTE } from '../core/startwerte.ts';
+import { lerntagVon, tagPlus } from '../core/tag.ts';
+import { restminuten, teileAuf } from '../core/tagesziel.ts';
+import type { Ereignis, Ereignistyp, Medium, Paket } from '../core/types.ts';
+import { modulFuer } from '../subjects/index.ts';
+import { type Fachinfo, Speicher } from './speicher.ts';
+import { leereTon } from './ton.ts';
+
+export interface Konto {
+  id: string;
+  name: string;
+  verwaltet: boolean;
+}
+
+interface Fachstand {
+  paket: Paket;
+  inhalt: Inhalt;
+  stand: Lernstand;
+  ueber: string;
+}
+
+const KONTO = 'engram-konto', SENDEN_HOECHSTENS = 2000;
+/** Ereignisse, die auf frühere zurückwirken: Danach wird neu gerechnet statt angehängt. */
+const WIRKT_ZURUECK = new Set<Ereignistyp>(['korrektur', 'rueckgaengig', 'akzeptiert', 'setze']);
+
+const merke = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* ohne Ablage */ } };
+const erinnere = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+
+class Netzfehler extends Error {}
+async function hole(pfad: string, init?: RequestInit): Promise<Response> {
+  try { return await fetch(pfad, { cache: 'no-store', ...init }); } catch { throw new Netzfehler('Keine Verbindung.'); }
+}
+
+/** Zustand der App: Konto, Inhalte, Protokoll und die daraus berechneten Lernstände. */
+export class Lager {
+  konto: Konto | null = null;
+  phase: 'laedt' | 'anmelden' | 'bereit' = 'laedt';
+  online = true;
+  /** Die Anmeldung ist abgelaufen; gelernt wird mit dem Vorrat weiter. */
+  abgelaufen = false;
+  fehler = '';
+  faecher: Fachinfo[] = [];
+  fach = '';
+  schalter: Schalter = JSON.parse(erinnere('engram-schalter') ?? '{}') as Schalter;
+  /** Zählt Änderungen, die von anderen Geräten kamen. */
+  fremd = 0;
+  ladend = false;
+
+  private speicher?: Speicher;
+  private ereignisse: Ereignis[] = [];
+  private readonly bekannt = new Map<string, Ereignis>();
+  private readonly offene = new Set<string>();
+  private readonly je = new Map<string, Fachstand>();
+  private readonly schaetzungen = new Map<string, number>();
+  private readonly hoerer = new Set<() => void>();
+  private geraet = '';
+  private nr = 0;
+  private stand = 0;
+  private laeuft: Promise<void> | null = null;
+  private wieder = false;
+  private wecker?: ReturnType<typeof setTimeout>;
+  private warten: Promise<unknown> = Promise.resolve();
+
+  abonniere = (f: () => void): (() => void) => { this.hoerer.add(f); return () => this.hoerer.delete(f); };
+  private melde(): void { for (const f of this.hoerer) f(); }
+
+  get uebertragbar(): number { return this.offene.size; }
+  get lerntag(): string { return lerntagVon(new Date(), STARTWERTE.tageswechselStunde); }
+
+  async starte(): Promise<void> {
+    const letztes = erinnere(KONTO);
+    if (letztes) await this.oeffne(JSON.parse(letztes) as Konto);
+    addEventListener('online', () => void this.gleicheAb());
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void this.gleicheAb(); });
+    setInterval(() => { if (document.visibilityState === 'visible') void this.gleicheAb(); }, 5 * 60_000);
+    await this.pruefeKonto();
+  }
+
+  private async pruefeKonto(): Promise<void> {
+    try {
+      const r = await hole('/api/ich');
+      this.online = r.status < 500;
+      if (r.status === 401) this.abgelaufen = !!this.konto;
+      else if (r.ok) {
+        const k = (await r.json()) as Konto;
+        if (k.id !== this.konto?.id) await this.oeffne(k);
+        else this.konto = k;
+        this.abgelaufen = false;
+        merke(KONTO, JSON.stringify(k));
+        void navigator.storage?.persist?.();
+        this.ladend = !this.faecher.length;
+        this.melde();
+        await this.gleicheAb();
+        await this.ladeInhalte();
+      }
+    } catch (e) {
+      if (!(e instanceof Netzfehler)) throw e;
+      this.online = false;
+    }
+    this.ladend = false;
+    this.phase = this.konto ? 'bereit' : 'anmelden';
+    this.melde();
+  }
+
+  private async oeffne(konto: Konto): Promise<void> {
+    this.speicher?.schliesse();
+    const s = await Speicher.oeffne(konto.id);
+    this.speicher = s;
+    this.konto = konto;
+    this.je.clear();
+    this.bekannt.clear();
+    this.offene.clear();
+    this.schaetzungen.clear();
+    for (const { e, offen } of await s.ereignisse()) { this.bekannt.set(e.id, e); if (offen) this.offene.add(e.id); }
+    this.ereignisse = [...this.bekannt.values()].sort(ordne);
+    this.geraet = (await s.lies('geraet')) ?? crypto.randomUUID();
+    await s.setze('geraet', this.geraet);
+    this.nr = (await s.lies('nr')) ?? 0;
+    this.stand = (await s.lies('stand')) ?? 0;
+    this.faecher = (await s.lies('faecher')) ?? [];
+    for (const f of this.faecher) { const i = await s.inhalt(f.id); if (i) this.berechne(f.id, i.paket); }
+    this.waehle(erinnere('engram-fach') ?? '');
+    this.phase = 'bereit';
+    this.melde();
+  }
+
+  private berechne(fach: string, paket?: Paket): void {
+    const alt = this.je.get(fach), p = paket ?? alt?.paket;
+    if (!p) return;
+    const u = ueberlagerungAus(this.ereignisse, fach);
+    const ueber = JSON.stringify([[...u.felder], u.eigene, [...u.akzeptiert].map(([k, v]) => [k, [...v]])]);
+    const inhalt = alt && !paket && alt.ueber === ueber ? alt.inhalt : new Inhalt(p, modulFuer(fach), u);
+    this.je.set(fach, { paket: p, inhalt, stand: new Lernstand(inhalt, this.ereignisse), ueber });
+  }
+  private berechneAlle(): void { for (const f of this.je.keys()) this.berechne(f); }
+
+  waehle(fach: string): void {
+    this.fach = this.je.has(fach) ? fach : (this.aktive[0]?.id ?? this.faecher[0]?.id ?? '');
+    if (this.fach) merke('engram-fach', this.fach);
+    this.melde();
+  }
+
+  get aktive(): Fachinfo[] { return this.faecher.filter((f) => this.je.has(f.id)); }
+  hat = (fach = this.fach): boolean => this.je.has(fach);
+
+  setzeSchalter(s: Partial<Schalter>): void {
+    this.schalter = { ...this.schalter, ...s };
+    merke('engram-schalter', JSON.stringify(this.schalter));
+    this.melde();
+  }
+
+  kontowert<T>(feld: string): T | undefined { return [...this.je.values()][0]?.stand.einstellung<T>('konto', 'konto', feld); }
+  fachwert<T>(fach: string, feld: string): T | undefined { return this.je.get(fach)?.stand.einstellung<T>('fach', fach, feld); }
+  get minutenTag(): number { return this.kontowert<number>('minutenTag') ?? STARTWERTE.minutenTag; }
+
+  /** Alles, was der Kern für die nächste Aufgabe braucht. */
+  lage(fach = this.fach): Lage {
+    const { inhalt, stand } = this.je.get(fach)!, lerntag = this.lerntag, tagesziel = this.minutenTag;
+    const basis = { inhalt, stand, lerntag, schalter: this.schalter };
+    if (this.je.size === 1) return { ...basis, minuten: tagesziel, fragen: STARTWERTE.fragenTag };
+    const hauptfach = this.kontowert<string>('hauptfach') ?? this.erstesFach();
+    const ziele = [...this.je].map(([id, f]) => ({ fach: id, geschaetzt: this.schaetze(id, lerntag), ziel: this.fachwert<number>(id, 'minuten') ?? f.inhalt.start.minutenNebenfach, pausiert: this.fachwert<boolean>(id, 'pausiert') }));
+    const teil = teileAuf(tagesziel, STARTWERTE.fragenTag, hauptfach, ziele, STARTWERTE.hauptfachMindestens).get(fach);
+    return { ...basis, minuten: teil?.minuten ?? 0, fragen: teil?.fragen ?? 0 };
+  }
+
+  naechste = (): Aufgabe | null => naechsteAufgabe(this.lage());
+
+  /** Zu Beginn ist das zuerst gestartete Fach das Hauptfach. */
+  private erstesFach(): string {
+    for (const e of this.ereignisse) if (e.typ === 'einfuehrung' && this.je.has(e.daten.fach)) return e.daten.fach;
+    return this.aktive[0]?.id ?? '';
+  }
+
+  /** Schätzung vom Beginn des Lerntags, bleibt den Tag über stehen. */
+  private schaetze(fach: string, lerntag: string): number {
+    const k = `${fach}|${lerntag}`;
+    let m = this.schaetzungen.get(k);
+    if (m === undefined) {
+      const { inhalt } = this.je.get(fach)!;
+      m = restminuten({ inhalt, stand: new Lernstand(inhalt, this.ereignisse.filter((e) => e.lerntag < lerntag)), lerntag, minuten: STARTWERTE.minutenTag, fragen: STARTWERTE.fragenTag });
+      this.schaetzungen.set(k, m);
+    }
+    return m;
+  }
+
+  /** Hält ein Ereignis fest und rechnet es ein. Fertig, wenn es auf dem Gerät gespeichert ist. */
+  async schreibe<T extends Ereignistyp>(typ: T, daten: Extract<Ereignis, { typ: T }>['daten']): Promise<Ereignis> {
+    const letzte = this.ereignisse.at(-1), jetzt = new Date().toISOString();
+    const e = {
+      id: crypto.randomUUID(), geraet: this.geraet, nr: ++this.nr, zeit: letzte && letzte.zeit > jetzt ? new Date(Date.parse(letzte.zeit) + 1).toISOString() : jetzt,
+      lerntag: this.lerntag, typ, daten,
+    } as Ereignis;
+    this.bekannt.set(e.id, e);
+    this.offene.add(e.id);
+    this.ereignisse.push(e);
+    if (WIRKT_ZURUECK.has(typ)) this.berechneAlle();
+    else for (const f of this.je.values()) f.stand.anwenden(e);
+    this.melde();
+    const s = this.speicher!;
+    try { await (this.warten = this.warten.catch(() => {}).then(() => s.neu(e))); this.fehler = ''; } catch {
+      this.fehler = 'Die letzte Antwort ließ sich auf diesem Gerät nicht speichern. Bitte Speicherplatz prüfen und die Seite offen lassen.';
+      this.melde();
+    }
+    clearTimeout(this.wecker);
+    this.wecker = setTimeout(() => void this.gleicheAb(), 1500);
+    return e;
+  }
+
+  /** Überträgt offene Antworten und holt die der anderen Geräte. */
+  gleicheAb = (): Promise<void> => {
+    if (this.laeuft) { this.wieder = true; return this.laeuft; }
+    this.laeuft = (async () => {
+      try { do { this.wieder = false; await this.runde(); } while (this.wieder); } catch (e) {
+        if (e instanceof Netzfehler) this.online = false; else this.fehler = (e as Error).message;
+      } finally { this.laeuft = null; this.melde(); }
+    })();
+    return this.laeuft;
+  };
+
+  private async runde(): Promise<void> {
+    const konto = this.konto, s = this.speicher;
+    if (!konto || !s) return;
+    for (;;) {
+      const senden = [...this.offene].slice(0, SENDEN_HOECHSTENS).map((id) => this.bekannt.get(id)!);
+      const r = await hole('/api/abgleich', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ konto: konto.id, seit: this.stand, ereignisse: senden }) });
+      if (this.konto?.id !== konto.id) return;
+      if (r.status === 401) { this.abgelaufen = true; this.online = true; return; }
+      if (r.status >= 500) throw new Netzfehler();
+      if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { fehler?: string[] }).fehler?.[0] ?? 'Der Abgleich ist fehlgeschlagen.');
+      const a = (await r.json()) as { ereignisse: Ereignis[]; stand: number; mehr: boolean };
+      this.online = true;
+      this.abgelaufen = false;
+      // Der Server kann Zeitpunkte berichtigt haben, deshalb gilt seine Fassung.
+      const anders = a.ereignisse.filter((e) => this.bekannt.get(e.id)?.zeit !== e.zeit);
+      await s.uebernimm(senden, a.ereignisse, a.stand);
+      for (const e of senden) this.offene.delete(e.id);
+      this.stand = a.stand;
+      if (anders.length) {
+        for (const e of anders) this.bekannt.set(e.id, e);
+        this.ereignisse = [...this.bekannt.values()].sort(ordne);
+        this.schaetzungen.clear();
+        this.berechneAlle();
+        this.fremd++;
+      }
+      if (!a.mehr && this.offene.size === 0) return;
+    }
+  }
+
+  /** Holt neue Kartensätze; unveränderte kommen aus dem Gerätespeicher. */
+  async ladeInhalte(): Promise<void> {
+    const s = this.speicher;
+    if (!s) return;
+    const r = await hole('/api/faecher');
+    if (!r.ok) return;
+    const faecher = (await r.json()) as Fachinfo[];
+    for (const f of faecher) {
+      const alt = await s.inhalt(f.id);
+      const x = await hole(`/api/inhalt/${encodeURIComponent(f.id)}`, alt ? { headers: { 'if-none-match': alt.marke } } : {});
+      if (x.status === 304 || !x.ok) continue;
+      const paket = (await x.json()) as Paket;
+      await s.setzeInhalt(f.id, x.headers.get('etag') ?? '', paket);
+      this.berechne(f.id, paket);
+      this.fremd++;
+    }
+    this.faecher = faecher;
+    this.schaetzungen.clear();
+    await s.setze('faecher', faecher);
+    this.waehle(this.fach);
+  }
+
+  /** Ton für alles, was in den nächsten Tagen drankommt, samt Beispielen; mit `alles` der ganze Bestand. */
+  vorrat(alles = false): string[] {
+    const aus = new Set<string>(), nimm = (m?: Medium) => { if (m) aus.add(m.sha256); };
+    for (const { inhalt, stand, paket } of this.je.values()) {
+      if (alles) { for (const m of paket.medien) if (m.art === 'ton' && !m.entfallen) aus.add(m.sha256); continue; }
+      const lerntag = this.lerntag, bis = tagPlus(lerntag, inhalt.start.vorratTage), l = { inhalt, stand, lerntag };
+      const ids = new Set([...stand.karten.values()].filter((k) => k.faellig <= bis).map((k) => k.eintrag));
+      for (const id of stand.eingefuehrt.keys()) if (inhalt.eintrag(id) && inhalt.faehigkeiten(inhalt.eintrag(id)!).some((f) => !stand.karten.has(kartenId(id, f.id)))) ids.add(id);
+      for (const e of neueEintraege(l, mengen(l, 0).eintraege * inhalt.start.vorratTage, [])) ids.add(e.id);
+      for (const id of ids) { nimm(inhalt.tonVon(id)); for (const k of inhalt.kontexteVon(id)) nimm(inhalt.tonVon(k.id)); }
+    }
+    return [...aus];
+  }
+
+  /** Lädt die Teile der Schrift, die im Bestand vorkommen, damit sie auch ohne Verbindung da sind. */
+  async ladeSchrift(): Promise<void> {
+    const zeichen = new Set<string>();
+    for (const { paket } of this.je.values()) for (const z of JSON.stringify(paket.eintraege)) if (z > '\u2e7f') zeichen.add(z);
+    if (zeichen.size) await document.fonts.load('20px "Noto Sans JP Variable"', [...zeichen].join('')).catch(() => []);
+  }
+
+  /** Nicht übertragene Antworten bleiben beim Konto auf dem Gerät liegen, bis es sich wieder anmeldet. */
+  async abmelden(): Promise<void> {
+    await this.gleicheAb();
+    let ziel = '/';
+    try { const r = await hole('/auth/logout', { method: 'POST' }); if (r.ok) ziel = ((await r.json()) as { ziel: string }).ziel; } catch { this.fehler = 'Abmelden geht nur mit Verbindung.'; this.melde(); return; }
+    const id = this.konto!.id;
+    merke(KONTO, null);
+    this.speicher?.schliesse();
+    this.speicher = undefined;
+    if (!this.offene.size) await Speicher.loesche(id);
+    await leereTon();
+    location.assign(ziel);
+  }
+}

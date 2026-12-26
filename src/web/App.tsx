@@ -1,0 +1,80 @@
+import { useCallback, useEffect, useLayoutEffect, useReducer, useState } from 'preact/hooks';
+import { darstellungFuer } from '../subjects/darstellungen.ts';
+import { Abschluss } from './Abschluss.tsx';
+import { Einstellungen } from './Einstellungen.tsx';
+import { Heute } from './Heute.tsx';
+import type { Lager } from './lager.ts';
+import { Lernen } from './Lernen.tsx';
+import { Mond, Sonne } from './teile.tsx';
+import { lade } from './ton.ts';
+
+type Ansicht = 'heute' | 'lernen' | 'abschluss' | 'einstellungen';
+const PFADE: Record<Ansicht, string> = { heute: '/', lernen: '/lernen', abschluss: '/abschluss', einstellungen: '/einstellungen' };
+const ansichtAus = (pfad: string): Ansicht => (Object.keys(PFADE) as Ansicht[]).find((a) => PFADE[a] === pfad) ?? 'heute';
+const DUNKEL = 'engram-dunkel';
+const warDunkel = () => { try { return localStorage.getItem(DUNKEL) === '1'; } catch { return false; } };
+
+export function App({ lager }: { lager: Lager }) {
+  const [, zeichne] = useReducer((n: number) => n + 1, 0);
+  const [ansicht, setAnsicht] = useState<Ansicht>(() => ansichtAus(location.pathname));
+  const [dunkel, setDunkel] = useState(warDunkel);
+  // Vor dem ersten Zeichnen, sonst geht eine schnelle Meldung verloren
+  useLayoutEffect(() => lager.abonniere(() => zeichne(undefined as never)), [lager]);
+  useEffect(() => {
+    const f = () => setAnsicht(ansichtAus(location.pathname));
+    addEventListener('popstate', f);
+    return () => removeEventListener('popstate', f);
+  }, []);
+  useEffect(() => {
+    try { localStorage.setItem(DUNKEL, dunkel ? '1' : '0'); } catch { /* nur für diese Sitzung */ }
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', dunkel ? '#0f0f11' : '#ececee');
+  }, [dunkel]);
+  const gehe = useCallback((a: Ansicht, ersetze = false) => {
+    if (location.pathname !== PFADE[a]) history[ersetze ? 'replaceState' : 'pushState'](null, '', PFADE[a]);
+    setAnsicht(a);
+  }, []);
+  const heim = useCallback(() => gehe('heute'), [gehe]), fertig = useCallback(() => gehe('abschluss', true), [gehe]);
+
+  // Ton für die nächsten Tage laden, sobald gerade nicht gelernt wird
+  const bereit = lager.phase === 'bereit' && lager.hat() && lager.online && !lager.abgelaufen;
+  useEffect(() => {
+    if (!bereit || ansicht === 'lernen') return;
+    let an = true;
+    const t = setTimeout(() => { void lager.ladeSchrift(); void lade(lager.vorrat(), undefined, () => an); }, 1500);
+    return () => { an = false; clearTimeout(t); };
+  }, [bereit, ansicht, lager.fremd]);
+
+  const rahmen = `rahmen${dunkel ? ' dunkel' : ''}`;
+  if (lager.phase === 'laedt') return <div class={rahmen} />;
+  if (lager.phase === 'anmelden') {
+    return (
+      <div class={rahmen}><main class="anmelden">
+        <h1>Engram</h1>
+        {lager.online ? <><p>Melde dich an, um zu lernen.</p><a class="go" href="/auth/login">Anmelden</a></> : <><p>Keine Verbindung zum Server.</p><button type="button" class="go" onClick={() => location.reload()}>Noch einmal versuchen</button></>}
+      </main></div>
+    );
+  }
+  const f = lager.faecher.find((x) => x.id === lager.fach), zusatz = f && darstellungFuer(f.id).zusatz, lernt = ansicht === 'lernen' && lager.hat();
+  const nav: [Ansicht, string][] = [['heute', 'Heute'], ['einstellungen', 'Einstellungen']];
+  return (
+    <div class={`${rahmen}${lernt ? ' lernt' : ''}`}><div class="app">
+      <header class="top">
+        <strong class="name">Engram</strong>
+        {f && <span class="modul">{f.modulname ?? f.name}{zusatz && <> <span lang={zusatz.lang}>{zusatz.text}</span></>}</span>}
+        <button type="button" class="leise hell" onClick={() => setDunkel(!dunkel)}>{dunkel ? <Sonne /> : <Mond />}<span>{dunkel ? 'Hell' : 'Dunkel'}</span></button>
+      </header>
+      <nav class="nav" aria-label="Bereiche">
+        {nav.map(([a, name]) => <button key={a} type="button" aria-current={ansicht === a || (a === 'heute' && ansicht !== 'einstellungen') ? 'page' : undefined} onClick={() => gehe(a)}>{name}</button>)}
+      </nav>
+      <main class="main" key={lernt ? 'l' : ansicht}>
+        {(lager.abgelaufen || lager.fehler) && !lernt && (
+          <p class="balken" role="alert">{lager.fehler || 'Deine Anmeldung ist abgelaufen. Du kannst weiterlernen, übertragen wird nach dem Anmelden.'} {lager.abgelaufen && <a href="/auth/login">Anmelden</a>}</p>
+        )}
+        {ansicht === 'einstellungen' ? <Einstellungen lager={lager} />
+          : lernt ? <Lernen key={lager.fach} lager={lager} beenden={heim} fertig={fertig} />
+            : ansicht === 'abschluss' && lager.hat() ? <Abschluss lager={lager} heim={heim} lernen={() => gehe('lernen')} />
+              : <Heute lager={lager} lernen={() => gehe('lernen')} abschluss={() => gehe('abschluss')} einstellungen={() => gehe('einstellungen')} />}
+      </main>
+    </div></div>
+  );
+}
