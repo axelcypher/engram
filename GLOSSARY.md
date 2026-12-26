@@ -9,6 +9,8 @@ Der Code benutzt diese deutschen Wörter.
 - **Rolle**: Arten ohne Rolle werden gelernt. `kontext` umgibt andere Einträge (Sätze), `gruppe` fasst zusammen (Themen), `information` wird nur gezeigt.
 - **Teil**: Stück eines Kontexts, auf Wunsch mit einem Eintrag verknüpft.
 - **Beziehung**: Verbindung zweier Einträge. Manche wirken auf falsche Antworten.
+- **Linie**: Art von Verbindung im Graph, mit Name, Farbe und Muster. Sie kommt aus einer Beziehungsart, den eigenen Verwechslungen oder den Beispielen.
+- **Umgebung**: Ausschnitt des Graphen um einen Eintrag.
 - **Fähigkeit**: was man mit einem Eintrag kann, zum Beispiel verstehen oder abrufen. Jede hat einen eigenen Gedächtnisstand. Die *leitende* kommt zuerst.
 - **Karte**: Gedächtnisstand einer Fähigkeit eines Eintrags. S ist die Stabilität in Tagen.
 - **gekonnt**: Der Eintrag war in seiner leitenden Fähigkeit erstmals bei S ≥ 7. Das öffnet die übrigen Fähigkeiten.

@@ -10,6 +10,10 @@ const antwort = (e: Eintrag, f: string, i: Inhalt) => verbinde(i.loesung(e, f));
 export const standarddarstellung: Darstellung = {
   einheit: ['Eintrag', 'Einträge'],
   erstmals: {},
+  faehigkeiten: {},
+  arten: {},
+  angaben: (id, l) => { const e = l.inhalt.eintrag(id); return { marken: [], erlaeuterungen: e?.merkhilfe ? [{ label: 'Merkhilfe', text: e.merkhilfe }] : [] }; },
+  kontext: (k) => ({ segmente: (k.teile ?? []).map((t) => ({ art: 'text', zeichen: [{ text: t.text }] })), text: k.bedeutungen?.[0]?.texte.join(', ') }),
   bild: (a, { lage, phase }) => {
     const i = lage.inhalt, e = a.eintrag, f = a.faehigkeit;
     return {
@@ -19,5 +23,5 @@ export const standarddarstellung: Darstellung = {
     };
   },
   option: (id, a, l) => { const e = l.inhalt.eintrag(id); return { text: e ? antwort(e, a.faehigkeit, l.inhalt) : id }; },
-  kurz: (id, l) => { const e = l.inhalt.eintrag(id); return { klasse: 'a-wort', titel: e?.titel ?? id, text: e ? antwort(e, l.inhalt.leitend(e), l.inhalt) : '' }; },
+  kurz: (id, l) => { const e = l.inhalt.eintrag(id); return { klasse: 'a-wort', titel: e?.titel ?? (e?.teile?.map((t) => t.text).join('') || id), text: e ? antwort(e, l.inhalt.leitend(e), l.inhalt) : '' }; },
 };

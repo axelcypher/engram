@@ -1003,19 +1003,17 @@ input[type="checkbox"] {
   margin-left: 8px;
   color: var(--mute);
 }
-.quellen {
-  margin-top: 72px;
+.link.klein {
+  margin-top: 40px;
   color: var(--mute);
-  font-size: 15px;
+  font-size: 14px;
 }
-.quellen h2 {
-  font-size: 15px;
-  font-weight: 400;
-  margin: 0 0 4px;
-}
-.quellen p {
+.lizenzen p {
   max-width: 64ch;
-  margin: 0 0 6px;
+  color: var(--mute);
+}
+.lizenzen .link {
+  margin-top: 24px;
 }
 .verwechselt {
   margin: 8px 0 0;

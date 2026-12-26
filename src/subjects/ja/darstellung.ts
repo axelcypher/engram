@@ -13,14 +13,15 @@ const NAMEN: Record<string, string> = {
 const ZEIGEN = ['gegenteil', 'verbpaar', 'baut_auf', 'verwandt', 'gleichklang'];
 const FURIGANA_WEG_AB = 7;
 
-const fd = (e: Eintrag) => (e.fachdaten ?? {}) as { lesungen?: string[]; furigana?: Ruby[]; wortart?: string; jlpt?: string | null };
+const fd = (e: Eintrag) => (e.fachdaten ?? {}) as { on?: string[]; kun?: string[]; striche?: number; lesungen?: string[]; furigana?: Ruby[]; wortart?: string; jlpt?: string | null };
 const lesung = (e: Eintrag) => fd(e).lesungen?.[0] ?? e.titel ?? '';
 const hatKanji = (s: string) => /\p{Script=Han}/u.test(s);
 const bedeutung = (e: Eintrag, sinn?: number) => (e.bedeutungen ?? []).filter((b) => sinn === undefined || b.nr === sinn).map((b) => b.texte.join(', ')).join('; ');
 const schreibung = (e: Eintrag) => (e.titel && e.titel !== lesung(e) ? e.titel : undefined);
 
 /** Farben nach Wortart: Verben rot, Adjektive grün, alle anderen Wörter violett, Phrasen magenta. */
-const klasse = (e: Eintrag) => (e.art === 'phrase' ? 'a-phrase' : { verb: 'a-verb', adjektiv: 'a-adj' }[fd(e).wortart ?? ''] ?? 'a-wort');
+const NACH_ART: Record<string, string> = { phrase: 'a-phrase', kanji: 'a-kanji', satz: 'a-satz', thema: 'a-thema' };
+const klasse = (e: Eintrag) => (NACH_ART[e.art] ?? { verb: 'a-verb', adjektiv: 'a-adj' }[fd(e).wortart ?? ''] ?? 'a-wort');
 
 const zeichenVon = (t: Teil, ohneLesung: boolean): Zeichen[] =>
   ((t.fachdaten?.furigana as Ruby[] | undefined) ?? [{ text: t.text, lesung: null }]).map((r) => ({ text: r.text, lesung: ohneLesung ? null : r.lesung }));
@@ -137,6 +138,23 @@ export const darstellung: Darstellung = {
   einheit: ['Wort', 'Wörter'],
   erstmals: { abrufen: 'Erstmals auf Japanisch antworten', kanji_lesen: 'Erstmals Kanji lesen' },
   zusatz: { text: '言の葉', lang: 'ja' },
+  faehigkeiten: { verstehen: 'Verstehen', abrufen: 'Auf Japanisch antworten', kanji_lesen: 'Kanji lesen' },
+  arten: { wort: 'Wörter', phrase: 'Phrasen' },
+  angaben: (id, l) => {
+    const e = l.inhalt.eintrag(id), erlaeuterungen: { label: string; text: string; lang?: string }[] = [];
+    if (!e) return { marken: [], erlaeuterungen };
+    const d = fd(e);
+    if (e.art === 'kanji') {
+      if (d.on?.length) erlaeuterungen.push({ label: 'On-Lesungen', text: d.on.join('、'), lang: 'ja' });
+      if (d.kun?.length) erlaeuterungen.push({ label: 'Kun-Lesungen', text: d.kun.join('、'), lang: 'ja' });
+    }
+    if (e.merkhilfe) erlaeuterungen.push({ label: 'Merkhilfe', text: e.merkhilfe });
+    return { erlaeuterungen, marken: ({ wort: [NAMEN[d.wortart ?? ''] ?? 'Vokabel', d.jlpt], phrase: ['Phrase', e.situation], kanji: ['Kanji', d.striche && `${d.striche} ${d.striche === 1 ? 'Strich' : 'Striche'}`], thema: ['Thema'], satz: ['Satz'] }[e.art] ?? []).filter((x): x is string => !!x) };
+  },
+  kontext: (k, zu, l) => {
+    const teil = k.teile?.find((t) => t.eintrag === zu);
+    return { segmente: teil ? segmente({ eintrag: k, teil, luecke: false, zahl: 0 }, l, { alleLesungen: true }) : (k.teile ?? []).map((t) => ({ art: 'text' as const, zeichen: zeichenVon(t, false) })), lang: 'ja', text: bedeutung(k) };
+  },
   bild,
   option: (id, a, l) => {
     const e = l.inhalt.eintrag(id);
@@ -147,7 +165,8 @@ export const darstellung: Darstellung = {
   kurz: (id, l) => {
     const e = l.inhalt.eintrag(id);
     if (!e) return { klasse: 'a-wort', titel: id, text: '' };
-    return { klasse: klasse(e), titel: e.titel ?? '', lang: 'ja', neben: e.art === 'phrase' ? undefined : schreibung(e) && lesung(e), text: bedeutung(e), ton: l.inhalt.tonVon(e.id) ? e.id : undefined };
+    if (e.art === 'thema') return { klasse: klasse(e), titel: e.titel ?? '', text: '' };
+    return { klasse: klasse(e), titel: e.titel ?? (e.teile ?? []).map((t) => t.text).join(''), lang: 'ja', neben: e.art === 'wort' && schreibung(e) ? lesung(e) : undefined, text: bedeutung(e), ton: l.inhalt.tonVon(e.id) ? e.id : undefined };
   },
   beispiel: (id, l) => {
     const e = l.inhalt.eintrag(id), k = e && beispiel(l, e);

@@ -1,4 +1,5 @@
 import type { Aufgabe, Lage } from './sitzung.ts';
+import type { Eintrag } from './types.ts';
 
 /**
  * Was eine Aufgabe zeigt. Das Fach füllt das Bild, die Oberfläche zeichnet es und weiß nichts vom Fach.
@@ -92,6 +93,14 @@ export interface Darstellung {
   zusatz?: Textstueck;
   /** Kurzform für Listen, Tagesplan und Gegenüberstellung. */
   kurz: (id: string, l: Lage) => { klasse: string; titel: string; lang?: string; neben?: string; text: string; ton?: string };
+  /** Namen der Fähigkeiten auf der Seite eines Eintrags. */
+  faehigkeiten: Record<string, string>;
+  /** Mehrzahl der Arten, für den Filter im Graphen. */
+  arten: Record<string, string>;
+  /** Angaben auf der Seite eines Eintrags. */
+  angaben: (id: string, l: Lage) => { marken: string[]; erlaeuterungen: { label: string; text: string; lang?: string }[] };
+  /** Ein Beispiel, in dem der Eintrag vorkommt. */
+  kontext?: (kontext: Eintrag, zu: string, l: Lage) => { segmente: Segment[]; lang?: string; text?: string };
   /** Beispielsatz für die Gegenüberstellung. */
   beispiel?: (id: string, l: Lage) => { segmente: Segment[]; lang?: string; text?: string } | undefined;
 }

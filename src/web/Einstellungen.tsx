@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'preact/hooks';
 import { STARTWERTE } from '../core/startwerte.ts';
 import type { Lager } from './lager.ts';
+import { nennungen } from './Lizenzen.tsx';
 import { mehrzahl } from './teile.tsx';
 import { lade } from './ton.ts';
 
 interface Bericht { ton?: number; bericht?: { behalten?: string[] } }
 
-export function Einstellungen({ lager }: { lager: Lager }) {
+export function Einstellungen({ lager, lizenzen }: { lager: Lager; lizenzen: () => void }) {
   return (
     <div class="seite">
       <h1>Einstellungen</h1>
@@ -17,6 +18,7 @@ export function Einstellungen({ lager }: { lager: Lager }) {
       <div class="zeilen">
         <div><span>{lager.konto?.name}{!lager.online && <small role="status">Abmelden geht erst wieder mit Verbindung.</small>}</span><button type="button" class="link" onClick={() => void lager.abmelden()}>Abmelden</button></div>
       </div>
+      {lager.hat() && nennungen(lager).length > 0 && <button type="button" class="link klein" onClick={lizenzen}>Lizenzen</button>}
     </div>
   );
 }

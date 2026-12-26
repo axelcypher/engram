@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.3.0
+
+Der Graph ist da. Er zeigt die Verbindungen aus dem Kartensatz und die eigenen Verwechslungen, ganz oder als Umgebung eines Eintrags, mit Suche, Schaltern je Verbindungsart und Auswahl nach Thema, Art und Lernstand. Jeder Eintrag hat dort seine Seite mit Bedeutung, Lernstand, Verwandten, Beispielen und Ton. Von dort aus lässt er sich vorziehen, als bekannt melden, aussetzen oder als fehlerhaft melden; ganze Themen lassen sich vorziehen und aussetzen. Beim Lernen öffnet G nach der Antwort die Verwandten.
+
+Die Quellen stehen nicht mehr auf der Übersicht, sondern auf einer eigenen Seite „Lizenzen“, erreichbar unten in den Einstellungen.
+
 ## 0.2.1
 
 - „Meine Antwort war richtig“ gilt jetzt immer: Selbst akzeptierte Antworten gehen allen anderen Regeln vor, auch zu ungenauen Antworten und den Antworten anderer Einträge. In der Fremdsprache gelten sie je Form.

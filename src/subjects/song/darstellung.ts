@@ -60,11 +60,24 @@ function bild(a: Parameters<Darstellung['bild']>[0], { lage, phase }: Bildlage):
 export const darstellung: Darstellung = {
   einheit: ['Eintrag', 'Einträge'],
   erstmals: { erklaeren: 'Erstmals selbst erklären' },
+  faehigkeiten: { benennen: 'Benennen', erklaeren: 'Erklären', anwenden: 'Anwenden' },
+  arten: { begriff: 'Begriffe', anwendung: 'Situationen' },
+  angaben: (id, l) => {
+    const e = l.inhalt.eintrag(id), d = e ? fd(e) : {};
+    return {
+      marken: !e ? [] : [{ begriff: 'Begriff', anwendung: 'Situation', thema: 'Thema', beispiel: 'Beispiel' }[e.art] ?? 'Eintrag', ...(d.geltung === 'faustregel' ? ['Faustregel'] : [])],
+      erlaeuterungen: [
+        ...(d.kuerzel?.length ? [{ label: 'Kürzel', text: d.kuerzel.join(', ') }] : []), ...(d.einsatz ? [{ label: 'Wann (Faustregel)', text: d.einsatz }] : []),
+        ...(d.erklaerung ? [{ label: 'Begründung', text: d.erklaerung }] : []), ...(e?.merkhilfe ? [{ label: 'Merkhilfe', text: e.merkhilfe }] : []),
+      ],
+    };
+  },
+  kontext: (k, zu) => ({ segmente: segmente({ eintrag: k, teil: k.teile?.find((t) => t.eintrag === zu) ?? k.teile![0]!, luecke: false, zahl: 0 }), text: fd(k).erklaerung }),
   bild,
   option: (id, a, l) => {
     const e = l.inhalt.eintrag(id);
     if (!e) return { text: id };
     return a.faehigkeit === 'benennen' ? { text: e.titel ?? '' } : { text: text(e), heisst: e.id === a.eintrag.id ? undefined : e.titel };
   },
-  kurz: (id, l) => { const e = l.inhalt.eintrag(id); return { klasse: 'a-wort', titel: e?.titel ?? id, text: e ? text(e) : '' }; },
+  kurz: (id, l) => { const e = l.inhalt.eintrag(id); return { klasse: { thema: 'a-thema', beispiel: 'a-satz' }[e?.art ?? ''] ?? 'a-wort', titel: e?.titel ?? (e?.teile?.map((t) => t.text).join('') || id), text: e ? text(e) : '' }; },
 };

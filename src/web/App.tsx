@@ -2,14 +2,16 @@ import { useCallback, useEffect, useLayoutEffect, useReducer, useState } from 'p
 import { darstellungFuer } from '../subjects/darstellungen.ts';
 import { Abschluss } from './Abschluss.tsx';
 import { Einstellungen } from './Einstellungen.tsx';
+import { Graph } from './Graph.tsx';
 import { Heute } from './Heute.tsx';
 import type { Lager } from './lager.ts';
 import { Lernen } from './Lernen.tsx';
+import { Lizenzen } from './Lizenzen.tsx';
 import { Mond, Sonne } from './teile.tsx';
 import { lade } from './ton.ts';
 
-type Ansicht = 'heute' | 'lernen' | 'abschluss' | 'einstellungen';
-const PFADE: Record<Ansicht, string> = { heute: '/', lernen: '/lernen', abschluss: '/abschluss', einstellungen: '/einstellungen' };
+type Ansicht = 'heute' | 'lernen' | 'abschluss' | 'graph' | 'einstellungen' | 'lizenzen';
+const PFADE: Record<Ansicht, string> = { heute: '/', lernen: '/lernen', abschluss: '/abschluss', graph: '/graph', einstellungen: '/einstellungen', lizenzen: '/lizenzen' };
 const ansichtAus = (pfad: string): Ansicht => (Object.keys(PFADE) as Ansicht[]).find((a) => PFADE[a] === pfad) ?? 'heute';
 const DUNKEL = 'engram-dunkel';
 /** Ohne eigene Wahl gilt die Einstellung des Geräts. */
@@ -56,7 +58,7 @@ export function App({ lager }: { lager: Lager }) {
     );
   }
   const f = lager.faecher.find((x) => x.id === lager.fach), zusatz = f && darstellungFuer(f.id).zusatz, lernt = ansicht === 'lernen' && lager.hat();
-  const nav: [Ansicht, string][] = [['heute', 'Heute'], ['einstellungen', 'Einstellungen']];
+  const nav: [Ansicht, string][] = [['heute', 'Heute'], ['graph', 'Graph'], ['einstellungen', 'Einstellungen']];
   return (
     <div class={`${rahmen}${lernt ? ' lernt' : ''}`}><div class="app">
       <header class="top">
@@ -65,14 +67,16 @@ export function App({ lager }: { lager: Lager }) {
         <button type="button" class="leise hell" onClick={() => { merkeDunkel(!dunkel); setDunkel(!dunkel); }}>{dunkel ? <Sonne /> : <Mond />}<span>{dunkel ? 'Hell' : 'Dunkel'}</span></button>
       </header>
       <nav class="nav" aria-label="Bereiche">
-        {nav.map(([a, name]) => <button key={a} type="button" aria-current={ansicht === a || (a === 'heute' && ansicht !== 'einstellungen') ? 'page' : undefined} onClick={() => gehe(a)}>{name}</button>)}
+        {nav.map(([a, name]) => <button key={a} type="button" aria-current={(ansicht === 'lizenzen' ? 'einstellungen' : ansicht === 'graph' || ansicht === 'einstellungen' ? ansicht : 'heute') === a ? 'page' : undefined} onClick={() => gehe(a)}>{name}</button>)}
       </nav>
       <main class="main" key={lernt ? 'l' : ansicht}>
         {(lager.abgelaufen || lager.fehler) && !lernt && (
           <p class="balken" role="alert">{lager.fehler || 'Deine Anmeldung ist abgelaufen. Du kannst weiterlernen, übertragen wird nach dem Anmelden.'} {lager.abgelaufen && <a href="/auth/login">Anmelden</a>}</p>
         )}
-        {ansicht === 'einstellungen' ? <Einstellungen lager={lager} />
-          : lernt ? <Lernen key={lager.fach} lager={lager} beenden={heim} fertig={fertig} />
+        {ansicht === 'einstellungen' ? <Einstellungen lager={lager} lizenzen={() => gehe('lizenzen')} />
+          : ansicht === 'lizenzen' ? <Lizenzen lager={lager} zurueck={() => gehe('einstellungen')} />
+          : ansicht === 'graph' && lager.hat() ? <Graph key={lager.fach} lager={lager} dunkel={dunkel} />
+          : lernt ? <Lernen key={lager.fach} lager={lager} dunkel={dunkel} beenden={heim} fertig={fertig} />
             : ansicht === 'abschluss' && lager.hat() && lager.lage().stand.tag(lager.lerntag).schritte.length ? <Abschluss lager={lager} heim={heim} lernen={() => gehe('lernen')} />
               : <Heute lager={lager} lernen={() => gehe('lernen')} abschluss={() => gehe('abschluss')} einstellungen={() => gehe('einstellungen')} />}
       </main>
