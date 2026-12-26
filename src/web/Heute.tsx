@@ -8,11 +8,11 @@ import type { Lager } from './lager.ts';
 import { fokussiere, mehrzahl } from './teile.tsx';
 
 /** Was heute nicht mehr drankommt, und warum. */
-export function nichtMehrHeute({ bleiben, paareBleiben, grenze }: Rest): string {
-  const n = bleiben + paareBleiben;
-  if (!n) return '';
+export function nichtMehrHeute({ bleiben, paareBleiben, neuesBleibt, grenze }: Rest): string {
+  const n = bleiben + paareBleiben, wo = grenze === 'fragen' ? 'die Höchstzahl an Fragen für heute' : 'dein Zeitziel';
+  if (!n) return neuesBleibt ? `Für mehr Neues reicht ${grenze === 'fragen' ? 'die Höchstzahl an Fragen' : 'dein Zeitziel'} heute nicht.` : '';
   const was = [bleiben && `${bleiben} ${mehrzahl(bleiben, ['Wiederholung', 'Wiederholungen'])}`, paareBleiben && `${paareBleiben} ${mehrzahl(paareBleiben, ['Verwechslungspaar', 'Verwechslungspaare'])}`].filter(Boolean).join(' und ');
-  return `${was} ${mehrzahl(n, ['passt', 'passen'])} nicht mehr in ${grenze === 'fragen' ? 'die Höchstzahl an Fragen für heute' : 'dein Zeitziel'} und ${mehrzahl(n, ['kommt', 'kommen'])} an den nächsten Tagen dran.`;
+  return `${was} ${mehrzahl(n, ['passt', 'passen'])} nicht mehr in ${wo} und ${mehrzahl(n, ['kommt', 'kommen'])} an den nächsten Tagen dran.${neuesBleibt ? ' Neues wartet so lange.' : ''}`;
 }
 
 export function Heute({ lager, lernen, abschluss, einstellungen }: { lager: Lager; lernen: () => void; abschluss: () => void; einstellungen: () => void }) {

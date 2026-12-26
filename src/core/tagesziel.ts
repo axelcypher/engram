@@ -17,6 +17,8 @@ export interface Rest extends Plan {
   minuten: number;
   /** Fällige Wiederholungen, für die heute keine Zeit mehr ist. Sie bleiben fällig. */
   bleiben: number;
+  /** Neues, das heute an der Reihe wäre, aber nicht mehr passt. */
+  neuesBleibt: number;
   /** Woran der Tag endet, wenn etwas übrig bleibt. */
   grenze: 'zeit' | 'fragen';
 }
@@ -72,6 +74,7 @@ export function heute(l: Lage): Rest {
     ...p, faellig, neu, neueFaehigkeiten, paare, aufgaben, minuten,
     paareBleiben: p.paareBleiben + p.paare.length - paare.length,
     bleiben: p.pause ? 0 : Math.max(0, faellige(l).length - faellig.length),
+    neuesBleibt: p.neuesBleibt + p.neu.length - neu.length + p.neueFaehigkeiten.length - neueFaehigkeiten.length,
     grenze: uhr < r.bis && fragen >= r.fragenBis ? 'fragen' : 'zeit',
   };
 }

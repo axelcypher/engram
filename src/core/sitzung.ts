@@ -179,6 +179,8 @@ export interface Plan {
   paare: Paar[];
   /** Paare, die heute dran wären, aber nicht mehr ins Tagesziel passen. */
   paareBleiben: number;
+  /** Neues, für das keine Zeit mehr ist. */
+  neuesBleibt: number;
   faeden: Faden[];
   pause: boolean;
   zeitVorbei: boolean;
@@ -222,11 +224,10 @@ export function plane(l: Lage): Plan {
     const e = inhalt.eintrag(x.eintrag)!, k = stand.karten.get(kartenId(x.eintrag, x.faehigkeit));
     return x.faehigkeit !== inhalt.leitend(e) && (!k || (k.bewertungen === 1 && k.letzter === lerntag));
   });
-  const neuErlaubt = !pause && !zeitVorbei && (tag.mehr > 0 || minuten <= l.minuten * s.neuesBis);
-  const neu = neuErlaubt ? neueEintraege(l, Math.max(0, menge.eintraege - heuteNeu.length), heuteNeu) : [];
-  const neueFaehigkeiten = neuErlaubt
-    ? warten.filter((w) => !f.has(kartenId(w.eintrag.id, w.faehigkeit)) && stand.gekonnt.get(w.eintrag.id)!.tag < lerntag).slice(0, Math.max(0, menge.faehigkeiten - heuteOffen.length))
-    : [];
+  const neuErlaubt = !zeitVorbei && (tag.mehr > 0 || minuten <= l.minuten * s.neuesBis);
+  const neuDran = pause ? [] : neueEintraege(l, Math.max(0, menge.eintraege - heuteNeu.length), heuteNeu);
+  const faehigkeitenDran = pause ? [] : warten.filter((w) => !f.has(kartenId(w.eintrag.id, w.faehigkeit)) && stand.gekonnt.get(w.eintrag.id)!.tag < lerntag).slice(0, Math.max(0, menge.faehigkeiten - heuteOffen.length));
+  const neu = neuErlaubt ? neuDran : [], neueFaehigkeiten = neuErlaubt ? faehigkeitenDran : [];
 
   const begonnen = new Set(tag.schritte.flatMap((x) => (x.typ === 'paarschau' || (x.typ === 'antwort' && x.daten.modus === 'paar') ? [x.daten.paar!] : [])));
   const uebbar = (id: string) => { const e = inhalt.eintrag(id); return !!e && !e.entfallen && !!inhalt.regel(e, inhalt.leitend(e)) && !stand.ausgesetzt(id, inhalt.leitend(e), lerntag); };
@@ -237,7 +238,9 @@ export function plane(l: Lage): Plan {
   const plaetze = s.paareTag - begonnen.size;
   const angefangen = paare.filter((p) => begonnen.has(p.schluessel)), weitere = paare.filter((p) => !begonnen.has(p.schluessel)).slice(0, Math.max(0, plaetze));
 
-  return { faellig, nachholen, neu, neueFaehigkeiten, paare: zeitVorbei ? angefangen : [...angefangen, ...weitere], paareBleiben: zeitVorbei ? weitere.length : 0, faeden: nurHeute, pause, zeitVorbei };
+  return {
+    neuesBleibt: neuErlaubt ? 0 : neuDran.length + faehigkeitenDran.length, faellig, nachholen, neu, neueFaehigkeiten, paare: zeitVorbei ? angefangen : [...angefangen, ...weitere], paareBleiben: zeitVorbei ? weitere.length : 0, faeden: nurHeute, pause, zeitVorbei,
+  };
 }
 
 /** Die nächste Aufgabe folgt allein aus Protokoll und Inhalt; deshalb geht eine Sitzung auf jedem Gerät weiter. */

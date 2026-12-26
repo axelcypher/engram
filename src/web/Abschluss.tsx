@@ -1,12 +1,21 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { gezaehlteDauer, istFrei, kartenId, paarId } from '../core/lernstand.ts';
-import { neueEintraege } from '../core/sitzung.ts';
+import { type Lage, neueEintraege } from '../core/sitzung.ts';
+import type { AntwortDaten } from '../core/types.ts';
 import { heute } from '../core/tagesziel.ts';
 import { darstellungFuer } from '../subjects/darstellungen.ts';
 import type { Lager } from './lager.ts';
 import { nichtMehrHeute } from './Heute.tsx';
 import { fokussiere, mehrzahl, sperre, TonKnopf } from './teile.tsx';
 import { spiele } from './ton.ts';
+
+/** Im Satz ist oft eine gebeugte Form gefragt, in der Liste steht die Grundform. */
+function gesuchteForm({ inhalt }: Lage, a: AntwortDaten): string | undefined {
+  const e = inhalt.eintrag(a.eintrag), kontext = inhalt.eintrag(a.kontext ?? ''), luecke = a.grundart === 'luecke';
+  const teil = kontext?.teile?.find((t) => t.eintrag === a.eintrag && (luecke ? t.luecke : t.haupt));
+  if (!e || !kontext || !teil || (!luecke && a.faehigkeit === inhalt.leitend(e))) return undefined;
+  return luecke ? teil.text : inhalt.soll(e, a.faehigkeit, () => 0, { eintrag: kontext, teil, luecke }).akzeptiert[0];
+}
 
 export function Abschluss({ lager, heim, lernen }: { lager: Lager; heim: () => void; lernen: () => void }) {
   const go = useRef<HTMLButtonElement>(null);
@@ -21,7 +30,7 @@ export function Abschluss({ lager, heim, lernen }: { lager: Lager; heim: () => v
   const gewusst = new Set(antworten.filter((a) => a.modus === 'pruefung' && a.ergebnis === 'richtig').map((a) => a.eintrag));
   const neu = [...stand.eingefuehrt].filter(([id, t]) => t === lerntag && !gewusst.has(id) && inhalt.eintrag(id)).map(([id]) => id);
   const fehler = new Map<string, [eingabe: string, gesucht?: string]>();
-  for (const a of antworten) if (istFrei(a.grundart) && a.modus !== 'paar' && (a.ergebnis === 'falsch' || a.ergebnis === 'leer') && !fehler.has(a.eintrag)) fehler.set(a.eintrag, [a.eingaben.at(-1) ?? '', a.grundart === 'luecke' ? inhalt.eintrag(a.kontext ?? '')?.teile?.find((t) => t.eintrag === a.eintrag && t.luecke)?.text : undefined]);
+  for (const a of antworten) if (istFrei(a.grundart) && a.modus !== 'paar' && (a.ergebnis === 'falsch' || a.ergebnis === 'leer') && !fehler.has(a.eintrag)) fehler.set(a.eintrag, [a.eingaben.at(-1) ?? '', gesuchteForm(l, a)]);
   const paare = [...new Set(antworten.filter((a) => a.verwechselt).map((a) => paarId(a.eintrag, a.verwechselt!)))].flatMap((k) => stand.paare.get(k) ?? []);
 
   const zeile = (id: string, dazu?: string, gesucht?: string) => {
@@ -29,7 +38,7 @@ export function Abschluss({ lager, heim, lernen }: { lager: Lager; heim: () => v
     return (
       <div class="reihe" key={id}>
         <span class={k.klasse}><span class="bq klein" lang={k.lang}>{k.titel}</span>{k.neben && <small lang={k.lang}>{k.neben}</small>}</span>
-        <span>{k.text}{dazu !== undefined && <small>{dazu ? `Deine Antwort: ${dazu}` : 'Nicht gewusst'}{gesucht && gesucht !== k.titel && <>, gesucht war <span lang={k.lang}>{gesucht}</span></>}</small>}</span>
+        <span>{k.text}{dazu !== undefined && <small>{dazu ? `Deine Antwort: ${dazu}` : 'Nicht gewusst'}{gesucht && gesucht !== k.titel && gesucht !== k.neben && <>, gesucht war <span lang={k.lang}>{gesucht}</span></>}</small>}</span>
         {k.ton ? <TonKnopf spiele={() => void spiele(inhalt.tonVon(k.ton!)?.sha256)} name={`${k.titel} anhören`} /> : <span />}
       </div>
     );
