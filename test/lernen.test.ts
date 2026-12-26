@@ -59,7 +59,7 @@ describe('Bewertung und Gedächtnisstand', () => {
     l.schreibe(T, 'korrektur', { zu: e.id, ergebnis: 'richtig', akzeptiert: 'futtern' });
     l.rechneNeu();
     expect(karte(l)!.s).toBeCloseTo(2.3, 1);
-    expect([...ueberlagerungAus(l.protokoll, 'ja').akzeptiert.get(kartenId(W, V))!]).toEqual(['futtern']);
+    expect([...ueberlagerungAus(l.protokoll, 'ja').akzeptiert.get(kartenId(W, V))!.values()].map((x) => x.text)).toEqual(['futtern']);
     l.schreibe(T, 'korrektur', { zu: e.id, ergebnis: 'falsch' });
     l.rechneNeu();
     expect(karte(l)!.s).toBeLessThan(1);
@@ -330,5 +330,64 @@ describe('Tagesplan und Zeitziel', () => {
     expect(plane(l.lage(T)).paare).toHaveLength(1);
     l.schreibe(T, 'setze', { bereich: 'eintrag', id: W, feld: 'ausgesetzt', wert: true });
     expect(plane(l.lage(T)).paare).toHaveLength(0);
+  });
+});
+
+describe('„Meine Antwort war richtig“', () => {
+  /** Meldet eine Eingabe als richtig und prüft danach mit dem neuen Inhalt. */
+  const nach = (nr: string, faehigkeit: string, eingabe: string, satz?: string) => {
+    const id = `ja:w-${nr}`, kontext = satz && `ja:s-${satz}`;
+    const e = l.schreibe(T, 'antwort', l.daten({ eintrag: id, faehigkeit, eingaben: [eingabe], kontext, ergebnis: 'falsch', bewertung: 1 }));
+    l.schreibe(T, 'korrektur', { zu: e.id, ergebnis: 'richtig', akzeptiert: eingabe });
+    const neu = new Inhalt(japanisch(), modulFuer('ja'), ueberlagerungAus(l.protokoll, 'ja'));
+    return (text: string, s?: string) => {
+      const x = neu.eintrag(id)!, k = s ? neu.eintrag(`ja:s-${s}`)! : undefined;
+      return neu.pruefregel(x, faehigkeit).pruefe(text, neu.soll(x, faehigkeit, () => 0, k && { eintrag: k, teil: k.teile!.find((t) => t.eintrag === id)!, luecke: true })).ergebnis;
+    };
+  };
+  it('geht zu ungenauen Antworten vor', () => {
+    const p = nach('22', 'verstehen', 'leihen');
+    expect([p('leihen'), p('Leihen!'), p('ausleihen')]).toEqual(['richtig', 'richtig', 'fast']);
+  });
+  it('geht der Antwort eines anderen Eintrags vor', () => {
+    expect(nach('17', 'verstehen', 'sich öffnen')('sich öffnen')).toBe('richtig');
+    expect(nach('15', 'verstehen', 'Essstäbchen')('essstaebchen')).toBe('richtig');
+  });
+  it('gilt nur für die Form, nach der gefragt war', () => {
+    const p = nach('25', 'kanji_lesen', 'yukimasu', '04');
+    expect([p('ゆきます', '04'), p('yukimasu', '04')]).toEqual(['richtig', 'richtig']);
+    expect(p('ゆきます')).not.toBe('richtig');
+    const g = nach('01', 'abrufen', 'くう');
+    expect([g('くう'), g('くう', '01')]).toEqual(['richtig', 'fast']);
+  });
+});
+
+describe('„Kenne ich schon“ über den Lerntag hinaus', () => {
+  const kenne = () => l.schreibe(T, 'einfuehrung', { fach: 'ja', eintrag: W, wahl: 'kenne', dauerMs: 0 });
+  it('prüft am nächsten Tag, ohne eine falsche Antwort zu bewerten', () => {
+    kenne();
+    const a = naechsteAufgabe(l.lage(tag(1)))!;
+    expect(a).toMatchObject({ zweck: 'pruefung', eintrag: { id: W } });
+    l.antworte(tag(1), a, false);
+    expect(l.stand.karten.size).toBe(0);
+    expect(naechsteAufgabe(l.lage(tag(1)))).toMatchObject({ zweck: 'einfuehrung', eintrag: { id: W } });
+  });
+  it('holt nach einer falschen Prüfung auch später die Einführung nach', () => {
+    kenne();
+    l.antworte(T, naechsteAufgabe(l.lage(T))!, false);
+    expect(naechsteAufgabe(l.lage(tag(1)))).toMatchObject({ zweck: 'einfuehrung', eintrag: { id: W } });
+  });
+});
+
+describe('Mischung von Neuem', () => {
+  it('folgt dem Verhältnis der Tagesmengen, auch in der Vorschau', () => {
+    for (let i = 0; i < 4; i++) l.lerne(tag(i));
+    const t = tag(4);
+    l.schreibe(t, 'setze', { bereich: 'fach', id: 'ja', feld: 'neueEintraege', wert: 2 });
+    l.schreibe(t, 'setze', { bereich: 'fach', id: 'ja', feld: 'neueFaehigkeiten', wert: 4 });
+    const vorschau = heute(l.lage(t));
+    expect([vorschau.neu.length, vorschau.neueFaehigkeiten.length]).toEqual([2, 4]);
+    const folge = l.lerne(t).map(lernaufgabe).filter((a) => a.zweck === 'einfuehrung' || (a.zweck === 'uebung' && a.faehigkeit !== 'verstehen')).map((a) => (a.zweck === 'einfuehrung' ? 'E' : 'F')).join('');
+    expect(folge.slice(0, 6)).toBe('FEFFEF');
   });
 });

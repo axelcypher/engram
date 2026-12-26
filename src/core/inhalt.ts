@@ -18,8 +18,8 @@ const alsTexte = (v: unknown): string[] => (typeof v === 'string' ? [v] : Array.
 export interface Ueberlagerung {
   felder: Map<string, Record<string, unknown>>;
   eigene: Eintrag[];
-  /** Schlüssel `eintrag|faehigkeit`. */
-  akzeptiert: Map<string, Set<string>>;
+  /** Schlüssel `eintrag|faehigkeit`, dann Text und Beispiel. Aus dem Beispiel folgt die Form, für die der Text gilt. */
+  akzeptiert: Map<string, Map<string, { text: string; kontext?: string }>>;
 }
 
 export const leereUeberlagerung = (): Ueberlagerung => ({ felder: new Map(), eigene: [], akzeptiert: new Map() });
@@ -118,7 +118,7 @@ export class Inhalt {
       }
     };
     for (const t of this.akzeptiert(e, f.id)) lege(t);
-    if (f.antwortsprache !== this.fach.ausgangssprache) for (const x of this.modul.formen?.(e) ?? []) for (const t of x.texte) lege(t, x.form);
+    if (f.antwortsprache !== this.fach.ausgangssprache) for (const x of this.modul.formen?.(e) ?? []) for (const t of [...x.texte, ...this.selbstAkzeptiert(e, f.id, x.form)]) lege(t, x.form);
   }
 
   art = (e: Eintrag | string): ArtDeklaration | undefined => this.arten.get(typeof e === 'string' ? (this.eintraege.get(e)?.art ?? '') : e.art);
@@ -163,7 +163,20 @@ export class Inhalt {
 
   /** Alle akzeptierten Antworten einer Fähigkeit samt Zusätzen und selbst akzeptierten. */
   akzeptiert(e: Eintrag, faehigkeit: string, sinn?: number): string[] {
-    return [...new Set([...this.loesung(e, faehigkeit, sinn), ...(e.antworten?.[faehigkeit] ?? []), ...(this.ueber.akzeptiert.get(`${e.id}|${faehigkeit}`) ?? [])])];
+    return [...new Set([...this.loesung(e, faehigkeit, sinn), ...(e.antworten?.[faehigkeit] ?? []), ...this.selbstAkzeptiert(e, faehigkeit)])];
+  }
+
+  /** Mit „Meine Antwort war richtig“ aufgenommene Antworten. In der Fremdsprache gelten sie nur für die Form, nach der gefragt war. */
+  private selbstAkzeptiert(e: Eintrag, faehigkeit: string, form = 'grundform'): string[] {
+    const alle = this.ueber.akzeptiert.get(kartenschluessel(e.id, faehigkeit));
+    if (!alle) return [];
+    const jede = this.deklaration(e, faehigkeit)?.antwortsprache === this.fach.ausgangssprache;
+    return [...alle.values()].filter((x) => jede || this.formIn(e, x.kontext) === form).map((x) => x.text);
+  }
+
+  private formIn(e: Eintrag, kontext?: string): string {
+    const teile = this.eintraege.get(kontext ?? '')?.teile?.filter((t) => t.eintrag === e.id) ?? [];
+    return (teile.find((t) => t.haupt) ?? teile[0])?.form ?? 'grundform';
   }
 
   pruefregel = (e: Eintrag, faehigkeit: string): Pruefregel => this.pruefregeln[this.deklaration(e, faehigkeit)?.antwortsprache ?? 'de'] ?? deutsch;
@@ -185,11 +198,12 @@ export class Inhalt {
     const formen = this.modul.formen?.(e) ?? [];
     const teil = kontext?.teil;
     const form = teil?.form ?? 'grundform';
+    const eigene = this.selbstAkzeptiert(e, faehigkeit, form);
     let akzeptiert: string[], andereFormen: string[] = [];
     if (teil && !muttersprache && this.modul.teilAntworten) {
       // Die Zusätze nennen nur Grundformen und gelten deshalb nur dort.
       const zusatz = form === 'grundform' || !formen.length ? this.akzeptiert(e, faehigkeit) : [];
-      akzeptiert = [...new Set([...this.modul.teilAntworten(teil, this.lueckenfelder(d)), ...zusatz])];
+      akzeptiert = [...new Set([...this.modul.teilAntworten(teil, this.lueckenfelder(d)), ...zusatz, ...eigene])];
       andereFormen = [...this.akzeptiert(e, faehigkeit), ...formen.flatMap((f) => f.texte)];
     } else {
       akzeptiert = this.akzeptiert(e, faehigkeit, muttersprache ? teil?.sinn : undefined);
@@ -201,6 +215,7 @@ export class Inhalt {
       eintrag: e.id,
       faehigkeit,
       akzeptiert,
+      eigene,
       ungenau: e.ungenau?.[faehigkeit] ?? [],
       ungenauHinweis: this.modul.ungenauHinweis?.[faehigkeit] ?? 'Genauer bitte.',
       andererSinn: sinne,
@@ -275,6 +290,8 @@ export class Inhalt {
     return gewaehlt;
   }
 }
+
+const kartenschluessel = (eintrag: string, faehigkeit: string) => `${eintrag}|${faehigkeit}`;
 
 function haenge<T>(m: Map<string, T[]>, k: string, v: T): void {
   const l = m.get(k);

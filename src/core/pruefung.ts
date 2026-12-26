@@ -5,6 +5,8 @@ export interface Soll {
   eintrag: string;
   /** Akzeptierte Antworten; die erste ist die, die angezeigt wird. */
   akzeptiert: string[];
+  /** Davon selbst akzeptiert. Sie gehen jeder anderen Regel vor. */
+  eigene: string[];
   /** Zu ungenaue Antworten: führen zu einem zweiten Versuch. */
   ungenau: string[];
   ungenauHinweis: string;

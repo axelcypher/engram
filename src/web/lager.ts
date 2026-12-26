@@ -138,7 +138,7 @@ export class Lager {
     const alt = this.je.get(fach), p = paket ?? alt?.paket;
     if (!p) return;
     const u = ueberlagerungAus(this.ereignisse, fach);
-    const ueber = JSON.stringify([[...u.felder], u.eigene, [...u.akzeptiert].map(([k, v]) => [k, [...v]])]);
+    const ueber = JSON.stringify([[...u.felder], u.eigene, [...u.akzeptiert].map(([k, v]) => [k, [...v.values()]])]);
     const inhalt = alt && !paket && alt.ueber === ueber ? alt.inhalt : new Inhalt(p, modulFuer(fach), u);
     this.je.set(fach, { paket: p, inhalt, stand: new Lernstand(inhalt, this.ereignisse), ueber });
   }

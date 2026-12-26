@@ -71,7 +71,7 @@ export function faeden(inhalt: Inhalt, schritte: Schritt[]): Map<string, Faden> 
     }
     const a = s.daten, richtig = a.ergebnis === 'richtig';
     if (a.ergebnis === 'andere') {
-      Object.assign(f, { phase: f.phase === 'erste' || f.phase === 'pruefung' ? f.phase : 'frei', ab: i + BIS_ANDERER_TYP, meide: a.typ });
+      Object.assign(f, { phase: a.modus === 'pruefung' ? 'pruefung' : f.phase === 'erste' ? f.phase : 'frei', ab: i + BIS_ANDERER_TYP, meide: a.typ });
     } else if (a.modus === 'pruefung') {
       Object.assign(f, richtig ? { phase: 'fertig' } : { phase: 'einfuehrung', ab: i + 1 });
     } else if (!istFrei(a.grundart)) {
@@ -170,12 +170,23 @@ export function mengen({ inhalt, stand, lerntag }: Pick<Lage, 'inhalt' | 'stand'
   };
 }
 
+/** Was heute an Neuem schon begonnen wurde und wie viel davon vorgesehen ist. */
+export interface Mischung {
+  eintraege: number;
+  faehigkeiten: number;
+  menge: { eintraege: number; faehigkeiten: number };
+}
+
+/** Neues kommt im Verhältnis der Tagesmengen, damit auch an kurzen Tagen von beidem etwas drankommt. Bei Gleichstand zuerst ein Eintrag. */
+export const eintragZuerst = (m: Mischung): boolean => (m.eintraege + 0.5) * m.menge.faehigkeiten <= (m.faehigkeiten + 0.5) * m.menge.eintraege;
+
 export interface Plan {
   faellig: Karte[];
   /** Eingeführt, aber noch ohne erste Bewertung, von früheren Tagen. */
   nachholen: { eintrag: Eintrag; faehigkeit: string }[];
   neu: Eintrag[];
   neueFaehigkeiten: { eintrag: Eintrag; faehigkeit: string }[];
+  mischung: Mischung;
   paare: Paar[];
   /** Paare, die heute dran wären, aber nicht mehr ins Tagesziel passen. */
   paareBleiben: number;
@@ -239,7 +250,7 @@ export function plane(l: Lage): Plan {
   const angefangen = paare.filter((p) => begonnen.has(p.schluessel)), weitere = paare.filter((p) => !begonnen.has(p.schluessel)).slice(0, Math.max(0, plaetze));
 
   return {
-    neuesBleibt: neuErlaubt ? 0 : neuDran.length + faehigkeitenDran.length, faellig, nachholen, neu, neueFaehigkeiten, paare: zeitVorbei ? angefangen : [...angefangen, ...weitere], paareBleiben: zeitVorbei ? weitere.length : 0, faeden: nurHeute, pause, zeitVorbei,
+    neuesBleibt: neuErlaubt ? 0 : neuDran.length + faehigkeitenDran.length, faellig, nachholen, neu, neueFaehigkeiten, mischung: { eintraege: eingefuehrtHeute.length, faehigkeiten: heuteOffen.length, menge }, paare: zeitVorbei ? angefangen : [...angefangen, ...weitere], paareBleiben: zeitVorbei ? weitere.length : 0, faeden: nurHeute, pause, zeitVorbei,
   };
 }
 
@@ -266,7 +277,10 @@ export function naechsteAufgabe(l: Lage): Aufgabe | null {
   if (sofort) return ausFaden(sofort);
   // 2. Erste Bewertung von früheren Tagen nachholen
   const nach = andere(p.nachholen, (x) => x.eintrag.id) ?? p.nachholen[0];
-  if (nach) return aufgabe(l, nach.eintrag, nach.faehigkeit, 'erste', false);
+  if (nach) {
+    const offen = stand.ungeprueft.get(nach.eintrag.id);
+    return offen === 'einfuehrung' ? einfuehrung(l, nach.eintrag) : aufgabe(l, nach.eintrag, nach.faehigkeit, offen ?? 'erste', false);
+  }
   // 3. Angefangene Paarübung zu Ende bringen
   const laufend = p.paare.find((x) => stand.paarfragen(x.schluessel, lerntag).length || (letzte?.typ === 'paarschau' && letzte.daten.paar === x.schluessel));
   if (laufend) return paaraufgabe(l, laufend);
@@ -276,11 +290,10 @@ export function naechsteAufgabe(l: Lage): Aufgabe | null {
   // 5. Fällige Wiederholungen
   const k = p.faellig.find((x) => !nah.has(x.eintrag)) ?? andere(p.faellig, (x) => x.eintrag) ?? p.faellig[0];
   if (k) return aufgabe(l, eintrag(k.eintrag), k.faehigkeit, 'wiederholung', false);
-  // 6. Neues: Einträge und geöffnete Fähigkeiten im Wechsel
-  const zuletztNeu = [...schritte].reverse().find((x) => x.typ === 'einfuehrung' || (x.typ === 'antwort' && x.daten.modus === 'lernen' && !istFrei(x.daten.grundart)));
+  // 6. Neues: Einträge und geöffnete Fähigkeiten gemischt
   const faehigkeitDran = p.neueFaehigkeiten.find((x) => !nah.has(x.eintrag.id)) ?? p.neueFaehigkeiten[0];
   const e = p.neu[0];
-  if (e && (!faehigkeitDran || zuletztNeu?.typ !== 'einfuehrung')) return einfuehrung(l, e);
+  if (e && (!faehigkeitDran || eintragZuerst(p.mischung))) return einfuehrung(l, e);
   if (faehigkeitDran) return aufgabe(l, faehigkeitDran.eintrag, faehigkeitDran.faehigkeit, 'uebung', true);
   // 7. Ausstehende Übung zu Neuem, Abstände werden kürzer
   const uebung = offen.filter((f) => f.phase === 'uebung');

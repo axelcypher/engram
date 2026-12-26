@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.2.1
+
+- „Meine Antwort war richtig“ gilt jetzt immer: Selbst akzeptierte Antworten gehen allen anderen Regeln vor, auch zu ungenauen Antworten und den Antworten anderer Einträge. In der Fremdsprache gelten sie je Form.
+- Neue Einträge und neu geöffnete Fähigkeiten kommen im Verhältnis der Tagesmengen dran statt abwechselnd. So wächst die Warteliste nicht mehr an.
+- „Kenne ich schon“ wird auch an einem späteren Lerntag noch geprüft. Eine falsche Antwort führt dann zur Einführung und wird nicht bewertet.
+
 ## 0.2.0
 
 Kartensätze lassen sich über MCP pflegen: suchen, lesen, anlegen, ändern, entfallen lassen, einzelne Aufnahmen ablegen und gemeldete Fehler abarbeiten, mit Verlauf und Zurücknehmen. Ein neues ZIP überschreibt solche Änderungen nicht mehr. Beim Einspielen werden weitere Antworten, abgewählte Fähigkeiten und die IDs von Beziehungen und Aufnahmen strenger geprüft.

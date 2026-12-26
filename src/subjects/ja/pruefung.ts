@@ -11,10 +11,12 @@ function pruefe(eingabe: string, soll: Soll, nurLesung: boolean): Pruefung {
   if (!arten.length) return { ergebnis: 'leer' };
   const akzeptiert = soll.akzeptiert.map((a) => angleichen(a).toLowerCase());
   const ist = (liste: string[]) => arten.some((x) => liste.includes(x));
-  if (nurLesung && !arten.some(nurKana)) return { ergebnis: 'fast', hinweis: 'Gefragt ist die Lesung, bitte in Kana.' };
-
   // Lateinische Buchstaben gehören manchmal zum Wort (Wi-Fi), deshalb auch so vergleichen, wie getippt wurde.
   const wieGetippt = angleichen(eingabe).toLowerCase();
+  const eigene = soll.eigene.flatMap((a) => [...lesarten(a), angleichen(a).toLowerCase()]);
+  if (ist(eigene) || eigene.includes(wieGetippt)) return { ergebnis: 'richtig' };
+  if (nurLesung && !arten.some(nurKana)) return { ergebnis: 'fast', hinweis: 'Gefragt ist die Lesung, bitte in Kana.' };
+
   const genau = ist(akzeptiert) || akzeptiert.includes(wieGetippt)
     // Ein Strich kann statt ー auch nur Wörter verbinden: Shinjuku-eki.
     || (eingabe.includes('-') && lesarten(eingabe.replace(/-/g, '')).some((x) => akzeptiert.includes(x)));

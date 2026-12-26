@@ -70,10 +70,10 @@ function wirkungen(ereignisse: Ereignis[]): Map<string, Wirkung> {
 /** Eigene Einträge, Änderungen und Antworten aus dem Protokoll. Je Feld gilt die spätere Änderung. */
 export function ueberlagerungAus(ereignisse: Ereignis[], fach: string): Ueberlagerung {
   const weg = wirkungen(ereignisse);
-  const felder = new Map<string, Record<string, unknown>>(), eigene = new Map<string, Record<string, unknown>>(), akzeptiert = new Map<string, Set<string>>();
-  const nimm = (eintrag: string, faehigkeit: string, text: string, raus = false) => {
-    const k = kartenId(eintrag, faehigkeit), s = akzeptiert.get(k) ?? new Set<string>();
-    if (raus) s.delete(text); else s.add(text);
+  const felder = new Map<string, Record<string, unknown>>(), eigene = new Map<string, Record<string, unknown>>(), akzeptiert: Ueberlagerung['akzeptiert'] = new Map();
+  const nimm = (eintrag: string, faehigkeit: string, text: string, raus = false, kontext?: string) => {
+    const k = kartenId(eintrag, faehigkeit), s = akzeptiert.get(k) ?? new Map<string, { text: string; kontext?: string }>();
+    if (raus) { for (const [x, v] of s) if (v.text === text) s.delete(x); } else s.set(`${text}|${kontext ?? ''}`, { text, kontext });
     akzeptiert.set(k, s);
   };
   const antworten = new Map<string, AntwortDaten>();
@@ -83,7 +83,7 @@ export function ueberlagerungAus(ereignisse: Ereignis[], fach: string): Ueberlag
     else if (e.typ === 'akzeptiert') nimm(e.daten.eintrag, e.daten.faehigkeit, e.daten.text, e.daten.weg);
     else if (e.typ === 'korrektur' && e.daten.akzeptiert && weg.get(e.daten.zu) === e) {
       const a = antworten.get(e.daten.zu);
-      if (a) nimm(a.eintrag, a.faehigkeit, e.daten.akzeptiert);
+      if (a) nimm(a.eintrag, a.faehigkeit, e.daten.akzeptiert, false, a.kontext);
     } else if (e.typ === 'setze' && (e.daten.bereich === 'eintrag' || e.daten.bereich === 'eigen')) {
       const z = e.daten.bereich === 'eigen' ? eigene : felder;
       z.set(e.daten.id, { ...z.get(e.daten.id), [e.daten.feld]: e.daten.wert });
@@ -100,6 +100,8 @@ export function ueberlagerungAus(ereignisse: Ereignis[], fach: string): Ueberlag
 export class Lernstand {
   readonly karten = new Map<string, Karte>();
   readonly eingefuehrt = new Map<string, string>();
+  /** „Kenne ich schon“ ohne bestandene Prüfung: Sie steht noch aus, oder es fehlt nach ihr die richtige Einführung. */
+  readonly ungeprueft = new Map<string, 'pruefung' | 'einfuehrung'>();
   /** Lerntag, an dem der Eintrag erstmals gekonnt war, mit laufender Nummer für die Reihenfolge. */
   readonly gekonnt = new Map<string, { tag: string; nr: number }>();
   readonly kontexte = new Map<string, string>();
@@ -160,6 +162,7 @@ export class Lernstand {
     this.oeffne(e.lerntag).schritte.push(schritt);
     if (schritt.typ === 'einfuehrung') {
       if (!this.eingefuehrt.has(schritt.daten.eintrag)) this.eingefuehrt.set(schritt.daten.eintrag, e.lerntag);
+      if (schritt.daten.wahl === 'kenne') this.ungeprueft.set(schritt.daten.eintrag, 'pruefung'); else this.ungeprueft.delete(schritt.daten.eintrag);
       if (schritt.daten.kontext) this.kontexte.set(schritt.daten.kontext, e.lerntag);
       return;
     }
@@ -177,6 +180,7 @@ export class Lernstand {
       if (a.paar) this.paarantwort(a.paar, tag);
       return;
     }
+    if (a.modus === 'pruefung' && a.ergebnis !== 'andere') { if (a.bewertung) this.ungeprueft.delete(a.eintrag); else this.ungeprueft.set(a.eintrag, 'einfuehrung'); }
     if (a.verwechselt) this.verwechsle(a.eintrag, a.verwechselt, tag, false);
     if (!a.bewertung) return;
 
