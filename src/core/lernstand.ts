@@ -1,0 +1,256 @@
+import { FSRS, generatorParameters } from 'ts-fsrs';
+import type { Inhalt, Ueberlagerung } from './inhalt.ts';
+import { tageZwischen, tagPlus } from './tag.ts';
+import type { AntwortDaten, Bewertung, Eintrag, Ereignis, Grundart } from './types.ts';
+
+/** Gedächtnisstand einer Fähigkeit. */
+export interface Karte {
+  eintrag: string;
+  faehigkeit: string;
+  s: number;
+  d: number;
+  letzter: string;
+  faellig: string;
+  bewertungen: number;
+  /** Letzte Aufgabentypen, neueste zuerst. */
+  typen: string[];
+  fehlerNachRichtig: number;
+  warRichtig: boolean;
+  schwierig: boolean;
+  letzterFehlertyp?: string;
+}
+
+export interface Paar {
+  schluessel: string;
+  a: string;
+  b: string;
+  ereignisse: string[];
+  aktivSeit?: string;
+  beendet?: string;
+  geschafft: string[];
+}
+
+/** Ein Schritt des Lerntags, in Reihenfolge. */
+export type Schritt = Extract<Ereignis, { typ: 'antwort' | 'einfuehrung' | 'paarschau' }>;
+
+export interface Tagesdaten {
+  schritte: Schritt[];
+  mehr: number;
+}
+
+export const kartenId = (eintrag: string, faehigkeit: string): string => `${eintrag}|${faehigkeit}`;
+export const paarId = (a: string, b: string): string => (a < b ? `${a}~${b}` : `${b}~${a}`);
+const DAUER_HOECHSTENS = 60_000;
+export const gezaehlteDauer = (s: Schritt): number => Math.min(s.daten.dauerMs, DAUER_HOECHSTENS);
+
+export const ordne = (a: Ereignis, b: Ereignis): number =>
+  a.zeit < b.zeit ? -1 : a.zeit > b.zeit ? 1 : a.geraet === b.geraet ? a.nr - b.nr : a.geraet < b.geraet ? -1 : 1;
+
+/** Gleiche ID zählt einmal; Reihenfolge unabhängig davon, wer zuerst abgleicht. */
+export function vereinige(...listen: Ereignis[][]): Ereignis[] {
+  const m = new Map<string, Ereignis>();
+  for (const l of listen) for (const e of l) if (!m.has(e.id)) m.set(e.id, e);
+  return [...m.values()].sort(ordne);
+}
+
+type Wirkung = Extract<Ereignis, { typ: 'korrektur' | 'rueckgaengig' }>;
+
+function wirkungen(ereignisse: Ereignis[]): Map<string, Wirkung> {
+  const m = new Map<string, Wirkung>();
+  for (const e of ereignisse) {
+    if (e.typ === 'rueckgaengig') m.set(e.daten.zu, e);
+    // Zu einer Antwort gilt das späteste Ereignis.
+    else if (e.typ === 'korrektur') m.set(e.daten.zu, e);
+  }
+  return m;
+}
+
+/** Eigene Einträge, Änderungen und Antworten aus dem Protokoll. Je Feld gilt die spätere Änderung. */
+export function ueberlagerungAus(ereignisse: Ereignis[], fach: string): Ueberlagerung {
+  const weg = wirkungen(ereignisse);
+  const felder = new Map<string, Record<string, unknown>>(), eigene = new Map<string, Record<string, unknown>>(), akzeptiert = new Map<string, Set<string>>();
+  const nimm = (eintrag: string, faehigkeit: string, text: string, raus = false) => {
+    const k = kartenId(eintrag, faehigkeit), s = akzeptiert.get(k) ?? new Set<string>();
+    if (raus) s.delete(text); else s.add(text);
+    akzeptiert.set(k, s);
+  };
+  const antworten = new Map<string, AntwortDaten>();
+  for (const e of ereignisse) {
+    if (weg.get(e.id)?.typ === 'rueckgaengig') continue;
+    if (e.typ === 'antwort') antworten.set(e.id, e.daten);
+    else if (e.typ === 'akzeptiert') nimm(e.daten.eintrag, e.daten.faehigkeit, e.daten.text, e.daten.weg);
+    else if (e.typ === 'korrektur' && e.daten.akzeptiert && weg.get(e.daten.zu) === e) {
+      const a = antworten.get(e.daten.zu);
+      if (a) nimm(a.eintrag, a.faehigkeit, e.daten.akzeptiert);
+    } else if (e.typ === 'setze' && (e.daten.bereich === 'eintrag' || e.daten.bereich === 'eigen')) {
+      const z = e.daten.bereich === 'eigen' ? eigene : felder;
+      z.set(e.daten.id, { ...z.get(e.daten.id), [e.daten.feld]: e.daten.wert });
+    }
+  }
+  return {
+    felder,
+    akzeptiert,
+    eigene: [...eigene].filter(([, f]) => f.fach === fach && !f.geloescht).map(([id, f]) => ({ ...f, id, eigen: true }) as Eintrag),
+  };
+}
+
+/** Lernstand eines Kontos in einem Fach, vollständig aus dem Protokoll berechnet. */
+export class Lernstand {
+  readonly karten = new Map<string, Karte>();
+  readonly eingefuehrt = new Map<string, string>();
+  /** Lerntag, an dem der Eintrag erstmals gekonnt war, mit laufender Nummer für die Reihenfolge. */
+  readonly gekonnt = new Map<string, { tag: string; nr: number }>();
+  readonly kontexte = new Map<string, string>();
+  readonly paare = new Map<string, Paar>();
+  readonly tage = new Map<string, Tagesdaten>();
+  readonly einstellungen = new Map<string, Record<string, unknown>>();
+  /** Dauer je Aufgabentyp in ms, für die Schätzung. */
+  readonly dauern = new Map<string, number[]>();
+  readonly inhalt: Inhalt;
+  private readonly fsrs: FSRS;
+
+  constructor(inhalt: Inhalt, ereignisse: Ereignis[] = []) {
+    this.inhalt = inhalt;
+    this.fsrs = new FSRS(generatorParameters({ request_retention: inhalt.start.erinnerung, enable_fuzz: false, enable_short_term: false }));
+    const w = wirkungen(ereignisse);
+    for (const e of ereignisse) this.anwenden(e, w.get(e.id));
+  }
+
+  tag = (lerntag: string): Readonly<Tagesdaten> => this.tage.get(lerntag) ?? { schritte: [], mehr: 0 };
+
+  private oeffne(lerntag: string): Tagesdaten {
+    let t = this.tage.get(lerntag);
+    if (!t) this.tage.set(lerntag, (t = { schritte: [], mehr: 0 }));
+    return t;
+  }
+
+  /** Hängt ein neues, spätestes Ereignis an. Korrekturen und „Rückgängig“ brauchen eine Neuberechnung. */
+  anwenden(e: Ereignis, wirkung?: Wirkung): void {
+    if (wirkung?.typ === 'rueckgaengig') return;
+    const fach = this.inhalt.fach.id;
+    if (e.typ === 'setze') {
+      const k = `${e.daten.bereich}|${e.daten.id}`;
+      this.einstellungen.set(k, { ...this.einstellungen.get(k), [e.daten.feld]: e.daten.wert });
+      return;
+    }
+    if (e.typ === 'verwechslung') {
+      if (e.daten.fach === fach) this.verwechsle(e.daten.a, e.daten.b, e.lerntag, true);
+      return;
+    }
+    if (e.typ === 'mehr') {
+      if (e.daten.fach === fach) this.oeffne(e.lerntag).mehr++;
+      return;
+    }
+    if (e.typ !== 'einfuehrung' && e.typ !== 'antwort' && e.typ !== 'paarschau') return;
+    if (e.daten.fach !== fach) return;
+    if (e.typ === 'antwort' && e.daten.modus === 'frei') return;
+
+    let schritt: Schritt = e;
+    if (e.typ === 'antwort' && wirkung?.typ === 'korrektur') {
+      const richtig = wirkung.daten.ergebnis === 'richtig', a = e.daten;
+      // Falsch bei „Kenne ich schon“ führt zur normalen Einführung, ohne Bewertung.
+      const bewertung = a.modus === 'pruefung' ? (richtig ? 4 : undefined) : a.modus === 'lernen' && istFrei(a.grundart) ? (richtig ? 3 : 1) : undefined;
+      schritt = { ...e, daten: { ...a, ergebnis: wirkung.daten.ergebnis, verwechselt: richtig ? undefined : a.verwechselt, bewertung } };
+    }
+    this.oeffne(e.lerntag).schritte.push(schritt);
+    if (schritt.typ === 'einfuehrung') {
+      if (!this.eingefuehrt.has(schritt.daten.eintrag)) this.eingefuehrt.set(schritt.daten.eintrag, e.lerntag);
+      if (schritt.daten.kontext) this.kontexte.set(schritt.daten.kontext, e.lerntag);
+      return;
+    }
+    if (schritt.typ === 'paarschau') return;
+    this.antwort(schritt.daten, e.lerntag);
+  }
+
+  private antwort(a: AntwortDaten, tag: string): void {
+    const liste = this.dauern.get(a.typ) ?? [];
+    liste.push(Math.min(a.dauerMs, DAUER_HOECHSTENS));
+    if (liste.length > 50) liste.shift();
+    this.dauern.set(a.typ, liste);
+    if (a.kontext) this.kontexte.set(a.kontext, tag);
+    if (a.modus === 'paar') {
+      if (a.paar) this.paarantwort(a.paar, tag);
+      return;
+    }
+    if (a.verwechselt) this.verwechsle(a.eintrag, a.verwechselt, tag, false);
+    if (!a.bewertung) return;
+
+    const id = kartenId(a.eintrag, a.faehigkeit), alt = this.karten.get(id);
+    // Nur die erste bewertete Antwort je Fähigkeit und Lerntag zählt.
+    if (alt && tageZwischen(alt.letzter, tag) <= 0) return;
+    this.karten.set(id, this.bewerte(alt, a, tag));
+    const e = this.inhalt.eintrag(a.eintrag);
+    if (!this.eingefuehrt.has(a.eintrag)) this.eingefuehrt.set(a.eintrag, tag);
+    if (e && a.faehigkeit === this.inhalt.leitend(e) && !this.gekonnt.has(e.id) && this.karten.get(id)!.s >= this.inhalt.start.gekonntAbS) {
+      this.gekonnt.set(e.id, { tag, nr: this.gekonnt.size });
+    }
+  }
+
+  private bewerte(alt: Karte | undefined, a: AntwortDaten, tag: string): Karte {
+    const b = a.bewertung as Bewertung;
+    const neu = this.fsrs.next_state(alt ? { stability: alt.s, difficulty: alt.d } : null, alt ? tageZwischen(alt.letzter, tag) : 0, b);
+    const abstand = Math.max(1, Math.round(this.fsrs.next_interval(neu.stability, 0)));
+    const k: Karte = {
+      eintrag: a.eintrag, faehigkeit: a.faehigkeit, s: neu.stability, d: neu.difficulty, letzter: tag, faellig: tagPlus(tag, abstand),
+      bewertungen: (alt?.bewertungen ?? 0) + 1, typen: [a.typ, ...(alt?.typen ?? [])].slice(0, 6),
+      fehlerNachRichtig: alt?.fehlerNachRichtig ?? 0, warRichtig: (alt?.warRichtig ?? false) || b > 1, schwierig: alt?.schwierig ?? false, letzterFehlertyp: alt?.letzterFehlertyp,
+    };
+    if (b === 1) {
+      k.letzterFehlertyp = a.typ;
+      if (alt?.warRichtig) {
+        k.fehlerNachRichtig++;
+        const { schwierigAb, schwierigDanach } = this.inhalt.start, n = k.fehlerNachRichtig - schwierigAb;
+        if (n >= 0 && n % schwierigDanach === 0) k.schwierig = true;
+      }
+    } else k.schwierig = false;
+    return k;
+  }
+
+  /** Erinnerungswahrscheinlichkeit am Lerntag. */
+  erinnerung = (k: Karte, tag: string): number => this.fsrs.forgetting_curve(Math.max(0, tageZwischen(k.letzter, tag)), k.s);
+
+  private verwechsle(a: string, b: string, tag: string, sofort: boolean): void {
+    const id = paarId(a, b);
+    let p = this.paare.get(id);
+    if (!p) this.paare.set(id, (p = { schluessel: id, a: a < b ? a : b, b: a < b ? b : a, ereignisse: [], geschafft: [] }));
+    p.ereignisse.push(tag);
+    if (p.aktivSeit && !p.beendet) return;
+    const { ereignisse, tage } = this.inhalt.start.verwechslungAb;
+    if (sofort || p.beendet || p.ereignisse.filter((t) => tageZwischen(t, tag) < tage).length >= ereignisse) {
+      p.aktivSeit = tag;
+      p.beendet = undefined;
+      p.geschafft = [];
+    }
+  }
+
+  private paarantwort(id: string, tag: string): void {
+    const p = this.paare.get(id);
+    if (!p || p.beendet || p.geschafft.includes(tag)) return;
+    const fragen = this.paarfragen(id, tag);
+    if (fragen.length >= (fragen[0]?.paarVon ?? PAARFRAGEN) && fragen.every((f) => f.ergebnis === 'richtig')) {
+      p.geschafft.push(tag);
+      if (p.geschafft.length >= this.inhalt.start.verwechslungGeschaffteTage) p.beendet = tag;
+    }
+  }
+
+  paarfragen = (id: string, tag: string): AntwortDaten[] =>
+    this.tag(tag).schritte.flatMap((s) => (s.typ === 'antwort' && s.daten.modus === 'paar' && s.daten.paar === id ? [s.daten] : []));
+
+  einstellung<T>(bereich: 'eintrag' | 'fach' | 'konto', id: string, feld: string): T | undefined {
+    return this.einstellungen.get(`${bereich}|${id}`)?.[feld] as T | undefined;
+  }
+
+  /** `true` oder ein Datum, bis zu dem ausgesetzt ist. */
+  ausgesetzt(eintrag: string, faehigkeit: string | undefined, tag: string): boolean {
+    const gilt = (w: unknown) => w === true || (typeof w === 'string' && w > tag);
+    return gilt(this.einstellung('eintrag', eintrag, 'ausgesetzt')) || (faehigkeit !== undefined && gilt(this.einstellung('eintrag', eintrag, `ausgesetzt.${faehigkeit}`)));
+  }
+
+  /** Geöffnet ist eine Fähigkeit, wenn der Eintrag gekonnt ist oder sie schon eine bewertete Antwort hat. */
+  offen = (eintrag: string, faehigkeit: string): boolean => this.gekonnt.has(eintrag) || this.karten.has(kartenId(eintrag, faehigkeit));
+}
+
+export const PAARFRAGEN = 4;
+
+/** Freie Antworten werden bewertet, Auswahl und Kacheln sind Übung. */
+export const istFrei = (g: Grundart): boolean => g === 'tippen' || g === 'luecke' || g === 'aufdecken';

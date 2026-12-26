@@ -1,0 +1,89 @@
+import type { Eintrag, FachDeklaration, Lernregeln, Paket } from './types.ts';
+
+const SCHEMA = 2;
+export const EIGEN = 'eigen:';
+
+/** Was die Datenbank vom bisherigen Stand weiß. */
+export interface Bestand {
+  eintraege: { id: string; entfallen: boolean }[];
+}
+
+/** Prüft ein Paket vollständig. Eine leere Liste heißt: darf eingespielt werden. */
+export function pruefePaket(p: Paket, bestand?: Bestand): string[] {
+  const f: string[] = [], m = p.manifest, fach = m.fach;
+  if (m.schemaVersion !== SCHEMA) return [`Schema ${m.schemaVersion} wird nicht unterstützt, erwartet wird ${SCHEMA}.`];
+  if (!fach?.id || !fach.arten?.length) return ['Im Manifest fehlt die Fach-Deklaration.'];
+
+  const arten = new Map(fach.arten.map((a) => [a.art, a])), eintraege = new Map<string, Eintrag>();
+  for (const e of p.eintraege) {
+    if (!e.id) { f.push('Eintrag ohne ID.'); continue; }
+    if (e.id.startsWith(EIGEN)) f.push(`${e.id}: Das Präfix „${EIGEN}“ ist eigenen Einträgen vorbehalten.`);
+    if (!e.id.startsWith(`${fach.id}:`)) f.push(`${e.id}: gehört nicht zum Fach ${fach.id}.`);
+    if (eintraege.has(e.id)) f.push(`${e.id}: doppelte ID.`);
+    if (!arten.has(e.art)) f.push(`${e.id}: unbekannte Art „${e.art}“.`);
+    eintraege.set(e.id, e);
+  }
+
+  const formen = new Set(fach.formen?.map((x) => x.form)), kontext = (e?: Eintrag) => !!e && arten.get(e.art)?.rolle === 'kontext';
+  const lies = (e: Eintrag, pfad: string) => pfad.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), e);
+  for (const e of eintraege.values()) {
+    const nummern = (e.bedeutungen ?? []).map((b) => b.nr);
+    if (new Set(nummern).size !== nummern.length) f.push(`${e.id}: Bedeutungsnummer doppelt.`);
+    if (e.entfallen) continue;
+    for (const x of arten.get(e.art)?.faehigkeiten ?? []) {
+      if (e.ohne?.includes(x.id)) continue;
+      const da = x.antwortAus.some((a) => { const v = lies(e, a); return Array.isArray(v) ? v.length > 0 : typeof v === 'string' && v !== ''; });
+      if (!da) f.push(`${e.id}: keine Antwort für „${x.id}“.`);
+    }
+    for (const t of e.teile ?? []) {
+      if (/\r|\n{3}|<\/?[a-z]/i.test(t.text)) f.push(`${e.id}: unerlaubte Zeichen im Text eines Teils.`);
+      if (t.luecke && t.text.includes('\n')) f.push(`${e.id}: Zeilenumbruch in einer Lücke.`);
+      if (t.form && formen.size && !formen.has(t.form)) f.push(`${e.id}: unbekannte Form „${t.form}“.`);
+      if (!t.eintrag) continue;
+      const ziel = eintraege.get(t.eintrag);
+      if (!ziel) { f.push(`${e.id}: verweist auf unbekannten Eintrag ${t.eintrag}.`); continue; }
+      const sinne = ziel.bedeutungen ?? [];
+      if (t.sinn === undefined ? sinne.length > 1 : !sinne.some((b) => b.nr === t.sinn)) f.push(`${e.id}: Teil „${t.text}“ nennt keinen gültigen Sinn von ${ziel.id}.`);
+    }
+  }
+
+  const beziehungsarten = new Map(fach.beziehungsarten.map((b) => [b.art, b])), ids = new Set<string>();
+  for (const b of p.beziehungen) {
+    if (ids.has(b.id)) f.push(`${b.id}: doppelte ID.`);
+    ids.add(b.id);
+    if (!beziehungsarten.has(b.art)) f.push(`${b.id}: unbekannte Beziehungsart „${b.art}“.`);
+    const von = eintraege.get(b.von), nach = eintraege.get(b.nach);
+    if (!von || !nach) { f.push(`${b.id}: ${b.von} oder ${b.nach} fehlt.`); continue; }
+    if (kontext(nach)) f.push(`${b.id}: Eine Beziehung darf nicht auf einen Kontext zeigen.`);
+    if (kontext(von)) {
+      if (beziehungsarten.get(b.art)?.wirkung !== 'sperrt_falsche_antwort') f.push(`${b.id}: „${b.art}“ darf nicht von einem Kontext ausgehen.`);
+      if (von.teile?.some((t) => t.eintrag === b.nach)) f.push(`${b.id}: ${b.nach} ist in diesem Kontext selbst die richtige Antwort.`);
+    }
+  }
+
+  for (const x of p.medien) {
+    if (ids.has(x.id)) f.push(`${x.id}: doppelte ID.`);
+    ids.add(x.id);
+    if (!eintraege.has(x.zu)) f.push(`${x.id}: gehört zu unbekanntem Eintrag ${x.zu}.`);
+    if (!/^[0-9a-f]{64}$/.test(x.sha256 ?? '')) f.push(`${x.id}: Prüfsumme fehlt.`);
+  }
+
+  if (fach.lernregeln) f.push(...pruefeRegeln(fach, fach.lernregeln));
+  // Vollständige Lieferung: Was verschwindet, muss ausdrücklich entfallen.
+  for (const b of bestand?.eintraege ?? []) if (!b.entfallen && !eintraege.has(b.id)) f.push(`${b.id}: fehlt in der Lieferung, ohne als entfallen markiert zu sein.`);
+  return f;
+}
+
+/** Prüft, ob alle Verweise der Lernregeln aufgehen. */
+export function pruefeRegeln(fach: FachDeklaration, r: Partial<Lernregeln>): string[] {
+  const f: string[] = [], typen = new Map((r.typen ?? []).map((t) => [t.id, t]));
+  const kennt = (id: string | undefined, wo: string) => { if (id && !typen.has(id)) f.push(`Lernregeln: ${wo} nennt unbekannten Aufgabentyp „${id}“.`); };
+  for (const t of typen.values()) { kennt(t.ersatz, t.id); kennt(t.ohneTippen, t.id); }
+  for (const a of fach.arten) for (const x of a.faehigkeiten) {
+    const regel = r.faehigkeiten?.find((y) => y.art === a.art && y.faehigkeit === x.id);
+    if (!regel) { f.push(`Lernregeln: ${a.art}/${x.id} fehlt.`); continue; }
+    if (regel.oeffnet === 'einfuehrung' && !regel.neu.einfuehrung) f.push(`Lernregeln: ${a.art}/${x.id} hat keine Einführung.`);
+    for (const id of [regel.neu.einfuehrung, ...regel.neu.uebung, regel.neu.erste, ...regel.stufen.flatMap((s) => s.typen)]) kennt(id, `${a.art}/${x.id}`);
+  }
+  return f;
+}
