@@ -36,6 +36,9 @@ const WOERTER: W[] = [
   ['30', '教会', 'きょうかい', 'Kirche'],
   ['31', '家', 'いえ', 'Haus'],
   ['32', '山', 'やま', 'Berg'],
+  ['33', 'パーティー', 'パーティー', 'Feier'],
+  ['34', 'Tシャツ', 'ティーシャツ', 'T-Shirt', { antworten: { abrufen: ['Tシャツ'] } }],
+  ['35', '住まい', 'すまい', 'Haus'],
 ];
 
 const KANJI = /\p{Script=Han}/u;

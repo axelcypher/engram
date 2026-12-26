@@ -37,7 +37,7 @@ function Zahl({ name, hilfe, wert, leer, von, bis, setze }: { name: string; hilf
 function Lernziel({ lager }: { lager: Lager }) {
   const aktiv = lager.aktive;
   const setze = (bereich: 'konto' | 'fach', id: string, feld: string, wert: unknown) => void lager.schreibe('setze', { bereich, id, feld, wert: wert ?? null });
-  const hauptfach = lager.kontowert<string>('hauptfach') ?? aktiv[0]?.id;
+  const hauptfach = lager.kontowert<string>('hauptfach') ?? lager.erstesFach();
   return (
     <>
       <h2>Lernen</h2>

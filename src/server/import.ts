@@ -1,6 +1,10 @@
 import { unzipSync } from 'fflate';
-import { pruefePaket, pruefeRegeln } from '../core/importpruefung.ts';
+import { pruefePaket } from '../core/importpruefung.ts';
+import { Inhalt } from '../core/inhalt.ts';
+import { Lernstand } from '../core/lernstand.ts';
+import { naechsteAufgabe } from '../core/sitzung.ts';
 import type { Beziehung, Eintrag, Manifest, Medium, Paket } from '../core/types.ts';
+import { modulFuer } from '../subjects/index.ts';
 import { type Db, transaktion } from './db.ts';
 import type { Medienablage } from './medien.ts';
 
@@ -75,6 +79,19 @@ export interface Bericht {
   gesamt: number;
 }
 
+/** Neben der Prüfung ein Probelauf: Was hier nicht rechnet, liefe auch auf keinem Gerät. */
+function pruefeGanz(paket: Paket, bestand: { id: string; entfallen: boolean }[]): string[] {
+  try {
+    const fehler = pruefePaket(paket, { eintraege: bestand }, modulFuer(paket.manifest.fach.id));
+    if (fehler.length) return fehler;
+    const inhalt = new Inhalt(paket, modulFuer(paket.manifest.fach.id));
+    naechsteAufgabe({ inhalt, stand: new Lernstand(inhalt), lerntag: '2030-01-01', minuten: 20, fragen: 100 });
+    return [];
+  } catch (e) {
+    return [`Der Kartensatz ist nicht richtig aufgebaut: ${(e as Error).message}`];
+  }
+}
+
 /** Spielt ein Paket ganz oder gar nicht ein. */
 export async function spieleEin(db: Db, ablage: Medienablage, paket: Paket): Promise<Bericht> {
   const fach = paket.manifest.fach;
@@ -82,8 +99,7 @@ export async function spieleEin(db: Db, ablage: Medienablage, paket: Paket): Pro
     await v.query("select pg_advisory_xact_lock(hashtext('import'))");
     const bestand = (await v.query<{ id: string; entfallen: boolean; daten: Eintrag }>('select id, entfallen, daten from eintrag where fach = $1', [fach.id])).rows;
     const vorher = (await v.query<{ version: string }>('select version from fach where id = $1', [fach.id])).rows[0]?.version;
-    const fehler = pruefePaket(paket, { eintraege: bestand });
-    if (!fehler.length && fach.lernregeln?.typen) fehler.push(...pruefeRegeln(fach, fach.lernregeln));
+    const fehler = pruefeGanz(paket, bestand);
     if (!fehler.length) {
       const fehlend = await ablage.fehlende([...new Set(paket.medien.filter((m) => !m.entfallen).map((m) => m.sha256))]);
       if (fehlend.length) fehler.push(`${fehlend.length} Tondateien fehlen noch. Bitte zuerst die Tonpakete hochladen.`);

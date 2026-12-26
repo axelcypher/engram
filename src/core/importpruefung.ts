@@ -1,3 +1,5 @@
+import { standardregeln } from './inhalt.ts';
+import type { Fachmodul } from './modul.ts';
 import type { Eintrag, FachDeklaration, Lernregeln, Paket } from './types.ts';
 
 const SCHEMA = 2;
@@ -9,7 +11,7 @@ export interface Bestand {
 }
 
 /** Prüft ein Paket vollständig. Eine leere Liste heißt: darf eingespielt werden. */
-export function pruefePaket(p: Paket, bestand?: Bestand): string[] {
+export function pruefePaket(p: Paket, bestand?: Bestand, modul?: Pick<Fachmodul, 'regeln'>): string[] {
   const f: string[] = [], m = p.manifest, fach = m.fach;
   if (m.schemaVersion !== SCHEMA) return [`Schema ${m.schemaVersion} wird nicht unterstützt, erwartet wird ${SCHEMA}.`];
   if (!fach?.id || !fach.arten?.length) return ['Im Manifest fehlt die Fach-Deklaration.'];
@@ -28,6 +30,7 @@ export function pruefePaket(p: Paket, bestand?: Bestand): string[] {
   const lies = (e: Eintrag, pfad: string) => pfad.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), e);
   for (const e of eintraege.values()) {
     const nummern = (e.bedeutungen ?? []).map((b) => b.nr);
+    if (e.bedeutungen?.some((b) => !Array.isArray(b.texte) || !b.texte.length || b.texte.some((t) => typeof t !== 'string' || !t.trim()))) f.push(`${e.id}: Bedeutung ohne Text.`);
     if (new Set(nummern).size !== nummern.length) f.push(`${e.id}: Bedeutungsnummer doppelt.`);
     if (e.entfallen) continue;
     for (const x of arten.get(e.art)?.faehigkeiten ?? []) {
@@ -68,7 +71,8 @@ export function pruefePaket(p: Paket, bestand?: Bestand): string[] {
     if (!/^[0-9a-f]{64}$/.test(x.sha256 ?? '')) f.push(`${x.id}: Prüfsumme fehlt.`);
   }
 
-  if (fach.lernregeln) f.push(...pruefeRegeln(fach, fach.lernregeln));
+  // Der Kartensatz darf einzelne Regeln überschreiben, geprüft wird das Ergebnis.
+  if (fach.lernregeln) f.push(...pruefeRegeln(fach, { ...(modul?.regeln ?? standardregeln(fach)), ...fach.lernregeln }));
   // Vollständige Lieferung: Was verschwindet, muss ausdrücklich entfallen.
   for (const b of bestand?.eintraege ?? []) if (!b.entfallen && !eintraege.has(b.id)) f.push(`${b.id}: fehlt in der Lieferung, ohne als entfallen markiert zu sein.`);
   return f;

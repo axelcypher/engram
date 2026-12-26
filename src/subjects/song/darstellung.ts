@@ -13,12 +13,15 @@ const segmente = (k: Kontextstelle): Segment[] => {
   return teile.map((t) => ({ art: t.eintrag && !ganz ? 'ziel' : 'text', zeichen: [{ text: t.text }] }));
 };
 const ZEIGEN = ['gegenteil', 'baut_auf', 'verwandt', 'wendet_an'];
+/** Gerichtete Beziehungen heißen vom Ziel aus anders. */
+const VOM_ZIEL: Record<string, string> = { baut_auf: 'Baut darauf auf', wendet_an: 'Angewendet in' };
+const gross = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function verwandte(e: Eintrag, i: Inhalt): Verwandt[] {
   const namen = new Map(i.fach.beziehungsarten.map((b) => [b.art, b.name]));
   return ZEIGEN.flatMap((art) => i.beziehungenVon(e.id).filter((b) => b.art === art)).slice(0, 5).flatMap((b) => {
     const o = i.eintrag(b.von === e.id ? b.nach : b.von);
-    return o ? [{ id: o.id, klasse: 'a-wort', art: namen.get(b.art) ?? b.art, titel: o.titel ?? '', text: '' }] : [];
+    return o ? [{ id: o.id, klasse: 'a-wort', art: (b.nach === e.id && VOM_ZIEL[b.art]) || gross(namen.get(b.art) ?? b.art), titel: o.titel ?? '', text: '' }] : [];
   });
 }
 

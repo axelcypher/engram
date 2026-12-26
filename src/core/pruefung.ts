@@ -18,6 +18,8 @@ export interface Soll {
   passtAuch: (id: string, form?: string) => boolean;
   /** Verschiedene Treffer nach Wahrscheinlichkeit ordnen: eingeführte zuerst. */
   rang: (id: string) => number;
+  /** Teilt dieser Eintrag eine Antwort mit dem gesuchten? Dann ist er keine Verwechslung. */
+  gemeinsam: (id: string) => boolean;
   faehigkeit: string;
 }
 
@@ -43,7 +45,7 @@ export interface Pruefregel {
 }
 
 export const waehleVerwechslung = (funde: Fund[], soll: Soll): string | undefined =>
-  [...new Set(funde.map((f) => f.eintrag))].sort((a, b) => soll.rang(a) - soll.rang(b))[0];
+  [...new Set(funde.map((f) => f.eintrag))].filter((id) => !soll.gemeinsam(id)).sort((a, b) => soll.rang(a) - soll.rang(b))[0];
 
 /**
  * Ergebnis einer Aufgabe nach ihren Versuchen. `null` heißt: noch ein Versuch.

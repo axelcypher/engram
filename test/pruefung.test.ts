@@ -21,7 +21,7 @@ describe('Deutsch', () => {
     ['19', 'Strasse', 'richtig'], ['19', 'strase', 'richtig'], ['20', 'hier', 'falsch:21'], ['20', 'Das hier.', 'richtig'],
     ['22', 'leihen', 'fast'], ['22', 'ausleihen', 'fast'], ['22', 'sich leihen', 'richtig'], ['23', 'leihen', 'fast'],
     ['15', 'Essstäbchen', 'andere:16'], ['04', 'Oma', 'richtig'], ['01', '  ', 'leer'],
-    ['24', 'teuer, hoch', 'richtig'], ['24', 'teuer, Haus', 'falsch:31'], ['31', 'Straße', 'andere:19'],
+    ['24', 'teuer, hoch', 'richtig'], ['24', 'teuer, Haus', 'falsch:31'], ['24', 'teuer und hoch', 'richtig'], ['19', 'Strase, Straße', 'richtig'], ['24', 'teuer, Hausz', 'falsch'], ['31', 'Straße', 'andere:19'],
   ])('%s: „%s“ ist %s', (nr, eingabe, soll) => expect(kurz(pruefe(nr, 'verstehen', eingabe))).toBe(soll));
 
   it('unterscheidet im Satz die gemeinte Bedeutung', () => {
@@ -43,6 +43,7 @@ describe('Japanisch', () => {
     ['11', 'honnya', 'richtig'], ['11', "hon'ya", 'richtig'], ['11', 'honya', 'fast'],
     ['12', 'hanaji', 'richtig'], ['12', 'hanadi', 'richtig'], ['13', 'tsuzuku', 'richtig'], ['13', 'tuduku', 'richtig'],
     ['14', 'toukyou', 'richtig'], ['14', 'tōkyō', 'richtig'], ['14', 'tokyo', 'falsch'], ['25', 'yuku', 'richtig'], ['01', '', 'leer'],
+    ['33', 'paatii', 'richtig'], ['33', 'pātī', 'richtig'], ['33', 'pa-thi-', 'richtig'], ['34', 'Tシャツ', 'richtig'], ['34', 'tshatsu', 'richtig'], ['34', 'tiishatsu', 'richtig'], ['08', 'konichiwa', 'fast'],
   ])('%s: „%s“ ist %s', (nr, eingabe, soll) => expect(kurz(pruefe(nr, 'abrufen', eingabe))).toBe(soll));
 
   it('nennt den Fehler', () => {
@@ -59,7 +60,7 @@ describe('Japanisch', () => {
 
   it.each([
     ['18', 'ひらきます', '02', 'fast'], ['18', 'あきます', '02', 'richtig'], ['26', 'あす', undefined, 'richtig'],
-    ['25', 'ゆく', '04', 'fast'], ['25', 'ゆきます', '04', 'fast'], ['27', 'うしろ', undefined, 'falsch:28'], ['01', '食べる', undefined, 'fast'],
+    ['25', 'ゆく', '04', 'fast'], ['25', 'ゆきます', '04', 'fast'], ['27', 'うしろ', undefined, 'falsch:28'], ['35', 'いえ', undefined, 'falsch:31'], ['01', '食べる', undefined, 'fast'],
   ])('Lesung %s: „%s“ in Satz %s ist %s', (nr, eingabe, satz, soll) => expect(kurz(pruefe(nr, 'kanji_lesen', eingabe, satz))).toBe(soll));
 });
 

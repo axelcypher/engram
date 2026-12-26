@@ -18,8 +18,11 @@ const fassungen = (s: string) => (/\(/.test(s) ? [s.replace(/\([^)]*\)/g, ' '), 
 
 const erlaubteFehler = (laenge: number) => (laenge < 5 ? 0 : laenge < 9 ? 1 : 2);
 
-function pruefe(eingabe: string, soll: Soll): Pruefung {
-  const ganz = streng(eingabe);
+/** „Lehrer/in“ und „Lehrer/-innen“ meinen das Wort davor. */
+const ohneEndung = (s: string) => s.replace(/(\p{L})\/-?(?:in|innen|r|n|s|e)(?!\p{L})/giu, '$1');
+
+function pruefe(getippt: string, soll: Soll): Pruefung {
+  const eingabe = ohneEndung(getippt), ganz = streng(eingabe);
   if (!ganz) return { ergebnis: 'leer' };
   if (soll.ungenau.some((u) => roh(u) === roh(eingabe))) return { ergebnis: 'fast', hinweis: soll.ungenauHinweis };
 
@@ -49,13 +52,20 @@ function pruefe(eingabe: string, soll: Soll): Pruefung {
 
   const komplett = einzeln(eingabe);
   if (komplett.ergebnis !== 'falsch' || komplett.anderer) return komplett;
-  const teile = eingabe.split(/[,;/]/).filter((t) => streng(t));
+  const vertippt = (teil: string): Pruefung => {
+    const s = streng(teil);
+    // Die Antwort eines anderen Eintrags ist nie ein Tippfehler.
+    if (gehoertZu(`=${leicht(teil)}`).length || gehoertZu(`~${s}`).length) return { ergebnis: 'falsch' };
+    const t = texte.find((x) => abstand(s, streng(x)) <= erlaubteFehler(streng(x).replace(/ /g, '').length));
+    return t ? { ergebnis: 'richtig', hinweis: `Kleiner Tippfehler. Richtig geschrieben: ${t.replace(/\s+/g, ' ').trim()}` } : { ergebnis: 'falsch' };
+  };
+  const alsGanzes = vertippt(eingabe);
+  if (alsGanzes.ergebnis === 'richtig') return alsGanzes;
+  const teile = eingabe.split(/[,;/]| und | oder /i).filter((t) => streng(t));
   if (teile.length > 1) {
-    const e = teile.map(einzeln);
-    return e.find((x) => x.ergebnis === 'falsch') ?? e.find((x) => x.ergebnis === 'andere') ?? { ergebnis: 'richtig' };
+    const e = teile.map((t) => { const x = einzeln(t); return x.ergebnis === 'falsch' && !x.anderer ? vertippt(t) : x; });
+    return e.find((x) => x.ergebnis === 'falsch') ?? e.find((x) => x.ergebnis === 'andere') ?? { ergebnis: 'richtig', hinweis: e.find((x) => x.hinweis)?.hinweis };
   }
-  const getroffen = texte.find((t) => abstand(ganz, streng(t)) <= erlaubteFehler(streng(t).replace(/ /g, '').length));
-  if (getroffen) return { ergebnis: 'richtig', hinweis: `Kleiner Tippfehler. Richtig geschrieben: ${getroffen.replace(/\s+/g, ' ').trim()}` };
   return { ergebnis: 'falsch' };
 }
 

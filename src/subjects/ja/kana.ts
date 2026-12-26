@@ -71,6 +71,9 @@ export function lesarten(eingabe: string): string[] {
   return [...new Set([...basis, ...mit].map((x) => angleichen(romajiZuKana(x))))].filter(Boolean);
 }
 
+/** Ti, di, tu und du sind in Fremdwörtern oft ティ, ディ, トゥ und ドゥ. */
+export const mitFremdlauten = (eingabe: string): string[] => lesarten(LANG.reduce((s, [r, e]) => s.replace(r, e), eingabe.normalize('NFC').toLowerCase()).replace(/ti(?![aueo])/g, 'thi').replace(/di/g, 'dhi').replace(/tu/g, 'twu').replace(/du/g, 'dwu'));
+
 /** ん vor Vokal oder y mit nur einem n getippt. */
 export const mitFehlendemN = (eingabe: string): string => angleichen(romajiZuKana(eingabe.toLowerCase().replace(/([aiueo])n(?=[aiueoy])/g, "$1n'")));
 

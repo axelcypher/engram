@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { gezaehlteDauer, istFrei, kartenId, paarId } from '../core/lernstand.ts';
 import { neueEintraege } from '../core/sitzung.ts';
+import { heute } from '../core/tagesziel.ts';
 import { darstellungFuer } from '../subjects/darstellungen.ts';
 import type { Lager } from './lager.ts';
 import { mehrzahl, TonKnopf } from './teile.tsx';
@@ -33,10 +34,11 @@ export function Abschluss({ lager, heim, lernen }: { lager: Lager; heim: () => v
     );
   };
   const name = (id: string) => { const k = d.kurz(id, l); return <><span lang={k.lang}><b>{k.titel}{k.neben && ` (${k.neben})`}</b></span> {k.text}</>; };
-  const mehr = inhalt.start.mehrEintraege;
+  const mehr = inhalt.start.mehrEintraege, { bleiben } = heute(l);
   return (
     <div class="seite">
-      <h1>Für heute fertig</h1>
+      <h1>{bleiben ? 'Zeitziel erreicht' : 'Für heute fertig'}</h1>
+      {bleiben > 0 && <p class="leiste">{bleiben} {mehrzahl(bleiben, ['Wiederholung bleibt', 'Wiederholungen bleiben'])} fällig und {mehrzahl(bleiben, ['kommt', 'kommen'])} an den nächsten Tagen dran.</p>}
       <div class="zahlen">
         <p><b>{richtig}</b> <span>von {erste.size} richtig beantwortet</span></p>
         <p><b>{neu.length}</b> <span>neu gelernt</span></p>
@@ -52,7 +54,7 @@ export function Abschluss({ lager, heim, lernen }: { lager: Lager; heim: () => v
       {neu.length > 0 && <><h2>Neu dazugekommen</h2>{neu.map((id) => zeile(id))}</>}
       <div class="knoepfe">
         <button type="button" class="go" ref={go} onClick={heim}>Zur Übersicht</button>
-        {neueEintraege(l, 1, []).length > 0 && <button type="button" class="link" onClick={() => { void lager.schreibe('mehr', { fach: inhalt.fach.id }); lernen(); }}>{mehr} weitere {d.einheit[1]} lernen</button>}
+        {(bleiben > 0 || neueEintraege(l, 1, []).length > 0) && <button type="button" class="link" onClick={() => { void lager.schreibe('mehr', { fach: inhalt.fach.id }); lernen(); }}>{bleiben ? 'Trotzdem weiterlernen' : `${mehr} weitere ${d.einheit[1]} lernen`}</button>}
       </div>
     </div>
   );

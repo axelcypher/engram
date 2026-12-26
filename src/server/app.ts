@@ -1,5 +1,4 @@
-import { createReadStream } from 'node:fs';
-import { existsSync } from 'node:fs';
+import { createReadStream, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
@@ -16,11 +15,18 @@ import { Medienablage } from './medien.ts';
 const packe = promisify(gzip);
 const ZIP_HOECHSTENS = 100 * 1024 * 1024;
 
+declare module 'fastify' {
+  interface FastifyRequest { konto?: Konto | null }
+}
+
 export async function baueApp(db: Db, k: Konfiguration, web?: string): Promise<FastifyInstance> {
-  const app = Fastify({ logger: process.env.NODE_ENV === 'test' ? false : { redact: ['req.headers.cookie'] }, trustProxy: k.proxy, bodyLimit: 4 * 1024 * 1024 });
+  const app = Fastify({ logger: process.env.NODE_ENV === 'test' ? false : {
+    // Ohne Abfrageteil: Bei der Rückkehr von der Anmeldung steht dort der Code.
+    serializers: { req: (r: FastifyRequest) => ({ method: r.method, url: r.url.split('?')[0], remoteAddress: r.ip }) },
+  }, trustProxy: k.proxy, bodyLimit: 4 * 1024 * 1024 });
   const ablage = new Medienablage(k.medien), anmeldung = new Anmeldung(db, k);
   await app.register(cookie);
-  app.addContentTypeParser('application/zip', { parseAs: 'buffer', bodyLimit: ZIP_HOECHSTENS }, (_r, b, fertig) => fertig(null, b));
+  app.decorateRequest('konto', undefined);
 
   app.addHook('onRequest', async (req, antwort) => {
     antwort.headers({
@@ -29,6 +35,8 @@ export async function baueApp(db: Db, k: Konfiguration, web?: string): Promise<F
     });
     // Schreibende Anfragen nur von der eigenen Seite
     if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers.origin !== new URL(k.adresse).origin) return antwort.code(403).send({ fehler: ['Fremde Herkunft.'] });
+    // Vor dem Einlesen des Inhalts, damit Unbekannte keinen Speicher belegen
+    if (req.routeOptions.url?.startsWith('/api/') && !(req.konto = await anmeldung.konto(req))) return antwort.code(401).send({ fehler: ['Nicht angemeldet.'] });
   });
   app.setErrorHandler((e: Error & { statusCode?: number }, req, antwort) => {
     if (e instanceof Importfehler) return antwort.code(422).send({ fehler: e.fehler.slice(0, 50), anzahl: e.fehler.length });
@@ -44,7 +52,7 @@ export async function baueApp(db: Db, k: Konfiguration, web?: string): Promise<F
   anmeldung.registriere(app);
 
   const mitKonto = <T,>(f: (konto: Konto, req: FastifyRequest, antwort: FastifyReply) => Promise<T>) => async (req: FastifyRequest, antwort: FastifyReply) => {
-    const konto = await anmeldung.konto(req);
+    const konto = req.konto;
     if (!konto) return antwort.code(401).send({ fehler: ['Nicht angemeldet.'] });
     return f(konto, req, antwort);
   };
@@ -88,19 +96,33 @@ export async function baueApp(db: Db, k: Konfiguration, web?: string): Promise<F
   }));
 
   app.post('/api/abgleich', mitKonto(async (konto, req) => {
-    const b = (req.body ?? {}) as { konto?: unknown; seit?: unknown; ereignisse?: unknown };
+    const b = (req.body ?? {}) as { konto?: unknown; seit?: unknown; marke?: unknown; ereignisse?: unknown };
     // Antworten eines anderen Kontos auf demselben Gerät nie hier ablegen.
     if (b.konto !== konto.id) throw new Eingabefehler('Die Antworten gehören zu einem anderen Konto.');
     if (!Number.isSafeInteger(b.seit) || (b.seit as number) < 0) throw new Eingabefehler('Ungültiger Stand.');
-    return gleicheAb(db, konto.id, b.seit as number, pruefeEreignisse(b.ereignisse ?? []));
+    const { gut, abgelehnt } = pruefeEreignisse(b.ereignisse ?? []);
+    if (abgelehnt.length) req.log.warn({ anzahl: abgelehnt.length }, 'Ereignisse abgelehnt');
+    const a = await gleicheAb(db, konto.id, b.seit as number, typeof b.marke === 'string' ? b.marke : null, gut);
+    return a ? { ...a, abgelehnt } : { vonVorn: true };
   }));
 
-  app.post('/api/einspielen', { bodyLimit: ZIP_HOECHSTENS }, nurVerwaltung(async (_konto, req) => {
-    if (!Buffer.isBuffer(req.body)) throw new Eingabefehler('Erwartet wird ein ZIP.');
-    const l = liesZip(req.body);
-    for (const d of l.art === 'ton' ? l.dateien : l.ton) await ablage.lege(d);
-    return l.art === 'ton' ? { ton: l.dateien.length } : { ton: l.ton.length, bericht: await spieleEin(db, ablage, l.paket) };
-  }));
+  // Eigener Bereich: Nur hier sind große ZIPs erlaubt, nur für die Verwaltung und eins nach dem anderen.
+  let zuletzt: Promise<void> = Promise.resolve();
+  await app.register(async (b) => {
+    b.addContentTypeParser('application/zip', { parseAs: 'buffer', bodyLimit: ZIP_HOECHSTENS }, (_r, d, fertig) => fertig(null, d));
+    b.addHook('onRequest', async (req, antwort) => {
+      if (!req.konto?.verwaltet) return antwort.code(403).send({ fehler: ['Dafür fehlt die Berechtigung.'] });
+      const davor = zuletzt;
+      zuletzt = new Promise((r) => { antwort.raw.once('close', r).once('finish', r); });
+      await davor;
+    });
+    b.post('/api/einspielen', { bodyLimit: ZIP_HOECHSTENS }, nurVerwaltung(async (_konto, req) => {
+      if (!Buffer.isBuffer(req.body)) throw new Eingabefehler('Erwartet wird ein ZIP.');
+      const l = liesZip(req.body);
+      for (const d of l.art === 'ton' ? l.dateien : l.ton) await ablage.lege(d);
+      return l.art === 'ton' ? { ton: l.dateien.length } : { ton: l.ton.length, bericht: await spieleEin(db, ablage, l.paket) };
+    }));
+  });
 
   app.get('/api/meldungen', nurVerwaltung(async () =>
     (await db.query(`select e.daten->>'eintrag' as eintrag, e.daten->>'grund' as grund, e.daten->>'text' as text, e.zeit, k.name as konto

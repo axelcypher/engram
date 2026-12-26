@@ -12,7 +12,9 @@ type Ansicht = 'heute' | 'lernen' | 'abschluss' | 'einstellungen';
 const PFADE: Record<Ansicht, string> = { heute: '/', lernen: '/lernen', abschluss: '/abschluss', einstellungen: '/einstellungen' };
 const ansichtAus = (pfad: string): Ansicht => (Object.keys(PFADE) as Ansicht[]).find((a) => PFADE[a] === pfad) ?? 'heute';
 const DUNKEL = 'engram-dunkel';
-const warDunkel = () => { try { return localStorage.getItem(DUNKEL) === '1'; } catch { return false; } };
+/** Ohne eigene Wahl gilt die Einstellung des Geräts. */
+const warDunkel = () => { try { const w = localStorage.getItem(DUNKEL); if (w !== null) return w === '1'; } catch { /* ohne Ablage */ } return matchMedia('(prefers-color-scheme: dark)').matches; };
+const merkeDunkel = (an: boolean) => { try { localStorage.setItem(DUNKEL, an ? '1' : '0'); } catch { /* nur für diese Sitzung */ } };
 
 export function App({ lager }: { lager: Lager }) {
   const [, zeichne] = useReducer((n: number) => n + 1, 0);
@@ -26,7 +28,6 @@ export function App({ lager }: { lager: Lager }) {
     return () => removeEventListener('popstate', f);
   }, []);
   useEffect(() => {
-    try { localStorage.setItem(DUNKEL, dunkel ? '1' : '0'); } catch { /* nur für diese Sitzung */ }
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', dunkel ? '#0f0f11' : '#ececee');
   }, [dunkel]);
   const gehe = useCallback((a: Ansicht, ersetze = false) => {
@@ -61,7 +62,7 @@ export function App({ lager }: { lager: Lager }) {
       <header class="top">
         <strong class="name">Engram</strong>
         {f && <span class="modul">{f.modulname ?? f.name}{zusatz && <> <span lang={zusatz.lang}>{zusatz.text}</span></>}</span>}
-        <button type="button" class="leise hell" onClick={() => setDunkel(!dunkel)}>{dunkel ? <Sonne /> : <Mond />}<span>{dunkel ? 'Hell' : 'Dunkel'}</span></button>
+        <button type="button" class="leise hell" onClick={() => { merkeDunkel(!dunkel); setDunkel(!dunkel); }}>{dunkel ? <Sonne /> : <Mond />}<span>{dunkel ? 'Hell' : 'Dunkel'}</span></button>
       </header>
       <nav class="nav" aria-label="Bereiche">
         {nav.map(([a, name]) => <button key={a} type="button" aria-current={ansicht === a || (a === 'heute' && ansicht !== 'einstellungen') ? 'page' : undefined} onClick={() => gehe(a)}>{name}</button>)}
@@ -72,7 +73,7 @@ export function App({ lager }: { lager: Lager }) {
         )}
         {ansicht === 'einstellungen' ? <Einstellungen lager={lager} />
           : lernt ? <Lernen key={lager.fach} lager={lager} beenden={heim} fertig={fertig} />
-            : ansicht === 'abschluss' && lager.hat() ? <Abschluss lager={lager} heim={heim} lernen={() => gehe('lernen')} />
+            : ansicht === 'abschluss' && lager.hat() && lager.lage().stand.tag(lager.lerntag).schritte.length ? <Abschluss lager={lager} heim={heim} lernen={() => gehe('lernen')} />
               : <Heute lager={lager} lernen={() => gehe('lernen')} abschluss={() => gehe('abschluss')} einstellungen={() => gehe('einstellungen')} />}
       </main>
     </div></div>

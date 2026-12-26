@@ -1213,3 +1213,59 @@ input[type="checkbox"] {
 .gross.lang {
   word-break: auto-phrase;
 }
+@container (max-width: 720px) {
+  .kopf {
+    flex-wrap: wrap;
+  }
+  .bahn {
+    min-width: 40px;
+  }
+  /* „Lernen beginnen“ bleibt auch bei einem langen Plan im Bild. */
+  .plan + .knoepfe {
+    position: sticky;
+    bottom: 0;
+    background: var(--surface);
+    padding: 10px 0;
+  }
+  .plan + .knoepfe .go {
+    width: 100%;
+  }
+}
+
+/* Offene Bildschirmtastatur: Der Platz gehört Frage und Eingabe. */
+@media (max-height: 480px) {
+  .lernt .app {
+    grid-template-rows: 0 minmax(0, 1fr) 0;
+  }
+  .lernt .top {
+    display: none;
+  }
+  .lernt .main {
+    border-radius: 0;
+    grid-row: 2;
+  }
+  .lernt .body {
+    padding: 2px 0 6px;
+  }
+  .lernt .lab {
+    margin-bottom: 2px;
+  }
+  .lernt .kopf .leise,
+  .lernt .fuss .link {
+    min-height: 36px;
+  }
+  .lernt .fuss .go {
+    min-height: 42px;
+  }
+  .lernt .eingabe,
+  .lernt .abschnitt {
+    margin-top: 8px;
+  }
+  .lernt .fuss .mitte {
+    flex-wrap: nowrap;
+  }
+  .lernt .fuss .go {
+    width: auto;
+    flex: 1;
+  }
+}

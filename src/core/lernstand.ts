@@ -36,6 +36,8 @@ export type Schritt = Extract<Ereignis, { typ: 'antwort' | 'einfuehrung' | 'paar
 export interface Tagesdaten {
   schritte: Schritt[];
   mehr: number;
+  /** Wie viele Schritte beim jeweiligen „Mehr lernen“ schon getan waren. */
+  mehrNach: number[];
 }
 
 export const kartenId = (eintrag: string, faehigkeit: string): string => `${eintrag}|${faehigkeit}`;
@@ -116,11 +118,11 @@ export class Lernstand {
     for (const e of ereignisse) this.anwenden(e, w.get(e.id));
   }
 
-  tag = (lerntag: string): Readonly<Tagesdaten> => this.tage.get(lerntag) ?? { schritte: [], mehr: 0 };
+  tag = (lerntag: string): Readonly<Tagesdaten> => this.tage.get(lerntag) ?? { schritte: [], mehr: 0, mehrNach: [] };
 
   private oeffne(lerntag: string): Tagesdaten {
     let t = this.tage.get(lerntag);
-    if (!t) this.tage.set(lerntag, (t = { schritte: [], mehr: 0 }));
+    if (!t) this.tage.set(lerntag, (t = { schritte: [], mehr: 0, mehrNach: [] }));
     return t;
   }
 
@@ -138,7 +140,10 @@ export class Lernstand {
       return;
     }
     if (e.typ === 'mehr') {
-      if (e.daten.fach === fach) this.oeffne(e.lerntag).mehr++;
+      if (e.daten.fach !== fach) return;
+      const t = this.oeffne(e.lerntag);
+      t.mehr++;
+      t.mehrNach.push(t.schritte.length);
       return;
     }
     if (e.typ !== 'einfuehrung' && e.typ !== 'antwort' && e.typ !== 'paarschau') return;

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { access, mkdir, rename, writeFile } from 'node:fs/promises';
+import { access, mkdir, open, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 
 /** Tondateien liegen unter ihrer Prüfsumme, der Name aus der Lieferung spielt keine Rolle. */
@@ -15,7 +15,9 @@ export class Medienablage {
     if (await this.hat(sha)) return sha;
     const ziel = this.pfad(sha), vorlaeufig = `${ziel}.${process.pid}.${Math.random().toString(36).slice(2)}`;
     await mkdir(join(this.ordner, sha.slice(0, 2)), { recursive: true });
-    await writeFile(vorlaeufig, daten);
+    // Erst sicher auf der Platte, dann unter dem endgültigen Namen: Eine Datei ist ganz da oder gar nicht.
+    const datei = await open(vorlaeufig, 'w');
+    try { await datei.writeFile(daten); await datei.sync(); } finally { await datei.close(); }
     await rename(vorlaeufig, ziel);
     return sha;
   }

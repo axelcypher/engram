@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { kartenId } from '../core/lernstand.ts';
-import { neueEintraege, plane } from '../core/sitzung.ts';
-import { restaufgaben, restminuten } from '../core/tagesziel.ts';
+import { neueEintraege } from '../core/sitzung.ts';
+import { heute } from '../core/tagesziel.ts';
 import type { Eintrag } from '../core/types.ts';
 import { darstellungFuer } from '../subjects/darstellungen.ts';
 import type { Lager } from './lager.ts';
@@ -9,7 +9,8 @@ import { mehrzahl } from './teile.tsx';
 
 export function Heute({ lager, lernen, abschluss, einstellungen }: { lager: Lager; lernen: () => void; abschluss: () => void; einstellungen: () => void }) {
   const go = useRef<HTMLButtonElement>(null);
-  useEffect(() => { go.current?.focus({ preventScroll: true }); }, []);
+  const da = lager.hat();
+  useEffect(() => { go.current?.focus({ preventScroll: true }); }, [da]);
   if (!lager.hat()) {
     return (
       <div class="seite">
@@ -20,8 +21,8 @@ export function Heute({ lager, lernen, abschluss, einstellungen }: { lager: Lage
       </div>
     );
   }
-  const l = lager.lage(), { inhalt, stand, lerntag } = l, d = darstellungFuer(inhalt.fach.id), p = plane(l), tag = stand.tag(lerntag);
-  const n = restaufgaben(l), minuten = Math.max(1, Math.round(restminuten(l))), begonnen = tag.schritte.length > 0, aktiv = lager.aktive;
+  const l = lager.lage(), { inhalt, stand, lerntag } = l, d = darstellungFuer(inhalt.fach.id), p = heute(l), tag = stand.tag(lerntag);
+  const n = p.aufgaben, minuten = Math.max(1, Math.round(p.minuten)), begonnen = tag.schritte.length > 0, aktiv = lager.aktive;
   // Was heute eingeführt wurde und noch eine Antwort braucht, zählt weiter als neu.
   const heuteNeu = p.faeden.map((f) => inhalt.eintrag(f.eintrag)!).filter((e) => stand.eingefuehrt.get(e.id) === lerntag && !stand.karten.has(kartenId(e.id, inhalt.leitend(e))));
   const neu = [...new Set([...heuteNeu, ...p.neu])];
@@ -33,20 +34,22 @@ export function Heute({ lager, lernen, abschluss, einstellungen }: { lager: Lage
   const wieder = new Set([...p.faellig.map((k) => k.eintrag), ...p.nachholen.map((x) => x.eintrag.id), ...angefangen.filter((f) => stand.karten.has(kartenId(f.eintrag, f.faehigkeit))).map((f) => f.eintrag)]).size;
   const marken = (liste: Eintrag[]) => liste.map((e) => { const k = d.kurz(e.id, l); return <span key={e.id} class={`tag ${k.klasse}`} lang={k.lang}>{k.titel}</span>; });
 
-  const rest = n === 0 ? (begonnen ? 'Alles erledigt. Morgen geht es weiter.' : 'Heute steht nichts an.') : begonnen ? `Noch ${n} ${mehrzahl(n, ['Aufgabe', 'Aufgaben'])}, etwa ${minuten} ${mehrzahl(minuten, ['Minute', 'Minuten'])}` : `${n} ${mehrzahl(n, ['Aufgabe', 'Aufgaben'])}, etwa ${minuten} ${mehrzahl(minuten, ['Minute', 'Minuten'])}`;
-  const summe = aktiv.length > 1 ? aktiv.reduce((s, f) => { const x = lager.lage(f.id); return s + (restaufgaben(x) ? restminuten(x) : 0); }, 0) : 0;
+  const bleiben = p.bleiben ? ` ${p.bleiben} ${mehrzahl(p.bleiben, ['Wiederholung passt', 'Wiederholungen passen'])} nicht mehr in dein Zeitziel und ${mehrzahl(p.bleiben, ['bleibt', 'bleiben'])} fällig.` : '';
+  const rest = n === 0 ? (p.bleiben ? 'Dein Zeitziel für heute ist erreicht.' : begonnen ? 'Alles erledigt. Morgen geht es weiter.' : 'Heute steht nichts an.') : begonnen ? `Noch ${n} ${mehrzahl(n, ['Aufgabe', 'Aufgaben'])}, etwa ${minuten} ${mehrzahl(minuten, ['Minute', 'Minuten'])}` : `${n} ${mehrzahl(n, ['Aufgabe', 'Aufgaben'])}, etwa ${minuten} ${mehrzahl(minuten, ['Minute', 'Minuten'])}`;
+  const jeFach = aktiv.length > 1 ? aktiv.map((f) => { const x = heute(lager.lage(f.id)); return { f, pausiert: !!lager.fachwert<boolean>(f.id, 'pausiert'), minuten: x.aufgaben ? Math.max(1, Math.round(x.minuten)) : 0 }; }) : [];
   const quellen = (inhalt.manifest.quellen ?? []).filter((q) => q.nennung);
-  const kannMehr = n === 0 && neueEintraege(l, 1, []).length > 0;
+  const mehr = () => { void lager.schreibe('mehr', { fach: inhalt.fach.id }); lernen(); };
+  const kannMehr = n === 0 && !p.bleiben && neueEintraege(l, 1, []).length > 0;
   return (
     <div class="seite">
       <h1>Heute</h1>
       {aktiv.length > 1 && (
         <div class="faecher" role="group" aria-label="Fach">
-          {aktiv.map((f) => { const x = lager.lage(f.id), m = Math.round(restminuten(x)); return <button key={f.id} type="button" aria-pressed={f.id === lager.fach} onClick={() => lager.waehle(f.id)}>{f.name}<small>{restaufgaben(x) ? `${Math.max(1, m)} Min.` : 'erledigt'}</small></button>; })}
-          <span>zusammen {Math.round(summe)} Min.</span>
+          {jeFach.map(({ f, pausiert, minuten: m }) => <button key={f.id} type="button" aria-pressed={f.id === lager.fach} onClick={() => lager.waehle(f.id)}>{f.name}<small>{pausiert ? 'pausiert' : m ? `${m} Min.` : 'erledigt'}</small></button>)}
+          <span>zusammen {jeFach.reduce((s, x) => s + (x.pausiert ? 0 : x.minuten), 0)} Min.</span>
         </div>
       )}
-      <p class="leiste">{rest}{p.pause && n > 0 && <><br />Nach der Pause kommen zuerst nur Wiederholungen.</>}</p>
+      <p class="leiste">{rest}{bleiben}{p.pause && n > 0 && <><br />Nach der Pause kommen zuerst nur Wiederholungen.</>}</p>
       {n > 0 && (
         <dl class="plan">
           {wieder > 0 && <div><dt>Wiederholen</dt><dd><b>{wieder}</b> {mehrzahl(wieder, d.einheit)}</dd></div>}
@@ -58,7 +61,8 @@ export function Heute({ lager, lernen, abschluss, einstellungen }: { lager: Lage
       <div class="knoepfe">
         {n > 0 && <button type="button" class="go" ref={go} onClick={lernen}>{begonnen ? 'Weiterlernen' : 'Lernen beginnen'}</button>}
         {n === 0 && begonnen && <button type="button" class="go" ref={go} onClick={abschluss}>Tagesabschluss ansehen</button>}
-        {n === 0 && !begonnen && kannMehr && <button type="button" class="go" ref={go} onClick={() => { void lager.schreibe('mehr', { fach: inhalt.fach.id }); lernen(); }}>{inhalt.start.mehrEintraege} neue {d.einheit[1]} lernen</button>}
+        {n === 0 && p.bleiben > 0 && <button type="button" class="link" onClick={mehr}>Trotzdem weiterlernen</button>}
+        {n === 0 && !begonnen && kannMehr && <button type="button" class="go" ref={go} onClick={mehr}>{inhalt.start.mehrEintraege} neue {d.einheit[1]} lernen</button>}
       </div>
       {n > 0 && (
         <div class="schalter">

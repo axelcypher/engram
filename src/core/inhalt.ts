@@ -128,6 +128,7 @@ export class Inhalt {
   kontexteVon = (id: string): Eintrag[] => this.kontextIndex.get(id) ?? [];
   tonVon = (id: string): Medium | undefined => this.medienIndex.get(id)?.find((m) => m.art === 'ton');
   regel = (e: Eintrag, faehigkeit: string): Faehigkeitsregel | undefined => this.regelIndex.get(`${e.art}|${faehigkeit}`);
+  hatTyp = (id: string): Aufgabentyp | undefined => this.typen.get(id);
   typ = (id: string): Aufgabentyp => {
     const t = this.typen.get(id);
     if (!t) throw new Error(`Unbekannter Aufgabentyp: ${id}`);
@@ -213,6 +214,10 @@ export class Inhalt {
         return (!kontext || kontext.luecke) && this.gleicheFrage(e, o, faehigkeit, teil?.sinn);
       },
       rang,
+      gemeinsam: (id) => {
+        const o = this.eintrag(id), norm = (s: string) => s.normalize('NFKC').toLowerCase().trim(), x = new Set(this.akzeptiert(e, faehigkeit).map(norm));
+        return !!o && this.akzeptiert(o, faehigkeit).some((t) => x.has(norm(t)));
+      },
     };
   }
 

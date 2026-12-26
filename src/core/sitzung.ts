@@ -180,17 +180,26 @@ export interface Plan {
   zeitVorbei: boolean;
 }
 
+/** Verbrauchte Zeit und Fragen und ihre Grenzen. „Mehr lernen“ gibt ab dem Antippen 5 Minuten dazu, auch wenn das Ziel längst überschritten ist. */
+export function rahmen({ stand, lerntag, minuten, fragen }: Pick<Lage, 'stand' | 'lerntag' | 'minuten' | 'fragen'>): { minuten: number; bis: number; fragen: number; fragenBis: number } {
+  const tag = stand.tag(lerntag), bisher = (n: number) => {
+    const s = tag.schritte.slice(0, n);
+    return { minuten: s.reduce((m, x) => m + gezaehlteDauer(x), 0) / 60_000, fragen: s.filter((x) => x.typ === 'antwort').length };
+  };
+  let bis = minuten, fragenBis = fragen;
+  for (const n of tag.mehrNach) { const b = bisher(n); bis = Math.max(bis, b.minuten) + 5; fragenBis = Math.max(fragenBis, b.fragen) + 25; }
+  return { ...bisher(tag.schritte.length), bis, fragenBis };
+}
+
 /** Was heute noch ansteht. */
 export function plane(l: Lage): Plan {
   const { inhalt, stand, lerntag } = l, s = inhalt.start, tag = stand.tag(lerntag);
   const f = faeden(inhalt, tag.schritte), nurHeute = [...f.values()].filter((x) => x.phase !== 'fertig');
-  const minuten = tag.schritte.reduce((n, x) => n + gezaehlteDauer(x), 0) / 60_000;
-  const fragen = tag.schritte.filter((x) => x.typ === 'antwort').length;
-  const zugabe = tag.mehr * 5;
+  const { minuten, bis, fragen, fragenBis } = rahmen(l);
   const alle = faellige(l), pause = inPause(l, alle);
   const wiederholt = tag.schritte.filter((x) => x.typ === 'antwort' && x.daten.modus === 'lernen' && istFrei(x.daten.grundart)).length;
-  const zeitVorbei = minuten >= l.minuten + zugabe || fragen >= l.fragen + zugabe * 5;
-  const faellig = zeitVorbei ? [] : pause ? alle.slice(0, Math.max(0, s.pauseWiederholungen - wiederholt)) : alle;
+  const zeitVorbei = minuten >= bis || fragen >= fragenBis;
+  const faellig = zeitVorbei ? [] : pause ? alle.slice(0, Math.max(0, s.pauseWiederholungen + tag.mehr * 20 - wiederholt)) : alle;
 
   const nachholen: Plan['nachholen'] = [];
   for (const [id, seit] of stand.eingefuehrt) {
@@ -216,8 +225,9 @@ export function plane(l: Lage): Plan {
     : [];
 
   const begonnen = new Set(tag.schritte.flatMap((x) => (x.typ === 'paarschau' || (x.typ === 'antwort' && x.daten.modus === 'paar') ? [x.daten.paar!] : [])));
+  const uebbar = (id: string) => { const e = inhalt.eintrag(id); return !!e && !e.entfallen && !stand.ausgesetzt(id, inhalt.leitend(e), lerntag); };
   const paare = [...stand.paare.values()]
-    .filter((p) => p.aktivSeit && !p.beendet && inhalt.eintrag(p.a) && inhalt.eintrag(p.b))
+    .filter((p) => p.aktivSeit && !p.beendet && uebbar(p.a) && uebbar(p.b))
     .filter((p) => { const q = stand.paarfragen(p.schluessel, lerntag); return begonnen.has(p.schluessel) ? q.length < (q[0]?.paarVon ?? PAARFRAGEN) : !zeitVorbei; })
     .sort((a, b) => Number(begonnen.has(b.schluessel)) - Number(begonnen.has(a.schluessel)) || (a.aktivSeit! < b.aktivSeit! ? -1 : 1));
   const plaetze = s.paareTag - begonnen.size;
@@ -357,7 +367,12 @@ export function aufgabe(l: Lage, e: Eintrag, faehigkeit: string, zweck: Zweck, u
     const braucht = typ.braucht ?? [];
     let fehlt = false;
     if (braucht.includes('ton') && (l.schalter?.ohneTon || !inhalt.tonVon(e.id))) fehlt = true;
-    if (!fehlt && braucht.includes('kontext')) { a.kontext = waehleKontext(l, e, typ.art === 'luecke'); fehlt = !a.kontext; }
+    if (!fehlt && braucht.includes('kontext')) {
+      a.kontext = waehleKontext(l, e, typ.art === 'luecke');
+      // Bei nur einem Kontext wechseln sich Kontext und Einzelaufgabe ab.
+      const zuletzt = frueher[0], abwechseln = typ.ersatz && zuletzt && inhalt.kontexteVon(e.id).length === 1 && inhalt.hatTyp(zuletzt)?.braucht?.includes('kontext');
+      fehlt = !a.kontext || !!abwechseln;
+    }
     if (!fehlt && braucht.includes('kacheln')) { a.kacheln = inhalt.modul.kacheln?.(e, faehigkeit, rnd) ?? undefined; fehlt = !a.kacheln; }
     if (!fehlt && typ.art === 'auswahl') { a.angebot = angebot(l, e, faehigkeit, typ, rnd, karte?.s ?? 0) ?? undefined; fehlt = !a.angebot; }
     if (!fehlt) return a;

@@ -31,7 +31,11 @@ const erinnere = (k: string) => { try { return localStorage.getItem(k); } catch 
 
 class Netzfehler extends Error {}
 async function hole(pfad: string, init?: RequestInit): Promise<Response> {
-  try { return await fetch(pfad, { cache: 'no-store', ...init }); } catch { throw new Netzfehler('Keine Verbindung.'); }
+  let r: Response;
+  try { r = await fetch(pfad, { cache: 'no-store', ...init }); } catch { throw new Netzfehler('Keine Verbindung.'); }
+  // Eine Seite statt Daten kommt von etwas dazwischen, zum Beispiel der Anmeldeseite eines Proxys.
+  if (r.ok && !r.headers.get('content-type')?.includes('json')) throw new Netzfehler('Keine Verbindung.');
+  return r;
 }
 
 /** Zustand der App: Konto, Inhalte, Protokoll und die daraus berechneten Lernstände. */
@@ -59,6 +63,7 @@ export class Lager {
   private geraet = '';
   private nr = 0;
   private stand = 0;
+  private marke: string | null = null;
   private laeuft: Promise<void> | null = null;
   private wieder = false;
   private wecker?: ReturnType<typeof setTimeout>;
@@ -120,8 +125,9 @@ export class Lager {
     await s.setze('geraet', this.geraet);
     this.nr = (await s.lies('nr')) ?? 0;
     this.stand = (await s.lies('stand')) ?? 0;
+    this.marke = (await s.lies('marke')) ?? null;
     this.faecher = (await s.lies('faecher')) ?? [];
-    for (const f of this.faecher) { const i = await s.inhalt(f.id); if (i) this.berechne(f.id, i.paket); }
+    for (const f of this.faecher) { const i = await s.inhalt(f.id); if (i) this.versuche(f.id, i.paket); }
     this.waehle(erinnere('engram-fach') ?? '');
     this.phase = 'bereit';
     this.melde();
@@ -134,6 +140,14 @@ export class Lager {
     const ueber = JSON.stringify([[...u.felder], u.eigene, [...u.akzeptiert].map(([k, v]) => [k, [...v]])]);
     const inhalt = alt && !paket && alt.ueber === ueber ? alt.inhalt : new Inhalt(p, modulFuer(fach), u);
     this.je.set(fach, { paket: p, inhalt, stand: new Lernstand(inhalt, this.ereignisse), ueber });
+  }
+  /** Ein Kartensatz, der sich nicht berechnen lässt, darf die übrigen und den Abgleich nicht aufhalten. */
+  private versuche(fach: string, paket: Paket): boolean {
+    try { this.berechne(fach, paket); return true; } catch (e) {
+      console.error(e);
+      this.fehler = `Der Kartensatz „${paket.manifest?.fach?.name ?? fach}“ lässt sich nicht laden.`;
+      return false;
+    }
   }
   private berechneAlle(): void { for (const f of this.je.keys()) this.berechne(f); }
 
@@ -170,7 +184,7 @@ export class Lager {
   naechste = (): Aufgabe | null => naechsteAufgabe(this.lage());
 
   /** Zu Beginn ist das zuerst gestartete Fach das Hauptfach. */
-  private erstesFach(): string {
+  erstesFach(): string {
     for (const e of this.ereignisse) if (e.typ === 'einfuehrung' && this.je.has(e.daten.fach)) return e.daten.fach;
     return this.aktive[0]?.id ?? '';
   }
@@ -225,29 +239,43 @@ export class Lager {
     const konto = this.konto, s = this.speicher;
     if (!konto || !s) return;
     for (;;) {
+      // Andere Fenster schreiben in denselben Speicher und können schon geschlossen sein.
+      const unbekannt = (await s.offene()).filter((e) => !this.bekannt.has(e.id));
+      if (unbekannt.length) { for (const e of unbekannt) this.offene.add(e.id); this.nimmAuf(unbekannt); }
       const senden = [...this.offene].slice(0, SENDEN_HOECHSTENS).map((id) => this.bekannt.get(id)!);
-      const r = await hole('/api/abgleich', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ konto: konto.id, seit: this.stand, ereignisse: senden }) });
+      const r = await hole('/api/abgleich', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ konto: konto.id, seit: this.stand, marke: this.marke, ereignisse: senden }) });
       if (this.konto?.id !== konto.id) return;
       if (r.status === 401) { this.abgelaufen = true; this.online = true; return; }
       if (r.status >= 500) throw new Netzfehler();
       if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { fehler?: string[] }).fehler?.[0] ?? 'Der Abgleich ist fehlgeschlagen.');
-      const a = (await r.json()) as { ereignisse: Ereignis[]; stand: number; mehr: boolean };
+      const a = (await r.json()) as { vonVorn: true } | { vonVorn?: undefined; ereignisse: Ereignis[]; stand: number; marke: string | null; mehr: boolean; abgelehnt: string[] };
       this.online = true;
       this.abgelaufen = false;
+      if (a.vonVorn) {
+        await s.vonVorn();
+        this.stand = 0;
+        this.marke = null;
+        for (const id of this.bekannt.keys()) this.offene.add(id);
+        continue;
+      }
+      if (a.abgelehnt.length) this.fehler = 'Einzelne Antworten ließen sich nicht übertragen. Sie zählen nur auf diesem Gerät.';
       // Der Server kann Zeitpunkte berichtigt haben, deshalb gilt seine Fassung.
-      const anders = a.ereignisse.filter((e) => this.bekannt.get(e.id)?.zeit !== e.zeit);
-      await s.uebernimm(senden, a.ereignisse, a.stand);
+      const anders = a.ereignisse.filter((e) => { const b = this.bekannt.get(e.id); return b?.zeit !== e.zeit || b.lerntag !== e.lerntag; });
+      await s.uebernimm(senden, a.ereignisse, a.stand, a.marke);
       for (const e of senden) this.offene.delete(e.id);
       this.stand = a.stand;
-      if (anders.length) {
-        for (const e of anders) this.bekannt.set(e.id, e);
-        this.ereignisse = [...this.bekannt.values()].sort(ordne);
-        this.schaetzungen.clear();
-        this.berechneAlle();
-        this.fremd++;
-      }
+      this.marke = a.marke;
+      if (anders.length) this.nimmAuf(anders);
       if (!a.mehr && this.offene.size === 0) return;
     }
+  }
+
+  private nimmAuf(neue: Ereignis[]): void {
+    for (const e of neue) this.bekannt.set(e.id, e);
+    this.ereignisse = [...this.bekannt.values()].sort(ordne);
+    this.schaetzungen.clear();
+    this.berechneAlle();
+    this.fremd++;
   }
 
   /** Holt neue Kartensätze; unveränderte kommen aus dem Gerätespeicher. */
@@ -262,8 +290,8 @@ export class Lager {
       const x = await hole(`/api/inhalt/${encodeURIComponent(f.id)}`, alt ? { headers: { 'if-none-match': alt.marke } } : {});
       if (x.status === 304 || !x.ok) continue;
       const paket = (await x.json()) as Paket;
+      if (!this.versuche(f.id, paket)) continue;
       await s.setzeInhalt(f.id, x.headers.get('etag') ?? '', paket);
-      this.berechne(f.id, paket);
       this.fremd++;
     }
     this.faecher = faecher;
@@ -298,11 +326,11 @@ export class Lager {
     await this.gleicheAb();
     let ziel = '/';
     try { const r = await hole('/auth/logout', { method: 'POST' }); if (r.ok) ziel = ((await r.json()) as { ziel: string }).ziel; } catch { this.fehler = 'Abmelden geht nur mit Verbindung.'; this.melde(); return; }
-    const id = this.konto!.id;
+    const id = this.konto!.id, offen = (await this.speicher?.offene())?.length ?? 0;
     merke(KONTO, null);
     this.speicher?.schliesse();
     this.speicher = undefined;
-    if (!this.offene.size) await Speicher.loesche(id);
+    if (!offen && !this.offene.size) await Speicher.loesche(id);
     await leereTon();
     location.assign(ziel);
   }

@@ -3,7 +3,7 @@ import { antwortDaten } from '../core/antwort.ts';
 import { abschluss, type Pruefung } from '../core/pruefung.ts';
 import { type Aufgabe, faeden } from '../core/sitzung.ts';
 import { istFrei, kartenId } from '../core/lernstand.ts';
-import { restaufgaben } from '../core/tagesziel.ts';
+import { heute } from '../core/tagesziel.ts';
 import type { Ergebnis } from '../core/types.ts';
 import { darstellungFuer } from '../subjects/darstellungen.ts';
 import type { Lager } from './lager.ts';
@@ -46,14 +46,14 @@ export function Lernen({ lager, beenden, fertig }: { lager: Lager; beenden: () =
 interface Rahmen { lager: Lager; weiter: () => void; zurueck?: () => void; beenden: () => void; beruehre: () => void }
 
 function Kopf({ lager, beenden, zurueck, erledigt, tasteZ }: { lager: Lager; beenden: () => void; zurueck?: () => void; erledigt: boolean; tasteZ: string }) {
-  const l = lager.lage(), getan = l.stand.tag(l.lerntag).schritte.length, rest = restaufgaben(l);
+  const l = lager.lage(), getan = l.stand.tag(l.lerntag).schritte.length, { aufgaben: rest, bleiben } = heute(l);
   // Solange die Frage offen ist, zählt sie zum Rest; danach steht sie schon im Protokoll.
   const breite = Math.round((getan / Math.max(1, getan + rest)) * 100);
   return (
     <div class="kopf">
       <button type="button" class="leise" onClick={beenden}>Beenden</button>
       <div class="bahn" aria-hidden="true"><i style={{ width: `${breite}%` }} /></div>
-      <span class="stand">{rest === 0 ? 'geschafft' : rest === 1 && !erledigt ? 'letzte Aufgabe' : `noch ${rest}`}</span>
+      <span class="stand">{rest === 0 ? (bleiben ? 'Zeit erreicht' : 'geschafft') : rest === 1 && !erledigt ? 'letzte Aufgabe' : `noch ${rest}`}</span>
       {zurueck && <button type="button" class="leise" onClick={zurueck}>Rückgängig<kbd>{tasteZ}</kbd></button>}
     </div>
   );
@@ -74,7 +74,7 @@ function Karte({ lager, a, weiter, zurueck, beenden, beruehre }: Rahmen & { a: L
   const [info, setInfo] = useState('');
   const [res, setRes] = useState<Resultat | null>(null);
   const [korrektur, setKorrektur] = useState<'richtig' | 'falsch' | null>(null);
-  const feld = useRef<HTMLInputElement>(null), haupt = useRef<HTMLButtonElement>(null), flaeche = useRef<HTMLDivElement>(null), hinweis = useRef<HTMLParagraphElement>(null);
+  const feld = useRef<HTMLInputElement>(null), haupt = useRef<HTMLButtonElement>(null), flaeche = useRef<HTMLDivElement>(null), hinweis = useRef<HTMLParagraphElement>(null), kan = useRef<HTMLDivElement>(null);
   const beginn = useRef(Date.now()), seit = useRef(Date.now()), cursor = useRef(0), arbeitet = useRef(false), erschwert = useRef(false);
 
   const unterschied = versuche[0]?.ergebnis === 'andere';
@@ -89,6 +89,8 @@ function Karte({ lager, a, weiter, zurueck, beenden, beruehre }: Rahmen & { a: L
   useLayoutEffect(() => {
     seit.current = Date.now();
     if (flaeche.current) flaeche.current.scrollTop = 0;
+    // Als Eigenschaft gesetzt gälte „off“ als wahr und schaltete die Autokorrektur ein.
+    feld.current?.setAttribute('autocorrect', 'off');
     const ziel = feld.current ?? haupt.current ?? flaeche.current;
     ziel?.focus({ preventScroll: true });
   }, [phase]);
@@ -98,6 +100,21 @@ function Karte({ lager, a, weiter, zurueck, beenden, beruehre }: Rahmen & { a: L
     feld.current?.select();
     hinweis.current?.scrollIntoView({ block: 'nearest' });
   }, [versuche.length]);
+  // Öffnet sich die Bildschirmtastatur, bleibt das Feld im Bild.
+  useEffect(() => {
+    const f = () => { if (document.activeElement === feld.current) feld.current?.closest('.eingabe')?.scrollIntoView({ block: 'nearest' }); };
+    addEventListener('resize', f);
+    visualViewport?.addEventListener('resize', f);
+    f();
+    return () => { removeEventListener('resize', f); visualViewport?.removeEventListener('resize', f); };
+  }, []);
+  // Die Kanji rücken neben die Lösung hoch, wenn beide nebeneinander Platz haben.
+  useLayoutEffect(() => {
+    const k = kan.current, b = k?.closest('.mitte')?.querySelector('.ba');
+    if (!k || !b) return;
+    k.classList.add('hoch');
+    if (k.getBoundingClientRect().right + 20 > b.getBoundingClientRect().left) k.classList.remove('hoch');
+  });
   // Der Cursor bleibt an seiner Stelle, wenn sich davor Zeichen umwandeln.
   useLayoutEffect(() => {
     const i = feld.current;
@@ -127,6 +144,7 @@ function Karte({ lager, a, weiter, zurueck, beenden, beruehre }: Rahmen & { a: L
     if (arbeitet.current) return;
     arbeitet.current = true;
     beruehre();
+    setEingaben(alle);
     const daten = antwortDaten(fach, a, { eingaben: alle, ergebnis: r.ergebnis, bewertung: r.bewertung, anderer: r.anderer, hilfe: [...hilfen].join(',') || undefined, dauerMs: Date.now() - beginn.current });
     const e = lager.schreibe('antwort', daten);
     const nach = d.bild(a, { lage, phase: 'fertig', hilfen, unterschied });
@@ -265,7 +283,7 @@ function Karte({ lager, a, weiter, zurueck, beenden, beruehre }: Rahmen & { a: L
 
           {tippen && phase === 'frage' && bild.eingabe && (
             <div class="eingabe">
-              <input ref={feld} value={text.wert} onInput={tippe} onCompositionEnd={nachIme} aria-label={bild.eingabe.name} lang={bild.eingabe.lang} autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck={false} enterkeyhint="done" />
+              <input ref={feld} value={text.wert} onInput={tippe} onCompositionEnd={nachIme} aria-label={bild.eingabe.name} lang={bild.eingabe.lang} autocomplete="off" autocapitalize="off" spellcheck={false} enterkeyhint="done" />
               <p class="erwartet">Eingabe {bild.eingabe.vor} <u>{bild.eingabe.was}</u>{bild.eingabe.nach}</p>
             </div>
           )}
@@ -293,7 +311,7 @@ function Karte({ lager, a, weiter, zurueck, beenden, beruehre }: Rahmen & { a: L
             </div>
           )}
 
-          {loesungOffen && !raten && !auswahl && bild.schildNachher && <div class="abschnitt"><div class={`kan${(bild.antwort?.text.length ?? 0) <= 24 ? ' hoch' : ''}`} lang={bild.schildNachher.lang}>{bild.schildNachher.text}</div></div>}
+          {loesungOffen && !raten && !auswahl && bild.schildNachher && <div class="abschnitt"><div class="kan" ref={kan} lang={bild.schildNachher.lang}>{bild.schildNachher.text}</div></div>}
           {loesungOffen && !raten && bild.beispiel && (
             <Abschnitt label={bild.beispiel.label}>
               <div class="klammer"><span lang={bild.beispiel.lang} class="satz2 rb"><Satz segmente={bild.beispiel.segmente} zielklasse={bild.zielklasse} /></span>{bild.beispiel.text && <p class="de klein">{bild.beispiel.text}</p>}</div>
@@ -342,7 +360,7 @@ function Karte({ lager, a, weiter, zurueck, beenden, beruehre }: Rahmen & { a: L
             </>
           )}
           {offen && <button type="button" class="go" ref={haupt} onClick={vor}>{letzte ? 'Zum Tagesabschluss' : 'Weiter'}<kbd>Enter</kbd></button>}
-          {phase === 'frage' && (tippen || kacheln) && <button type="button" class="link" onClick={weissNicht}>Weiß nicht</button>}
+          {phase === 'frage' && (tippen || kacheln) && <button type="button" class="link" onClick={weissNicht}>Weiß nicht<kbd>{tippen ? 'Enter ohne Eingabe' : '0'}</kbd></button>}
           {einf && <button type="button" class="link" onClick={() => void fuehreEin('kenne')}>Kenne ich schon<kbd>K</kbd></button>}
           {korrigierbar && phase === 'fertig' && <button type="button" class="link" onClick={korrigiere}>{istRichtig ? 'War falsch' : 'Meine Antwort war richtig'}<kbd>K</kbd></button>}
         </div></div>

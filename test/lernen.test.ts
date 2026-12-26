@@ -4,7 +4,7 @@ import { pruefePaket } from '../src/core/importpruefung.ts';
 import { kartenId, Lernstand, ordne, ueberlagerungAus, vereinige } from '../src/core/lernstand.ts';
 import { type Aufgabe, faellige, inPause, naechsteAufgabe, plane, waehleKontext, wartende } from '../src/core/sitzung.ts';
 import { lerntagVon, tagPlus } from '../src/core/tag.ts';
-import { teileAuf } from '../src/core/tagesziel.ts';
+import { heute, teileAuf } from '../src/core/tagesziel.ts';
 import type { Paket } from '../src/core/types.ts';
 import { modulFuer } from '../src/subjects/index.ts';
 import { japanisch } from './daten/ja.ts';
@@ -290,3 +290,29 @@ function grosserBestand(n: number): Inhalt {
   p.eintraege = Array.from({ length: n }, (_, i) => ({ ...p.eintraege[1]!, id: `ja:w-${i}`, position: i, titel: `語${i}`, bedeutungen: [{ nr: 1, texte: [`Wort ${i}`] }] }));
   return new Inhalt(p, modulFuer('ja'));
 }
+
+describe('Tagesplan und Zeitziel', () => {
+  const faelligeWoerter = (x: Lerner, n: number) => { for (let i = 1; i <= n; i++) x.bewerte(tag(-4), `ja:w-${String(i).padStart(2, '0')}`, V, 3); x.bewerte(tag(-1), 'ja:w-32', V, 4); };
+  it('zeigt nur, was in die Zeit passt, und nennt den Rest', () => {
+    faelligeWoerter(l, 25);
+    const kurz = heute(l.lage(T, { minuten: 1 })), lang = heute(l.lage(T, { minuten: 60 }));
+    expect(kurz.faellig.length).toBeLessThan(10);
+    expect(kurz.neu).toEqual([]);
+    expect(kurz.minuten).toBeLessThan(1.5);
+    expect(kurz.bleiben).toBe(25 - kurz.faellig.length);
+    expect(lang.bleiben).toBe(0);
+    expect(lang.neu.length).toBeGreaterThan(0);
+  });
+  it('gibt mit „Mehr lernen“ immer etwas Neues, auch lange nach dem Ziel', () => {
+    l.lerne(T, () => true, { minuten: 1 });
+    l.schreibe(T, 'mehr', { fach: 'ja' });
+    expect(naechsteAufgabe(l.lage(T, { minuten: 1 }))).toMatchObject({ zweck: 'einfuehrung' });
+  });
+  it('übt keine Paare mit ausgesetzten Einträgen', () => {
+    gekonnt(l, W, 'ja:w-02');
+    l.schreibe(tag(-1), 'verwechslung', { fach: 'ja', a: W, b: 'ja:w-02' });
+    expect(plane(l.lage(T)).paare).toHaveLength(1);
+    l.schreibe(T, 'setze', { bereich: 'eintrag', id: W, feld: 'ausgesetzt', wert: true });
+    expect(plane(l.lage(T)).paare).toHaveLength(0);
+  });
+});
