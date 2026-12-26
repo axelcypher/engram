@@ -175,7 +175,7 @@ export class Graphbild {
     if (this.gewaehlt && !da.has(this.gewaehlt.id)) this.gewaehlt = undefined;
     this.folge = true;
     this.daempfung = mitte ? 0.5 : 0.78;
-    this.jede = 1;
+    this.jede = Math.ceil(kanten.length / 800);
     const inseln = this.inseln();
     if (mitte || this.knoten.length <= KLEIN) this.gleite(vorher, () => this.ordneUmgebung(mitte ? da.get(mitte) : undefined), mitte ? da.get(mitte) : undefined);
     else if (inseln[0]!.length <= INSEL) this.gleite(vorher, () => this.ordneInseln(inseln));
@@ -299,7 +299,7 @@ export class Graphbild {
       n.x = (an?.x ?? 0) + Math.cos(w) * r;
       n.y = (an?.y ?? 0) + Math.sin(w) * r;
     });
-    this.sim = this.kraefte(this.knoten, this.linien, false).alpha(neu > this.knoten.length / 2 ? 1 : 0.5).alphaDecay(0.028);
+    this.sim = this.kraefte(this.knoten, this.linien, false).alpha(neu > this.knoten.length / 2 ? 1 : 0.5).alphaDecay(0.045);
     // Die grobe Form steht schon beim ersten Bild.
     const bis = performance.now() + 120;
     while (performance.now() < bis && this.sim.alpha() > this.sim.alphaMin()) this.sim.tick();
@@ -387,6 +387,7 @@ export class Graphbild {
       do this.sim.tick(); while (performance.now() < bis && this.sim.alpha() > this.sim.alphaMin());
       if (this.folge) this.sicht = this.passend();
       if (this.sim.alpha() <= this.sim.alphaMin()) { this.sim = undefined; this.folge = false; }
+      else this.flaeche('licht');
       this.alt = weiter = true;
     }
     if (this.gleitet) {
@@ -404,7 +405,7 @@ export class Graphbild {
     const mitte = this.zeiger ?? this.gewaehlt, ziel = mitte ? 1 : 0;
     if (this.schwach !== ziel) { this.schwach = ziel ? Math.min(1, this.schwach + seit / 140) : Math.max(0, this.schwach - seit / 200); this.alt = weiter = true; }
     if (this.alt) { this.alt = false; this.maleLinien(mitte); this.maleKnoten(mitte); }
-    const fliesst = !this.ruhig.matches && this.maleLicht(mitte, seit);
+    const fliesst = !this.ruhig.matches && !this.sim && this.maleLicht(mitte, seit);
     if (weiter || fliesst || this.alt) this.wecke();
   };
 
@@ -542,7 +543,8 @@ export class Graphbild {
       }
     }
     c.globalAlpha = 1;
-    if (!alsSchild) this.namen(c, da, mitte);
+    // Solange sich alles bewegt, wären Namen nur Geflacker.
+    if (!alsSchild && (!this.sim || mitte)) this.namen(c, da, mitte);
   }
   private halbe(c: CanvasRenderingContext2D, n: Knoten, m: number): number { c.font = this.schrift(n, 16 * m); return c.measureText(n.kurz).width / 2 + (n.zustand ? 19 : 9) * m; }
   private schreibe(c: CanvasRenderingContext2D, text: string, x: number, y: number, schrift: string, farbe: string): void {
