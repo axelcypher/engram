@@ -1,4 +1,4 @@
-import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type Simulation } from 'd3-force';
+import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY } from 'd3-force';
 import type { Kante, Linienregel, Zustand } from '../core/graph.ts';
 
 export type Form = 'eintrag' | 'zeichen' | 'gruppe' | 'kontext';
@@ -11,7 +11,7 @@ export interface Knotenangabe {
   zustand?: Zustand;
   form: Form;
   /** Überschrift, unter der der Eintrag im ganzen Graphen liegt. */
-  gebiet?: string;
+  gebiet?: { id: string; name: string };
 }
 
 interface Knoten extends Knotenangabe {
@@ -28,14 +28,16 @@ interface Knoten extends Knotenangabe {
   nachY?: number;
   grad: number;
   r: number;
-  /** Halbe Breite und Höhe des Schilds auf dem Bildschirm. */
+  /** Halbe Breite samt Unterzeile, halbe Breite und Höhe des Schilds. */
   hb: number;
+  hs: number;
   hh: number;
   kurz: string;
   unter: string;
   nahe: Set<Knoten>;
 }
-interface Linie { art: Linienregel; a: Knoten; b: Knoten; cx: number; cy: number; phase: number }
+/** `quer`: verbindet zwei Wortfamilien und tritt deshalb zurück. `ex`, `ey`: Ende auf dem Bildschirm. */
+interface Linie { art: Linienregel; a: Knoten; b: Knoten; cx: number; cy: number; ex: number; ey: number; phase: number; quer: boolean }
 interface Farben { b: string; t: string; e: string; o: string }
 
 const SCHRIFT_JA = '"Noto Sans JP Variable", Arial, sans-serif', SCHRIFT = 'Arial, "Helvetica Neue", Helvetica, "Noto Sans JP Variable", sans-serif';
@@ -45,9 +47,9 @@ const SCHILD_AB = 0.8;
 const KLEIN = 90;
 /** Streifen am unteren Rand für Zahlen und Knöpfe. */
 const UNTEN = 48;
-/** Hängt mehr als das zusammen, entsteht die Anordnung laufend statt auf einen Schlag. */
-const INSEL = 120;
-const kuerze = (s: string, n: number) => ([...s].length > n ? `${[...s].slice(0, n - 1).join('')}…` : s);
+/** So viele Rechenschritte bekommt eine Insel höchstens, geteilt durch ihre Größe. */
+const SCHRITTE = 24_000;
+const kuerze = (s: string, n: number) => ([...s].length > n ? `${[...s].slice(0, n - 1).join('').replace(/[\s,;…]+$/, '')}…` : s);
 
 /** Zeichen für den Lernstand. Es ist an der Form zu erkennen, nicht nur an der Farbe. */
 export function malZustand(c: CanvasRenderingContext2D, z: Zustand, x: number, y: number, r: number, farbe: string, grund: string): void {
@@ -106,11 +108,8 @@ export class Graphbild {
   private readonly alle = new Map<string, Knoten>();
   private knoten: Knoten[] = [];
   private linien: Linie[] = [];
-  private gebiete: { name: string; x: number; y: number; b: number }[] = [];
-  private sim?: Simulation<Knoten, undefined>;
+  private gebiete: { id: string; name: string; x: number; y: number; b: number }[] = [];
   private sicht = { x: 0, y: 0, k: 1 };
-  private folge = true;
-  private warGross = false;
   /** So stark tritt zurück, was nicht zum Hervorgehobenen gehört. */
   private daempfung = 0.78;
   /** Nur jede n-te Linie leuchtet, wenn das Gerät sonst nicht nachkommt. */
@@ -159,7 +158,6 @@ export class Graphbild {
     this.weg = true;
     cancelAnimationFrame(this.bild);
     this.groesse.disconnect();
-    this.sim?.stop();
     this.ruhig.removeEventListener('change', this.wecke);
     document.fonts?.removeEventListener?.('loadingdone', this.schriftDa);
   }
@@ -185,8 +183,6 @@ export class Graphbild {
   setze(angaben: Knotenangabe[], kanten: Kante[], mitte?: string): void {
     this.passeAn();
     const vorher = new Set(this.knoten), da = new Map<string, Knoten>();
-    this.sim?.stop();
-    this.sim = undefined;
     for (const a of angaben) {
       const n = this.alle.get(a.id) ?? ({ x: NaN, y: NaN } as Knoten);
       Object.assign(n, a, { grad: 0, nahe: new Set(), vx: 0, vy: 0, fx: null, fy: null });
@@ -199,21 +195,17 @@ export class Graphbild {
       const a = da.get(k.a), b = da.get(k.b);
       if (!a || !b) return [];
       a.grad++; b.grad++; a.nahe.add(b); b.nahe.add(a);
-      return [{ art: k.art, a, b, cx: 0, cy: 0, phase: phasen.get(`${k.art.id}|${k.a}|${k.b}`) ?? (i * 0.618) % 1 }];
+      return [{ art: k.art, a, b, cx: 0, cy: 0, ex: 0, ey: 0, quer: false, phase: phasen.get(`${k.art.id}|${k.a}|${k.b}`) ?? (i * 0.618) % 1 }];
     });
     this.vermiss();
     for (const n of this.knoten) n.r = (n.form === 'gruppe' ? 9 : n.form === 'kontext' ? 5 : 7) + Math.min(6, Math.sqrt(n.grad) * 1.6);
     if (this.zeiger && !da.has(this.zeiger.id)) this.setzeZeiger(undefined, 0, 0);
     if (this.gewaehlt && !da.has(this.gewaehlt.id)) this.gewaehlt = undefined;
-    this.folge = true;
     this.gebiete = [];
     this.daempfung = mitte ? 0.5 : 0.78;
-    this.jede = Math.ceil(kanten.length / 800);
-    const inseln = this.inseln();
+    this.jede = 1;
     if (mitte) this.gleite(vorher, () => this.ordneUmgebung(da.get(mitte)), da.get(mitte));
-    else if ((inseln[0]?.length ?? 0) <= INSEL) this.gleite(vorher, () => this.ordneInseln(inseln));
-    else this.ordneGross();
-    this.warGross = !!this.sim;
+    else this.gleite(vorher, () => this.ordneInseln());
     this.wecke();
   }
 
@@ -224,29 +216,43 @@ export class Graphbild {
     this.male();
   }
 
-  private kraefte(knoten: Knoten[], linien: Linie[], klein: boolean, eng = 1): Simulation<Knoten, undefined> {
-    const platz = (n: Knoten) => (klein ? Math.max(24, Math.hypot(n.hb, n.hh + (n.unter ? 9 : 0)) * 0.98 * eng + 7) : Math.max(17, Math.min(44, n.hb * 0.92 + 5)));
-    return forceSimulation(knoten)
+  private ordne(knoten: Knoten[], linien: Linie[], eng = 1): void {
+    const platz = (n: Knoten) => Math.max(24, Math.hypot(n.hb, n.hh + (n.unter ? 9 : 0)) * 0.98 * eng + 7);
+    forceSimulation(knoten)
       .force('linien', forceLink<Knoten, { source: Knoten; target: Knoten }>(linien.map((l) => ({ source: l.a, target: l.b })))
-        .distance((l) => platz(l.source) + platz(l.target) + (klein ? 26 * eng : 14) + Math.log1p(Math.min(l.source.grad, l.target.grad)) * 8)
+        .distance((l) => platz(l.source) + platz(l.target) + 26 * eng + Math.log1p(Math.min(l.source.grad, l.target.grad)) * 8)
         .strength((l) => 0.75 / Math.sqrt(Math.min(l.source.grad, l.target.grad) || 1)))
-      .force('abstand', forceManyBody<Knoten>().strength(klein ? -380 * eng : -70).distanceMax(klein ? 700 : 320).theta(1))
-      .force('x', forceX<Knoten>(0).strength((n) => (klein ? 0.05 : n.grad ? 0.045 : 0.06)))
-      .force('y', forceY<Knoten>(0).strength((n) => (klein ? (this.hoehe > this.breite ? 0.035 : 0.08) : n.grad ? 0.045 : 0.06)))
-      .force('platz', forceCollide<Knoten>(platz).iterations(klein ? 3 : 1))
-      .stop();
+      .force('abstand', forceManyBody<Knoten>().strength(-380 * eng).distanceMax(700).theta(1))
+      .force('x', forceX<Knoten>(0).strength(0.05))
+      .force('y', forceY<Knoten>(0).strength(this.hoehe > this.breite ? 0.035 : 0.08))
+      .force('platz', forceCollide<Knoten>(platz).iterations(3))
+      .stop()
+      .tick(Math.round(Math.max(60, Math.min(eng < 1 ? 160 : 320, SCHRITTE / knoten.length))));
   }
 
-  /** Was zusammenhängt, je eine Liste, die größte zuerst. */
+  /**
+   * Wortfamilien: was über die Linien zusammenhängt, die das Fach von sich aus zeigt. Zeichen und Beispiele
+   * hängen sich an die Familie, mit der sie am meisten verbindet. So bleibt die Ordnung, wenn Linien dazukommen.
+   */
   private inseln(): Knoten[][] {
-    const gesehen = new Set<Knoten>(), aus: Knoten[][] = [];
+    const nummer = new Map<Knoten, number>(), aus: Knoten[][] = [], kern = new Map<Knoten, Knoten[]>();
+    for (const l of this.linien) if (l.art.an && l.a.form === 'eintrag' && l.b.form === 'eintrag') for (const [x, y] of [[l.a, l.b], [l.b, l.a]] as const) { const v = kern.get(x); if (v) v.push(y); else kern.set(x, [y]); }
+    const neu = (n: Knoten) => { nummer.set(n, aus.length); aus.push([n]); };
     for (const n of this.knoten) {
-      if (gesehen.has(n)) continue;
-      const insel = [n];
-      gesehen.add(n);
-      for (const x of insel) for (const y of x.nahe) if (!gesehen.has(y)) { gesehen.add(y); insel.push(y); }
-      aus.push(insel);
+      if (nummer.has(n) || (n.form !== 'eintrag' && n.form !== 'gruppe')) continue;
+      neu(n);
+      const insel = aus.at(-1)!;
+      for (const x of insel) for (const y of kern.get(x) ?? []) if (!nummer.has(y)) { nummer.set(y, aus.length - 1); insel.push(y); }
     }
+    for (let runde = 0; runde < 3; runde++) for (const n of this.knoten) {
+      if (nummer.has(n)) continue;
+      const zahl = new Map<number, number>();
+      for (const x of n.nahe) { const i = nummer.get(x); if (i !== undefined && x.form !== 'gruppe') zahl.set(i, (zahl.get(i) ?? 0) + 1); }
+      const beste = [...zahl].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+      if (beste) { nummer.set(n, beste[0]); aus[beste[0]]!.push(n); }
+    }
+    for (const n of this.knoten) if (!nummer.has(n)) neu(n);
+    for (const l of this.linien) l.quer = nummer.get(l.a) !== nummer.get(l.b);
     return aus.sort((a, b) => b.length - a.length);
   }
 
@@ -270,30 +276,32 @@ export class Graphbild {
   private ordneUmgebung(mitte?: Knoten): void {
     this.streue(this.knoten, mitte);
     if (mitte) { mitte.fx = 0; mitte.fy = 0; }
-    this.kraefte(this.knoten, this.linien, true).tick(320);
+    this.ordne(this.knoten, this.linien);
     this.entzerre(this.knoten, mitte);
   }
   private readonly streue = (knoten: Knoten[], mitte?: Knoten): void => knoten.forEach((n, i) => { const w = i * 2.399963, r = n === mitte ? 0 : 60 * Math.sqrt(i + 1); n.x = Math.cos(w) * r; n.y = Math.sin(w) * r; });
 
   /** Jede Wortfamilie für sich anordnen, die Inseln eines Gebiets zusammenlegen und die Gebiete dicht um die Mitte. */
-  private ordneInseln(inseln: Knoten[][]): void {
-    const je = new Map<Knoten, Linie[]>(), gebiete = new Map<string, Block[]>(), breit = Math.max(0.6, Math.min(1.7, this.breite / this.hoehe));
+  private ordneInseln(): void {
+    const inseln = this.inseln();
+    if (!inseln.length) return;
+    const je = new Map<Knoten, Linie[]>(), gebiete = new Map<string, Block[]>(), namen = new Map<string, string>(), breit = Math.max(0.6, Math.min(1.7, this.breite / this.hoehe));
     for (const l of this.linien) { const v = je.get(l.a); if (v) v.push(l); else je.set(l.a, [l]); }
     for (const insel of inseln) {
-      if (insel.length > 1) { this.streue(insel); this.kraefte(insel, insel.flatMap((n) => je.get(n) ?? []), true, 0.55).tick(160); this.entzerre(insel, undefined, 34); } else insel[0]!.x = insel[0]!.y = 0;
+      if (insel.length > 1) { this.streue(insel); this.ordne(insel, insel.flatMap((n) => je.get(n) ?? []).filter((l) => !l.quer), 0.55); this.entzerre(insel, undefined, 34); } else insel[0]!.x = insel[0]!.y = 0;
       const unter = insel.some((n) => n.unter) ? 18 : 0;
       const x0 = Math.min(...insel.map((n) => n.x - n.hb)) - 12, x1 = Math.max(...insel.map((n) => n.x + n.hb)) + 12, y0 = Math.min(...insel.map((n) => n.y - n.hh)) - 12, y1 = Math.max(...insel.map((n) => n.y + n.hh)) + 12 + unter;
       // Eine Insel gehört dahin, wo die meisten ihrer Einträge hingehören.
       const zahl = new Map<string, number>();
-      for (const n of insel) if (n.gebiet) zahl.set(n.gebiet, (zahl.get(n.gebiet) ?? 0) + 1);
+      for (const n of insel) if (n.gebiet) { zahl.set(n.gebiet.id, (zahl.get(n.gebiet.id) ?? 0) + 1); namen.set(n.gebiet.id, n.gebiet.name); }
       const gebiet = [...zahl].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '', liste = gebiete.get(gebiet) ?? [];
       liste.push({ b: x1 - x0, h: y1 - y0, setze: (x, y) => { for (const n of insel) { n.x += x - x0; n.y += y - y0; } } });
       gebiete.set(gebiet, liste);
     }
     if (gebiete.size < 2) { packe([...gebiete.values()][0]!, breit).setze(0, 0); return; }
-    const bloecke = [...gebiete].map(([name, liste]): Block => {
-      const g = packe(liste, 1.3), rand = 46, oben = 96, b = Math.max(g.b, [...name].length * 24) + 2 * rand;
-      return { b, h: g.h + oben + rand, setze: (x, y) => { g.setze(x + (b - g.b) / 2, y + oben); if (name) this.gebiete.push({ name, x: x + b / 2, y: y + 52, b }); } };
+    const bloecke = [...gebiete].map(([id, liste]): Block => {
+      const name = namen.get(id) ?? '', g = packe(liste, 1.3), rand = 46, oben = 96, b = Math.max(g.b, [...name].length * 24) + 2 * rand;
+      return { b, h: g.h + oben + rand, setze: (x, y) => { g.setze(x + (b - g.b) / 2, y + oben); if (name) this.gebiete.push({ id, name, x: x + b / 2, y: y + 52, b }); } };
     });
     packe(bloecke.sort((x, y) => y.b * y.h - x.b * x.h), breit).setze(0, 0);
   }
@@ -313,29 +321,6 @@ export class Graphbild {
     this.gleitet = this.ruhig.matches ? 0 : performance.now();
     const ziel = this.passend(this.knoten.map((n) => ({ x: n.nachX!, y: n.nachY!, n })));
     if (this.ruhig.matches || !vorher.size) this.sicht = ziel; else this.fahrt = { von: { ...this.sicht }, nach: ziel, seit: performance.now() };
-    this.folge = false;
-  }
-
-  /** Vieles hängt zusammen: die Anordnung entsteht vor den Augen, in kleinen Stücken je Bild. */
-  private ordneGross(): void {
-    this.gleitet = 0;
-    this.fahrt = undefined;
-    let neu = 0;
-    this.knoten.forEach((n, i) => {
-      const war = this.warGross && Number.isFinite(n.x) && n.nachX === undefined;
-      n.nachX = undefined;
-      if (war) return;
-      n.x = NaN;
-      neu++;
-      const an = [...n.nahe].find((x) => Number.isFinite(x.x) && x.nachX === undefined && (this.warGross || this.knoten.indexOf(x) < i)), w = i * 2.399963, r = an ? 40 : 34 * Math.sqrt(i + 1);
-      n.x = (an?.x ?? 0) + Math.cos(w) * r;
-      n.y = (an?.y ?? 0) + Math.sin(w) * r;
-    });
-    this.sim = this.kraefte(this.knoten, this.linien, false).alpha(neu > this.knoten.length / 2 ? 1 : 0.5).alphaDecay(0.045);
-    // Die grobe Form steht schon beim ersten Bild.
-    const bis = performance.now() + 120;
-    while (performance.now() < bis && this.sim.alpha() > this.sim.alphaMin()) this.sim.tick();
-    this.sicht = this.passend();
   }
 
   /** Hebt einen Eintrag hervor. Ist er im Bild nicht zu sehen, fährt die Kamera hin. */
@@ -344,7 +329,6 @@ export class Graphbild {
     const n = this.gewaehlt;
     if (hin) this.setzeZeiger(undefined, 0, 0);
     if (n && hin) {
-      this.folge = false;
       const k = Math.max(this.sicht.k, 1.05);
       const [x, y] = this.gleitet ? [n.nachX!, n.nachY!] : [n.x, n.y];
       this.fahre({ k, x: this.breite / 2 - x * k, y: this.hoehe / 2 - y * k });
@@ -353,8 +337,8 @@ export class Graphbild {
   }
   gibt = (id: string): boolean => this.knoten.some((n) => n.id === id);
 
-  alles = (): void => { this.folge = !!this.sim; this.fahre(this.passend()); };
-  zoome = (f: number): void => { const { breite: b, hoehe: h } = this; this.fahre(this.um(f, b / 2, h / 2)); this.folge = false; };
+  alles = (): void => this.fahre(this.passend());
+  zoome = (f: number): void => { const { breite: b, hoehe: h } = this; this.fahre(this.um(f, b / 2, h / 2)); };
 
   private fahre(nach: { x: number; y: number; k: number }): void {
     if (this.ruhig.matches) { this.sicht = nach; this.fahrt = undefined; } else this.fahrt = { von: { ...this.sicht }, nach, seit: performance.now() };
@@ -369,8 +353,8 @@ export class Graphbild {
     const klein = punkte.length <= KLEIN, rx = (p: { n: Knoten }) => (klein ? p.n.hb + 4 : 20), ry = (p: { n: Knoten }) => (klein ? p.n.hh + 16 : 20);
     const g = this.gebiete;
     const x0 = Math.min(...punkte.map((p) => p.x - rx(p)), ...g.map((q) => q.x - q.b / 2 + 40)), x1 = Math.max(...punkte.map((p) => p.x + rx(p)), ...g.map((q) => q.x + q.b / 2 - 40)), y0 = Math.min(...punkte.map((p) => p.y - ry(p)), ...g.map((q) => q.y - 30)), y1 = Math.max(...punkte.map((p) => p.y + ry(p)));
-    const k = Math.min(1.25, Math.max(klein ? 0.3 : 0.08, Math.min((this.breite - 24) / (x1 - x0), (this.hoehe - UNTEN - 16) / (y1 - y0))));
-    return { k, x: this.breite / 2 - ((x0 + x1) / 2) * k, y: (this.hoehe - UNTEN + 8) / 2 - ((y0 + y1) / 2) * k };
+    const k = Math.min(1.25, Math.max(klein ? 0.3 : 0.05, Math.min((this.breite - 24) / (x1 - x0), (this.hoehe - UNTEN - 28) / (y1 - y0))));
+    return { k, x: this.breite / 2 - ((x0 + x1) / 2) * k, y: (this.hoehe - UNTEN + 16) / 2 - ((y0 + y1) / 2) * k };
   }
 
   private passeAn(): void {
@@ -398,7 +382,7 @@ export class Graphbild {
       n.kurz = kuerze(n.titel, n.form === 'kontext' ? 14 : n.lang === 'ja' ? 12 : 24);
       n.unter = klein && n.form !== 'gruppe' && n.text ? kuerze(n.text, 22) : '';
       c.font = this.schrift(n, 16);
-      n.hb = c.measureText(n.kurz).width / 2 + (n.zustand ? 19 : 9);
+      n.hb = n.hs = c.measureText(n.kurz).width / 2 + (n.zustand ? 19 : 9);
       n.hh = n.form === 'gruppe' ? 15 : 14;
       if (n.unter) { c.font = `400 12.5px ${SCHRIFT}`; n.hb = Math.max(n.hb, c.measureText(n.unter).width / 2 + 2); }
     }
@@ -417,14 +401,6 @@ export class Graphbild {
     const seit = Math.min(60, jetzt - this.letzte);
     this.letzte = jetzt;
     let weiter = false;
-    if (this.sim) {
-      const bis = performance.now() + 9;
-      do this.sim.tick(); while (performance.now() < bis && this.sim.alpha() > this.sim.alphaMin());
-      if (this.folge) this.sicht = this.passend();
-      if (this.sim.alpha() <= this.sim.alphaMin()) { this.sim = undefined; this.folge = false; }
-      else this.flaeche('licht');
-      this.alt = weiter = true;
-    }
     if (this.gleitet) {
       const t = Math.min(1, Math.max(0, performance.now() - this.gleitet) / 520), f = 1 - (1 - t) ** 3;
       for (const n of this.knoten) if (n.nachX !== undefined) { n.x = n.vonX! + (n.nachX - n.vonX!) * f; n.y = n.vonY! + (n.nachY! - n.vonY!) * f; }
@@ -440,7 +416,7 @@ export class Graphbild {
     const mitte = this.zeiger ?? this.gewaehlt, ziel = mitte ? 1 : 0;
     if (this.schwach !== ziel) { this.schwach = ziel ? Math.min(1, this.schwach + seit / 140) : Math.max(0, this.schwach - seit / 200); this.alt = weiter = true; }
     if (this.alt) { this.alt = false; this.maleLinien(mitte); this.maleKnoten(mitte); }
-    const fliesst = !this.ruhig.matches && !this.sim && this.maleLicht(mitte, seit);
+    const fliesst = !this.ruhig.matches && this.maleLicht(mitte, seit);
     if (weiter || fliesst || this.alt) this.wecke();
   };
 
@@ -455,7 +431,7 @@ export class Graphbild {
   private rand(n: Knoten, ausX: number, ausY: number, luft: number): [number, number] {
     const [x, y] = this.aufSchirm(n.x, n.y), dx = ausX - x, dy = ausY - y, l = Math.hypot(dx, dy) || 1;
     if (!this.schilder) { const r = this.rad_(n) * (n.zustand === 'gefestigt' || n.zustand === 'wackelt' ? 1.7 : 1) + luft; return [x + (dx / l) * r, y + (dy / l) * r]; }
-    const m = this.mass, hb = n.hb * m + luft, hh = n.hh * m + luft, t = Math.min(hb / Math.abs(dx || 1e-6), hh / Math.abs(dy || 1e-6));
+    const m = this.mass, hb = n.hs * m + luft, hh = (n.hh + (n.unter && dy > 0 ? 19 : 0)) * m + luft, t = Math.min(hb / Math.abs(dx || 1e-6), hh / Math.abs(dy || 1e-6));
     return [x + dx * t, y + dy * t];
   }
 
@@ -467,12 +443,13 @@ export class Graphbild {
       l.cx = (ax + bx) / 2 - dy * 0.1;
       l.cy = (ay + by) / 2 + dx * 0.1;
       const nah = mitte && (l.a === mitte || l.b === mitte), farbe = this.grund.ton[l.art.farbe ?? 3]!;
-      c.globalAlpha = nah ? 1 : 0.62 * (1 - this.daempfung * 0.92 * this.schwach);
+      c.globalAlpha = nah ? 1 : (l.quer ? 0.2 : 0.62) * (1 - this.daempfung * 0.92 * this.schwach);
       c.strokeStyle = c.fillStyle = farbe;
       c.lineWidth = nah ? dicke * 1.35 : dicke;
       c.lineCap = l.art.muster === 'punkt' ? 'round' : 'butt';
       c.setLineDash(l.art.muster === 'strich' ? [dicke * 4, dicke * 2.6] : l.art.muster === 'punkt' ? [0.01, dicke * 2.6] : []);
       const [ex, ey] = l.art.pfeil ? this.rand(l.b, l.cx, l.cy, 2) : [bx, by];
+      l.ex = ex; l.ey = ey;
       c.beginPath(); c.moveTo(ax, ay); c.quadraticCurveTo(l.cx, l.cy, ex, ey); c.stroke();
       if (l.art.pfeil && Math.hypot(dx, dy) > 22) {
         const vx = ex - l.cx, vy = ey - l.cy, v = Math.hypot(vx, vy) || 1, ux = vx / v, uy = vy / v, s = Math.max(3.2, dicke * 2.1);
@@ -506,12 +483,12 @@ export class Graphbild {
     let da = false, nr = 0;
     // Kommt das Gerät nicht nach, leuchten weniger Linien statt aller ruckelig.
     this.traege = seit > 34 ? this.traege + 1 : Math.max(0, this.traege - 1);
-    if (this.traege > 12 && this.jede < 16 && !this.sim) { this.jede *= 2; this.traege = 0; }
+    if (this.traege > 12 && this.jede < 16) { this.jede *= 2; this.traege = 0; }
     for (const l of this.linien) {
       nr++;
       const nah = nur && (l.a === mitte || l.b === mitte);
-      if ((nur && !nah) || (!nur && nr % this.jede) || (!this.sichtbar(l.a) && !this.sichtbar(l.b))) continue;
-      const [ax, ay] = this.aufSchirm(l.a.x, l.a.y), [bx, by] = this.aufSchirm(l.b.x, l.b.y), laenge = Math.hypot(bx - ax, by - ay);
+      if ((nur && !nah) || (!nur && (l.quer || nr % this.jede)) || (!this.sichtbar(l.a) && !this.sichtbar(l.b))) continue;
+      const [ax, ay] = this.aufSchirm(l.a.x, l.a.y), { ex: bx, ey: by } = l, laenge = Math.hypot(bx - ax, by - ay);
       if (laenge < 8) continue;
       da = true;
       l.phase = (l.phase + ((nah ? 62 : 34) * seit) / 1000 / laenge) % 1;
@@ -548,7 +525,7 @@ export class Graphbild {
           c.fill(); c.stroke();
         }
       } else {
-        const hb = n.hb * m, hh = n.hh * m, schmal = n.unter ? this.halbe(c, n, m) : hb;
+        const hh = n.hh * m, schmal = n.hs * m;
         c.beginPath();
         c.roundRect(x - schmal, y - hh, schmal * 2, hh * 2, n.form === 'gruppe' ? hh : 6 * m);
         c.fillStyle = grund.flaeche;
@@ -566,23 +543,28 @@ export class Graphbild {
         c.textBaseline = 'middle';
         c.fillStyle = schriftfarbe;
         c.fillText(n.kurz, x + mitZeichen * 0.62, y + 1);
-        if (n.unter && this.sicht.k > 0.55) this.schreibe(c, n.unter, x, y + hh + (n === this.gewaehlt || n === this.zeiger ? 14 : 9.5) * m, `400 ${Math.max(11, 12.5 * m)}px ${SCHRIFT}`, grund.matt);
+        if (n.unter && this.sicht.k > 0.55) {
+          // Klein gezeichnet bleibt die Schrift lesbar, dafür wird der Text kürzer statt über den Nachbarn zu laufen.
+          const schrift = `400 ${Math.max(11, 12.5 * m)}px ${SCHRIFT}`, platz = n.hb * 2 * m + 2;
+          let text = n.unter;
+          c.font = schrift;
+          while ([...text].length > 4 && c.measureText(text).width > platz) text = kuerze(text, [...text].length - 1);
+          this.schreibe(c, text, x, y + hh + (n === this.gewaehlt || n === this.zeiger ? 14 : 9.5) * m, schrift, grund.matt);
+        }
       }
       if (n === this.gewaehlt || n === this.zeiger) {
         c.globalAlpha = 1;
         c.strokeStyle = grund.tinte;
         c.lineWidth = 2.2;
         c.beginPath();
-        if (alsSchild) { const hb = (n.unter ? this.halbe(c, n, m) : n.hb * m) + 4, hh = n.hh * m + 4; c.roundRect(x - hb, y - hh, hb * 2, hh * 2, 6 * m + 4); } else c.arc(x, y, this.rad_(n) * 1.7 + 4, 0, 7);
+        if (alsSchild) { const hb = n.hs * m + 4, hh = n.hh * m + 4; c.roundRect(x - hb, y - hh, hb * 2, hh * 2, 6 * m + 4); } else c.arc(x, y, this.rad_(n) * 1.7 + 4, 0, 7);
         c.stroke();
       }
     }
     c.globalAlpha = 1;
-    // Solange sich alles bewegt, wären Namen nur Geflacker.
     this.ueberschriften(c, da);
-    if (!alsSchild) this.namen(c, this.sim && !mitte ? da.filter((n) => n.form === 'gruppe') : da, mitte);
+    if (!alsSchild) this.namen(c, da, mitte);
   }
-  private halbe(c: CanvasRenderingContext2D, n: Knoten, m: number): number { c.font = this.schrift(n, 16 * m); return c.measureText(n.kurz).width / 2 + (n.zustand ? 19 : 9) * m; }
   private schreibe(c: CanvasRenderingContext2D, text: string, x: number, y: number, schrift: string, farbe: string): void {
     c.font = schrift;
     c.textAlign = 'center';
@@ -598,7 +580,8 @@ export class Graphbild {
   /** Name je Gebiet über seinen Inseln, in gleicher Größe bei jeder Vergrößerung. */
   private ueberschriften(c: CanvasRenderingContext2D, da: Knoten[]): void {
     this.belegt = [];
-    if (this.gleitet || this.sim) return;
+    this.titel = [];
+    if (this.gleitet) return;
     c.globalAlpha = 1 - (this.zeiger ?? this.gewaehlt ? 0.5 * this.schwach : 0);
     const px = Math.max(12, Math.min(20, 40 * this.sicht.k)), schrift = `700 ${px}px ${SCHRIFT}`;
     c.font = schrift;
@@ -609,10 +592,13 @@ export class Graphbild {
       if (this.verdeckt(k)) continue;
       this.schreibe(c, g.name, x, y, schrift, this.grund.tinte);
       this.belegt.push(k);
+      this.titel.push({ id: g.id, k });
     }
     if (da.length) c.globalAlpha = 1;
   }
   private belegt: Kasten[] = [];
+  private titel: { id: string; k: Kasten }[] = [];
+  private readonly titelBei = (x: number, y: number) => this.titel.find(({ k }) => x > k[0] - 4 && x < k[2] + 4 && y > k[1] - 8 && y < k[3] + 8)?.id;
   private readonly verdeckt = (k: Kasten): boolean => this.belegt.some((b) => k[0] < b[2] && k[2] > b[0] && k[1] < b[3] && k[3] > b[1]);
 
   /** Beschriftung der Punkte, ohne Überlappung; besser verbundene zuerst. */
@@ -622,7 +608,7 @@ export class Graphbild {
     // Ganz weit draußen genügen die Überschriften.
     if (this.gebiete.length && this.sicht.k < 0.2 && !nah) return;
     const reihe = da.filter((n) => !nah || n === mitte || mitte!.nahe.has(n)).sort((a, b) => rang(b) - rang(a)).slice(0, 700);
-    for (const n of da) if (n.grad > 3) { const [x, y] = this.aufSchirm(n.x, n.y), r = this.rad_(n); belegt.push([x - r, y - r, x + r, y + r]); }
+    for (const n of da) { const [x, y] = this.aufSchirm(n.x, n.y), r = this.rad_(n); belegt.push([x - r, y - r, x + r, y + r]); }
     for (const n of reihe) {
       const [x, y] = this.aufSchirm(n.x, n.y), r = this.rad_(n) * 1.7, px = n === mitte ? 17 : 13.5;
       c.font = this.schrift(n, px);
@@ -644,7 +630,7 @@ export class Graphbild {
     let best: Knoten | undefined, naechster = luft;
     for (const n of this.knoten) {
       const [nx, ny] = this.aufSchirm(n.x, n.y), m = this.mass;
-      const d = this.schilder ? Math.hypot(Math.max(0, Math.abs(x - nx) - n.hb * m), Math.max(0, Math.abs(y - ny) - n.hh * m)) : Math.hypot(x - nx, y - ny) - this.rad_(n);
+      const d = this.schilder ? Math.hypot(Math.max(0, Math.abs(x - nx) - n.hs * m), Math.max(0, Math.abs(y - ny) - n.hh * m)) : Math.hypot(x - nx, y - ny) - this.rad_(n);
       if (d < naechster) { naechster = d; best = n; }
     }
     return best;
@@ -670,7 +656,7 @@ export class Graphbild {
   };
   private readonly bewegt = (e: PointerEvent): void => {
     const p = this.stelle(e), z = this.zug;
-    if (!z) { if (e.pointerType !== 'touch') this.setzeZeiger(this.bei(p.x, p.y, 5), p.x, p.y); return; }
+    if (!z) { if (e.pointerType !== 'touch') { const n = this.bei(p.x, p.y, 5); this.setzeZeiger(n, p.x, p.y); if (!n && this.titelBei(p.x, p.y)) this.ebenen.knoten.style.cursor = 'pointer'; } return; }
     if (!this.zeigerliste.has(e.pointerId)) return;
     this.zeigerliste.set(e.pointerId, p);
     if (z.abstand !== undefined) {
@@ -680,12 +666,10 @@ export class Graphbild {
       this.sicht = this.um(d / Math.max(1, z.abstand), x, y);
       this.sicht.x += x - z.x; this.sicht.y += y - z.y;
       Object.assign(z, { x, y, abstand: d });
-      this.folge = false;
       return this.male();
     }
     if (!z.bewegt && Math.hypot(p.x - z.x, p.y - z.y) < (e.pointerType === 'touch' ? 9 : 4)) return;
     z.bewegt = true;
-    this.folge = false;
     if (z.knoten && e.pointerType !== 'touch') { z.knoten.x += (p.x - z.x) / this.sicht.k; z.knoten.y += (p.y - z.y) / this.sicht.k; z.knoten.nachX = z.knoten.nachX === undefined ? undefined : z.knoten.x; z.knoten.nachY = z.knoten.y; this.wahl.zeige(null, 0, 0); } else {
       this.sicht.x += p.x - z.x; this.sicht.y += p.y - z.y;
       this.ebenen.knoten.style.cursor = 'grabbing';
@@ -704,14 +688,13 @@ export class Graphbild {
     }
     this.zug = undefined;
     this.ebenen.knoten.style.cursor = 'grab';
-    if (!z.bewegt && e.type === 'pointerup') { if (e.pointerType === 'touch') this.zeiger = undefined; this.wahl.waehle(z.knoten?.id ?? null); }
+    if (!z.bewegt && e.type === 'pointerup') { if (e.pointerType === 'touch') this.zeiger = undefined; this.wahl.waehle(z.knoten?.id ?? this.titelBei(z.x, z.y) ?? null); }
   };
   private readonly rad = (e: WheelEvent): void => {
     e.preventDefault();
     const p = this.stelle(e);
     this.fahrt = undefined;
     this.sicht = this.um(Math.exp(-e.deltaY * (e.deltaMode === 1 ? 30 : 1) * 0.0015), p.x, p.y);
-    this.folge = false;
     this.male();
   };
 }

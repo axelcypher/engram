@@ -182,7 +182,10 @@
   color: var(--mute);
   font-size: 14px;
   pointer-events: none;
-  text-shadow: 0 0 4px var(--surface), 0 0 4px var(--surface), 0 0 4px var(--surface);
+  padding: 2px 6px;
+  margin-left: -6px;
+  border-radius: 6px;
+  background: var(--surface);
 }
 .gzoom {
   position: absolute;
@@ -375,6 +378,11 @@
   font-size: 21px;
   line-height: 1.35;
 }
+.eheisst.nur {
+  margin-top: 16px;
+  font-size: 15px;
+  color: var(--mute);
+}
 .eintrag > .tags {
   margin-top: 12px;
 }
@@ -535,5 +543,11 @@
     .graph {
       grid-template-rows: 52px minmax(0, 1fr) 0;
     }
+  }
+}
+
+@media (max-width: 480px) {
+  .gzahl span {
+    display: none;
   }
 }

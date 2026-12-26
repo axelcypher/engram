@@ -55,6 +55,7 @@ export function Eintragsseite({ lager, graph, id, oeffne, schliesse, imLernen }:
           {z !== 'ausgesetzt' && inhalt.faehigkeiten(e).filter((f) => stand.karten.has(kartenId(id, f.id))).map((f) => <div key={f.id}><dt>{d.faehigkeiten[f.id] ?? gross(f.id)}</dt><dd>{wann(stand.karten.get(kartenId(id, f.id))!.faellig, lerntag)}</dd></div>)}
         </dl>
       )}
+      {!z && !gruppe && rolle && <p class="eheisst nur">Zum Nachschlagen, wird nicht einzeln abgefragt.</p>}
       {(z || gruppe) && !imLernen && (
         <div class="etun">
           {(z === 'neu' || themaNeu) && (vorgezogen

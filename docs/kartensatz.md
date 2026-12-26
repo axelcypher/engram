@@ -31,7 +31,7 @@ Ein Kartensatz ist ein ZIP mit JSON-Dateien (Schema 2). Aufnahmen können im sel
 }
 ```
 
-Jede weitere Datei hat die Form `{ "fach": "hs", "eintraege": [ … ] }`. Quellen mit `nennung` zeigt die App auf der Übersicht.
+Jede weitere Datei hat die Form `{ "fach": "hs", "eintraege": [ … ] }`. Quellen mit `nennung` zeigt die App unter „Lizenzen“, erreichbar unten in den Einstellungen.
 
 ## Einträge
 

@@ -45,7 +45,6 @@ export function Heute({ lager, lernen, abschluss, einstellungen }: { lager: Lage
   const uebrig = nichtMehrHeute(p), bleiben = uebrig && ` ${uebrig}`;
   const rest = n === 0 ? (uebrig ? 'Dein Tagesziel ist erreicht.' : begonnen ? 'Alles erledigt. Morgen geht es weiter.' : 'Heute steht nichts an.') : begonnen ? `Noch ${n} ${mehrzahl(n, ['Aufgabe', 'Aufgaben'])}, etwa ${minuten} ${mehrzahl(minuten, ['Minute', 'Minuten'])}.` : `${n} ${mehrzahl(n, ['Aufgabe', 'Aufgaben'])}, etwa ${minuten} ${mehrzahl(minuten, ['Minute', 'Minuten'])}.`;
   const jeFach = aktiv.length > 1 ? aktiv.map((f) => { const x = heute(lager.lage(f.id)); return { f, pausiert: !!lager.fachwert<boolean>(f.id, 'pausiert'), minuten: x.aufgaben ? Math.max(1, Math.round(x.minuten)) : 0 }; }) : [];
-  const quellen = (inhalt.manifest.quellen ?? []).filter((q) => q.nennung);
   const mehr = () => { void lager.schreibe('mehr', { fach: inhalt.fach.id }); lernen(); };
   const kannMehr = n === 0 && !uebrig && neueEintraege(l, 1, []).length > 0;
   return (
@@ -78,12 +77,6 @@ export function Heute({ lager, lernen, abschluss, einstellungen }: { lager: Lage
           <label><input type="checkbox" checked={!!lager.schalter.ohneTippen} onChange={(e) => lager.setzeSchalter({ ohneTippen: e.currentTarget.checked })} />Ohne Tippen</label>
           <label><input type="checkbox" checked={!!lager.schalter.ohneTon} onChange={(e) => lager.setzeSchalter({ ohneTon: e.currentTarget.checked })} />Ohne Ton</label>
         </div>
-      )}
-      {quellen.length > 0 && (
-        <footer class="quellen">
-          <h2>Quellen</h2>
-          {quellen.map((q) => <p key={q.nennung}>{q.was}: {q.nennung}{q.link && <> <a href={q.link} target="_blank" rel="noreferrer">Lizenz{q.lizenz ? ` (${q.lizenz})` : ''}</a></>}</p>)}
-        </footer>
       )}
     </div>
   );

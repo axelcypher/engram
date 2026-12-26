@@ -43,11 +43,13 @@ export function Graph({ lager, dunkel, start, zurueck }: { lager: Lager; dunkel:
   const standText = [...zustaende.values()].map((z) => z[1] + z[2]!).join('');
   const f: Filter = { ...filter, linien }, gefiltert = !!(filter.art || filter.gruppe || filter.zustand);
   const sichtbar = useMemo(() => (mitte ? ausschnitt(graph, inhalt, mitte, linienUm(graph, mitte, linien)) : ganzer(graph, inhalt, f, zustaende)), [graph, mitte, linien, filter, mitte || !filter.zustand ? '' : standText]);
+  /** Lernbare Einträge im Bild, ohne Kanji, Themen und Sätze. */
+  const zuordenbar = sichtbar.knoten.filter((id) => zustaende.has(id)).length;
 
   const angaben = (): Knotenangabe[] => sichtbar.knoten.map((id) => {
     const k = d.kurz(id, lage), r = inhalt.rolle(id);
     const gebiet = inhalt.beziehungenVon(id).find((b) => b.von === id && inhalt.rolle(b.nach) === 'gruppe')?.nach;
-    return { id, gebiet: gebiet && inhalt.eintrag(gebiet)?.titel, klasse: k.klasse, titel: k.titel, text: k.text, lang: k.lang, zustand: zustaende.get(id), form: r === 'gruppe' ? 'gruppe' : r === 'kontext' ? 'kontext' : r ? 'zeichen' : 'eintrag' };
+    return { id, gebiet: r === 'gruppe' ? { id, name: k.titel } : gebiet && !filter.gruppe ? { id: gebiet, name: inhalt.eintrag(gebiet)?.titel ?? '' } : undefined, klasse: k.klasse, titel: k.titel, text: k.text, lang: k.lang, zustand: zustaende.get(id), form: r === 'gruppe' ? 'gruppe' : r === 'kontext' ? 'kontext' : r ? 'zeichen' : 'eintrag' };
   });
 
   useLayoutEffect(() => {
@@ -157,7 +159,7 @@ export function Graph({ lager, dunkel, start, zurueck }: { lager: Lager; dunkel:
         <canvas /><canvas /><canvas aria-label={mitte ? `Umgebung von ${inhalt.eintrag(mitte)?.titel ?? ''}` : 'Alle Verbindungen'} role="img" />
         <div class="gspitze" ref={spitze} hidden />
         {!sichtbar.knoten.length && <p class="gleer">Mit dieser Auswahl ist nichts zu sehen.</p>}
-        <p class="gzahl">{sichtbar.knoten.length} {mehrzahl(sichtbar.knoten.length, ['Eintrag', 'Einträge'])}, {sichtbar.kanten.length} {mehrzahl(sichtbar.kanten.length, ['Verbindung', 'Verbindungen'])}</p>
+        <p class="gzahl">{!mitte && !gefiltert && zuordenbar < inhalt.reihe.length ? `${zuordenbar} von ${inhalt.reihe.length} Einträgen` : `${sichtbar.knoten.length} ${mehrzahl(sichtbar.knoten.length, ['Eintrag', 'Einträge'])}`}<span>, {sichtbar.kanten.length} {mehrzahl(sichtbar.kanten.length, ['Verbindung', 'Verbindungen'])}</span></p>
         <div class="gzoom">
           <button type="button" onClick={() => bild.current!.zoome(1 / 1.35)} aria-label="Kleiner"><svg width="18" height="18" viewBox="0 0 18 18" {...lupe}><path d="M4 9h10" /></svg></button>
           <button type="button" onClick={() => bild.current!.zoome(1.35)} aria-label="Größer"><svg width="18" height="18" viewBox="0 0 18 18" {...lupe}><path d="M4 9h10M9 4v10" /></svg></button>
