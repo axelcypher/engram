@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { ausschnitt, baueGraph, einstieg, type Filter, ganzer, suche, ZUSTAENDE, type Zustand, zustand } from '../core/graph.ts';
+import { ausschnitt, baueGraph, einstieg, type Filter, ganzer, linienUm, suche, ZUSTAENDE, type Zustand, zustand } from '../core/graph.ts';
 import { neueEintraege } from '../core/sitzung.ts';
 import { darstellungFuer } from '../subjects/darstellungen.ts';
 import { Eintragsseite, ZUSTANDSNAMEN } from './Eintragsseite.tsx';
@@ -8,8 +8,9 @@ import type { Lager } from './lager.ts';
 import { mehrzahl, ZustandZeichen } from './teile.tsx';
 
 const ABLAGE = 'engram-graph';
-const lies = (fach: string): string[] | null => { try { return (JSON.parse(localStorage.getItem(ABLAGE) ?? '{}') as Record<string, string[]>)[fach] ?? null; } catch { return null; } };
-const merke = (fach: string, an: string[]) => { try { localStorage.setItem(ABLAGE, JSON.stringify({ ...(JSON.parse(localStorage.getItem(ABLAGE) ?? '{}') as object), [fach]: an })); } catch { /* nur für diese Sitzung */ } };
+/** Nur was vom Fach abweicht, damit neue Linienarten nicht ausgeschaltet ankommen. */
+const lies = (fach: string): Record<string, boolean> => { try { return (JSON.parse(localStorage.getItem(ABLAGE) ?? '{}') as Record<string, Record<string, boolean>>)[fach] ?? {}; } catch { return {}; } };
+const merke = (fach: string, an: Record<string, boolean>) => { try { localStorage.setItem(ABLAGE, JSON.stringify({ ...(JSON.parse(localStorage.getItem(ABLAGE) ?? '{}') as object), [fach]: an })); } catch { /* nur für diese Sitzung */ } };
 const ausUrl = () => new URLSearchParams(location.search).get('eintrag') ?? undefined;
 const NAECHSTE = 6, WENIG = 8;
 
@@ -23,7 +24,7 @@ export function Graph({ lager, dunkel, start, zurueck }: { lager: Lager; dunkel:
   const lage = lager.lage(), { inhalt, stand, lerntag } = lage, fach = inhalt.fach.id, d = darstellungFuer(fach);
   const paare = [...stand.paare.values()].filter((p) => p.aktivSeit && !p.beendet).map((p) => p.schluessel).join();
   const graph = useMemo(() => baueGraph(inhalt, stand), [inhalt, paare]);
-  const [linien, setLinien] = useState<ReadonlySet<string>>(() => new Set(lies(fach) ?? graph.linien.filter((l) => l.an).map((l) => l.id)));
+  const [linien, setLinien] = useState<ReadonlySet<string>>(() => { const a = lies(fach); return new Set(graph.linien.filter((l) => a[l.id] ?? l.an).map((l) => l.id)); });
   const klein = useMemo(() => matchMedia('(max-width: 720px)').matches, []);
   const erster = useMemo(() => { const u = start ?? ausUrl(); return u && inhalt.eintrag(u) ? u : klein ? einstieg(graph, inhalt, stand, linien) : undefined; }, []);
   const [gewaehlt, setGewaehlt] = useState<string | undefined>(erster);
@@ -41,12 +42,12 @@ export function Graph({ lager, dunkel, start, zurueck }: { lager: Lager; dunkel:
   for (const z of zustaende.values()) zahl.set(z, (zahl.get(z) ?? 0) + 1);
   const standText = [...zustaende.values()].map((z) => z[1] + z[2]!).join('');
   const f: Filter = { ...filter, linien }, gefiltert = !!(filter.art || filter.gruppe || filter.zustand);
-  const sichtbar = useMemo(() => (mitte ? ausschnitt(graph, inhalt, mitte, linien) : ganzer(graph, inhalt, f, zustaende)), [graph, mitte, linien, filter, mitte || !filter.zustand ? '' : standText]);
-  const gelernt = sichtbar.knoten.filter((id) => !inhalt.rolle(id)).length;
+  const sichtbar = useMemo(() => (mitte ? ausschnitt(graph, inhalt, mitte, linienUm(graph, mitte, linien)) : ganzer(graph, inhalt, f, zustaende)), [graph, mitte, linien, filter, mitte || !filter.zustand ? '' : standText]);
 
   const angaben = (): Knotenangabe[] => sichtbar.knoten.map((id) => {
     const k = d.kurz(id, lage), r = inhalt.rolle(id);
-    return { id, klasse: k.klasse, titel: k.titel, text: k.text, lang: k.lang, zustand: zustaende.get(id), form: r === 'gruppe' ? 'gruppe' : r === 'kontext' ? 'kontext' : r ? 'zeichen' : 'eintrag' };
+    const gebiet = inhalt.beziehungenVon(id).find((b) => b.von === id && inhalt.rolle(b.nach) === 'gruppe')?.nach;
+    return { id, gebiet: gebiet && inhalt.eintrag(gebiet)?.titel, klasse: k.klasse, titel: k.titel, text: k.text, lang: k.lang, zustand: zustaende.get(id), form: r === 'gruppe' ? 'gruppe' : r === 'kontext' ? 'kontext' : r ? 'zeichen' : 'eintrag' };
   });
 
   useLayoutEffect(() => {
@@ -54,9 +55,10 @@ export function Graph({ lager, dunkel, start, zurueck }: { lager: Lager; dunkel:
       waehle: (id) => waehle.current(id),
       zeige: (id, x, y) => {
         const t = spitze.current!;
-        t.hidden = !id;
-        if (!id) return;
-        const l = lager.lage(), k = d.kurz(id, l), e = l.inhalt.eintrag(id)!, z = zustand(l.inhalt, l.stand, e, l.lerntag);
+        const l = lager.lage(), e = id ? l.inhalt.eintrag(id) : undefined;
+        t.hidden = !e;
+        if (!id || !e) return;
+        const k = d.kurz(id, l), z = zustand(l.inhalt, l.stand, e, l.lerntag);
         t.replaceChildren(...[k.titel, k.neben, k.text, z && ZUSTANDSNAMEN[z]].filter(Boolean).map((s, i) => { const p = document.createElement(i ? 'span' : 'b'); p.textContent = s!; if (s === k.titel || s === k.neben) p.lang = k.lang ?? ''; return p; }));
         const B = buehne.current!;
         t.style.left = `${Math.max(8, Math.min(x + 16, B.clientWidth - t.offsetWidth - 8))}px`;
@@ -64,10 +66,18 @@ export function Graph({ lager, dunkel, start, zurueck }: { lager: Lager; dunkel:
       },
     });
     bild.current = b;
+    // Damit „Zurück“ hierher führt und nicht in den ganzen Graphen
+    if (!start && erster && !ausUrl()) history.replaceState(null, '', `/graph?eintrag=${encodeURIComponent(erster)}`);
     return () => b.schliesse();
   }, []);
   useLayoutEffect(() => bild.current!.liesFarben(), [dunkel]);
-  useLayoutEffect(() => { bild.current!.setze(angaben(), sichtbar.kanten, mitte); bild.current!.waehle(gewaehlt); }, [sichtbar]);
+  // Eine Einstellung am Eintrag baut den Inhalt neu, ändert aber meist nichts an der Anordnung.
+  const gezeigt = useRef('');
+  useLayoutEffect(() => {
+    const s = [mitte, ...sichtbar.knoten, ...sichtbar.kanten.map((k) => `${k.art.id}|${k.a}|${k.b}`)].join();
+    if (s !== gezeigt.current) { gezeigt.current = s; bild.current!.setze(angaben(), sichtbar.kanten, mitte); }
+    bild.current!.waehle(gewaehlt);
+  }, [sichtbar]);
   useLayoutEffect(() => bild.current!.erneuere(angaben()), [standText, inhalt]);
 
   const adresse = (id?: string) => { if (!start && (ausUrl() ?? '') !== (id ?? '')) history.pushState(null, '', id ? `/graph?eintrag=${encodeURIComponent(id)}` : '/graph'); };
@@ -87,23 +97,32 @@ export function Graph({ lager, dunkel, start, zurueck }: { lager: Lager; dunkel:
     return () => removeEventListener('popstate', g);
   }, [mitte, inhalt]);
 
-  const schalte = (id: string) => { const n = new Set(linien); if (n.has(id)) n.delete(id); else n.add(id); setLinien(n); merke(fach, [...n]); };
+  const gegangen = useRef(false);
+  const geh = () => { if (!gegangen.current) { gegangen.current = true; zurueck!(); } };
+  const schalte = (id: string) => {
+    const n = new Set(linien), an = !n.has(id);
+    const setze = (x: string) => { if (an) n.add(x); else n.delete(x); };
+    setze(id);
+    for (const l of graph.linien) if (l.mit && (an ? l.id === id : l.mit === id)) setze(an ? l.mit : l.id);
+    setLinien(n);
+    merke(fach, Object.fromEntries(graph.linien.filter((l) => l.an !== n.has(l.id)).map((l) => [l.id, n.has(l.id)])));
+  };
   const setzeFilter = (x: Omit<Filter, 'linien'>) => { setFilter({ ...filter, ...x }); setMitte(undefined); };
   const gefunden = useMemo(() => suche(inhalt, text), [text, inhalt]);
   const nimm = (id?: string) => { if (!id) return; setText(''); feld.current?.blur(); oeffne(id); };
   const jeLinie = useMemo(() => { const m = new Map<string, number>(); for (const k of graph.kanten) m.set(k.art.id, (m.get(k.art.id) ?? 0) + 1); return m; }, [graph]);
   const naechste = neueEintraege(lage, NAECHSTE, []);
   const themen = useMemo(() => [...inhalt.eintraege.values()].filter((e) => !e.entfallen && inhalt.rolle(e.id) === 'gruppe').sort((a, b) => (a.titel ?? '').localeCompare(b.titel ?? '', 'de')), [inhalt]);
-  const arten = inhalt.fach.arten.filter((a) => a.faehigkeiten.length && d.arten[a.art]);
+  const arten = inhalt.fach.arten.filter((a) => a.faehigkeiten.length);
   // Was an der Mitte hängt, aber gerade ausgeblendet ist
-  const verborgen = mitte && sichtbar.knoten.length <= WENIG ? [...new Set((graph.je.get(mitte) ?? []).map((k) => k.art))].filter((l) => !linien.has(l.id)) : [];
+  const verborgen = mitte && sichtbar.knoten.length <= WENIG ? [...new Set((graph.je.get(mitte) ?? []).map((k) => k.art))].filter((l) => !linienUm(graph, mitte, linien).has(l.id)) : [];
   const seite = gewaehlt && tafel && inhalt.eintrag(gewaehlt);
 
   useEffect(() => {
     const t = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest?.('input, select, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === '/') { e.preventDefault(); feld.current?.focus(); } else if (e.key === '+' || e.key === '-') bild.current?.zoome(e.key === '+' ? 1.35 : 1 / 1.35);
-      else if (e.key === 'Escape') { if (zurueck) zurueck(); else if (gewaehlt && !mitte) oeffne(undefined); }
+      else if (e.key === 'Escape' && !e.repeat) { if (zurueck) geh(); else if (gewaehlt && !mitte) oeffne(undefined); }
     };
     document.addEventListener('keydown', t);
     return () => document.removeEventListener('keydown', t);
@@ -112,7 +131,7 @@ export function Graph({ lager, dunkel, start, zurueck }: { lager: Lager; dunkel:
   return (
     <section class="graph" aria-label="Graph">
       <div class="gleiste">
-        {zurueck && <button type="button" class="leise" onClick={zurueck}>Zurück<span class="breit"> zur Aufgabe</span></button>}
+        {zurueck && <button type="button" class="leise" onClick={geh}>Zurück<span class="breit"> zur Aufgabe</span></button>}
         <div class="gsuche">
           <svg width="18" height="18" viewBox="0 0 18 18" {...lupe}><circle cx="8" cy="8" r="5" /><path d="M12 12l4 4" /></svg>
           <input ref={feld} type="search" value={text} placeholder="Suchen" aria-label="Eintrag suchen" autocomplete="off" autocapitalize="off" spellcheck={false}
@@ -138,7 +157,7 @@ export function Graph({ lager, dunkel, start, zurueck }: { lager: Lager; dunkel:
         <canvas /><canvas /><canvas aria-label={mitte ? `Umgebung von ${inhalt.eintrag(mitte)?.titel ?? ''}` : 'Alle Verbindungen'} role="img" />
         <div class="gspitze" ref={spitze} hidden />
         {!sichtbar.knoten.length && <p class="gleer">Mit dieser Auswahl ist nichts zu sehen.</p>}
-        <p class="gzahl">{gelernt} {mehrzahl(gelernt, d.einheit)}, {sichtbar.kanten.length} {mehrzahl(sichtbar.kanten.length, ['Verbindung', 'Verbindungen'])}</p>
+        <p class="gzahl">{sichtbar.knoten.length} {mehrzahl(sichtbar.knoten.length, ['Eintrag', 'Einträge'])}, {sichtbar.kanten.length} {mehrzahl(sichtbar.kanten.length, ['Verbindung', 'Verbindungen'])}</p>
         <div class="gzoom">
           <button type="button" onClick={() => bild.current!.zoome(1 / 1.35)} aria-label="Kleiner"><svg width="18" height="18" viewBox="0 0 18 18" {...lupe}><path d="M4 9h10" /></svg></button>
           <button type="button" onClick={() => bild.current!.zoome(1.35)} aria-label="Größer"><svg width="18" height="18" viewBox="0 0 18 18" {...lupe}><path d="M4 9h10M9 4v10" /></svg></button>
@@ -163,7 +182,7 @@ export function Graph({ lager, dunkel, start, zurueck }: { lager: Lager; dunkel:
             <h2>Auswahl</h2>
             <div class="gliste">
               {themen.length > 0 && <label><span>Thema</span><select value={filter.gruppe ?? ''} onChange={(e) => setzeFilter({ gruppe: e.currentTarget.value || undefined })}><option value="">alle</option>{themen.map((t) => <option key={t.id} value={t.id}>{t.titel}</option>)}</select></label>}
-              {arten.length > 1 && <label><span>Art</span><select value={filter.art ?? ''} onChange={(e) => setzeFilter({ art: e.currentTarget.value || undefined })}><option value="">alle</option>{arten.map((a) => <option key={a.art} value={a.art}>{d.arten[a.art]}</option>)}</select></label>}
+              {arten.length > 1 && <label><span>Art</span><select value={filter.art ?? ''} onChange={(e) => setzeFilter({ art: e.currentTarget.value || undefined })}><option value="">alle</option>{arten.map((a) => <option key={a.art} value={a.art}>{d.arten[a.art] ?? a.art.charAt(0).toUpperCase() + a.art.slice(1)}</option>)}</select></label>}
               {!gefiltert && <label><input type="checkbox" checked={!!filter.einzelne} onChange={(e) => setzeFilter({ einzelne: e.currentTarget.checked })} /><span>Auch {d.einheit[1]} ohne Verbindung</span></label>}
             </div>
             {gefiltert && <button type="button" class="link" onClick={() => setFilter({})}>Auswahl aufheben</button>}

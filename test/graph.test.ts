@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ausschnitt, baueGraph, einstieg, ganzer, suche, verwandtschaft, zustand } from '../src/core/graph.ts';
+import { ausschnitt, baueGraph, einstieg, ganzer, linienUm, suche, verwandtschaft, zustand } from '../src/core/graph.ts';
 import { Inhalt } from '../src/core/inhalt.ts';
 import { neueEintraege } from '../src/core/sitzung.ts';
 import type { Beziehung } from '../src/core/types.ts';
@@ -24,6 +24,11 @@ describe('Verbindungen', () => {
     expect(g.kanten.filter((k) => k.art.quelle === 'gegenteil')).toHaveLength(1);
     expect(g.kanten.find((k) => k.art.quelle === 'baut_auf')).toMatchObject({ a: 'ja:w-27', b: 'ja:w-28', art: { pfeil: 'vor' } });
   });
+  it('lassen entfallene Beziehungen weg', () => {
+    const p = japanisch();
+    p.beziehungen.push({ id: 'ja:r-x', art: 'verwechselbar', von: 'ja:w-01', nach: 'ja:w-02', entfallen: true });
+    expect(verwandtschaft(baueGraph(new Inhalt(p, modulFuer('ja')), leer), 'ja:w-01').map((v) => v.linie.id)).toEqual(['thema']);
+  });
   it('lassen weg, was nur in einem Beispiel gilt', () => {
     expect(g.kanten.some((k) => k.art.quelle === 'nicht_als_falsche_antwort' && [k.a, k.b].includes('ja:s-01'))).toBe(false);
   });
@@ -39,6 +44,7 @@ describe('Verbindungen', () => {
     const ohne = baueGraph(bestand('unbekannt'), leer);
     expect(ohne.linien.filter((l) => l.an).map((l) => l.id)).toEqual(expect.arrayContaining(['baut_auf', 'gegenteil', 'verwechslung']));
     expect(ohne.linien.find((l) => l.id === 'thema')?.an).toBe(false);
+    expect(ohne.linien.find((l) => l.id === 'baut_auf')?.pfeil).toBe('vor');
   });
   it('heißen je nach Richtung verschieden', () => {
     const von = (id: string) => verwandtschaft(g, id).find((v) => v.linie.quelle === 'baut_auf')!;
@@ -65,6 +71,10 @@ describe('Ansicht', () => {
     expect(s.knoten).not.toContain('ja:w-02');
     expect(s.kanten.every((k) => s.knoten.includes(k.a) && s.knoten.includes(k.b))).toBe(true);
   });
+  it('zeigt eine Umgebung auch dort, wo nur ausgeschaltete Linien hinführen', () => {
+    expect(linienUm(g, 'ja:w-22', an)).toBe(an);
+    expect(ausschnitt(g, inhalt, 'ja:t-1', linienUm(g, 'ja:t-1', an)).knoten.length).toBeGreaterThan(5);
+  });
   it('beginnt beim Nächsten mit Verbindung, dann beim zuletzt Gelernten', () => {
     expect(einstieg(g, inhalt, leer, an)).toBe('ja:w-22');
     const l = new Lerner(inhalt);
@@ -80,6 +90,8 @@ describe('Suche', () => {
     expect(ids('ほんや')[0]).toBe('ja:w-11');
     expect(ids('honya')[0]).toBe('ja:w-11');
     expect(ids('HAUS').slice(0, 2)).toEqual(['ja:w-31', 'ja:w-35']);
+    expect(ids('Tokyo')[0]).toBe('ja:w-14');
+    expect(ids('oeffnen')).toContain('ja:w-17');
     expect(ids(' ')).toEqual([]);
   });
 });

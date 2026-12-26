@@ -15,6 +15,8 @@ export interface Linienregel {
   /** Pfeile zeigen eine sinnvolle Reihenfolge, nie eine Sperre. */
   pfeil?: 'vor' | 'zurueck';
   an: boolean;
+  /** Diese Linie sagt nur zusammen mit einer anderen etwas und schaltet sie mit ein. */
+  mit?: string;
   muster?: 'voll' | 'strich' | 'punkt';
   /** Eine der vier Linienfarben. */
   farbe?: 1 | 2 | 3 | 4;
@@ -45,7 +47,7 @@ export function linienVon(inhalt: Inhalt): Linienregel[] {
   const regeln = inhalt.modul.linien ?? [], genannt = new Set(regeln.map((r) => r.quelle));
   const rest = inhalt.fach.beziehungsarten.filter((b) => !genannt.has(b.art)).map((b): Linienregel => {
     const erste = inhalt.beziehungen.find((x) => x.art === b.art);
-    return { id: b.art, name: gross(b.name), quelle: b.art, an: !regeln.length && b.wirkung === null && !(erste && inhalt.rolle(erste.nach)) };
+    return { id: b.art, name: gross(b.name), quelle: b.art, ...(b.gerichtet && !(erste && inhalt.rolle(erste.nach)) ? { pfeil: 'vor' as const, namen: [gross(b.name), `${gross(b.name)} (umgekehrt)`] as [string, string] } : {}), an: !regeln.length && b.wirkung === null && !(erste && inhalt.rolle(erste.nach)) };
   });
   const paare: Linienregel[] = genannt.has('verwechslung') ? [] : [{ id: 'verwechslung', name: 'Verwechslung', quelle: 'verwechslung', an: true, farbe: 4, muster: 'strich' }];
   return [...regeln, ...rest, ...paare];
@@ -126,6 +128,12 @@ export function ganzer(g: Graph, inhalt: Inhalt, f: Filter, zustaende: ReadonlyM
   return { knoten: [...dabei].filter((id) => alle || verbunden.has(id)), kanten };
 }
 
+/** Linien für die Umgebung: die eingeschalteten; hinge damit nichts am Eintrag, alle, die an ihm hängen, außer Beispielen. */
+export function linienUm(g: Graph, mitte: string, linien: ReadonlySet<string>): ReadonlySet<string> {
+  const je = g.je.get(mitte) ?? [];
+  return je.some((k) => linien.has(k.art.id)) ? linien : new Set([...linien, ...je.filter((k) => k.art.quelle !== 'kontext').map((k) => k.art.id)]);
+}
+
 const JE_KNOTEN = 10, HOECHSTENS = 70;
 /**
  * Ausschnitt um einen Eintrag: alles, was direkt daran hängt, und dessen Nachbarn. Über Themen und andere
@@ -168,7 +176,7 @@ export function einstieg(g: Graph, inhalt: Inhalt, stand: Lernstand, linien: Rea
   return [...stand.eingefuehrt.keys()].reverse().find((id) => { const e = inhalt.eintrag(id); return e && !e.entfallen && hat(id); }) ?? inhalt.reihe.find((e) => hat(e.id))?.id ?? inhalt.reihe[0]?.id;
 }
 
-const vergleichbar = (s: string) => s.normalize('NFKC').toLowerCase();
+const vergleichbar = (s: string) => s.normalize('NFKC').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
 /** Suche in Titel, Bedeutungen und den Suchtexten des Fachs. Genaue Treffer zuerst, Beispiele gar nicht. */
 export function suche(inhalt: Inhalt, text: string, grenze = 12): Eintrag[] {
   const q = vergleichbar(text.trim());

@@ -10,6 +10,8 @@ export interface Knotenangabe {
   lang?: string;
   zustand?: Zustand;
   form: Form;
+  /** Überschrift, unter der der Eintrag im ganzen Graphen liegt. */
+  gebiet?: string;
 }
 
 interface Knoten extends Knotenangabe {
@@ -41,6 +43,8 @@ const KLASSEN = ['a-wort', 'a-verb', 'a-adj', 'a-phrase', 'a-satz', 'a-kanji', '
 /** Ab dieser Vergrößerung stehen die Wörter als Schilder da, darunter sind sie Punkte. */
 const SCHILD_AB = 0.8;
 const KLEIN = 90;
+/** Streifen am unteren Rand für Zahlen und Knöpfe. */
+const UNTEN = 48;
 /** Hängt mehr als das zusammen, entsteht die Anordnung laufend statt auf einen Schlag. */
 const INSEL = 120;
 const kuerze = (s: string, n: number) => ([...s].length > n ? `${[...s].slice(0, n - 1).join('')}…` : s);
@@ -61,6 +65,33 @@ export function malZustand(c: CanvasRenderingContext2D, z: Zustand, x: number, y
   c.restore();
 }
 
+type Kasten = [links: number, oben: number, rechts: number, unten: number];
+interface Block { b: number; h: number; setze: (x: number, y: number) => void }
+
+/** Legt Rechtecke der Reihe nach dicht um die Mitte und setzt sie; liefert das Ganze wieder als Rechteck. */
+function packe(bloecke: Block[], breit: number): Block {
+  const da: { x: number; y: number; b: number; h: number }[] = [];
+  let x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+  for (const k of bloecke) {
+    // Kandidaten sind die Ecken des schon Gelegten; es gewinnt, was der Mitte am nächsten liegt.
+    let best: { x: number; y: number; d: number } | undefined;
+    const pruefe = (x: number, y: number) => {
+      const d = Math.hypot((x + k.b / 2) / breit, y + k.h / 2);
+      if ((best && d >= best.d) || da.some((r) => x < r.x + r.b - 0.01 && x + k.b > r.x + 0.01 && y < r.y + r.h - 0.01 && y + k.h > r.y + 0.01)) return;
+      best = { x, y, d };
+    };
+    if (!da.length) pruefe(-k.b / 2, -k.h / 2);
+    for (const r of da) {
+      for (const y of [r.y, r.y + r.h - k.h, r.y + (r.h - k.h) / 2]) { pruefe(r.x + r.b, y); pruefe(r.x - k.b, y); }
+      for (const x of [r.x, r.x + r.b - k.b, r.x + (r.b - k.b) / 2]) { pruefe(x, r.y + r.h); pruefe(x, r.y - k.h); }
+    }
+    const { x, y } = best!;
+    da.push({ x, y, b: k.b, h: k.h });
+    x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + k.b); y1 = Math.max(y1, y + k.h);
+  }
+  return { b: x1 - x0, h: y1 - y0, setze: (x, y) => bloecke.forEach((k, i) => k.setze(da[i]!.x - x0 + x, da[i]!.y - y0 + y)) };
+}
+
 export interface Graphwahl {
   /** Angetippter Knoten oder null für die freie Fläche. */
   waehle: (id: string | null) => void;
@@ -75,6 +106,7 @@ export class Graphbild {
   private readonly alle = new Map<string, Knoten>();
   private knoten: Knoten[] = [];
   private linien: Linie[] = [];
+  private gebiete: { name: string; x: number; y: number; b: number }[] = [];
   private sim?: Simulation<Knoten, undefined>;
   private sicht = { x: 0, y: 0, k: 1 };
   private folge = true;
@@ -174,11 +206,12 @@ export class Graphbild {
     if (this.zeiger && !da.has(this.zeiger.id)) this.setzeZeiger(undefined, 0, 0);
     if (this.gewaehlt && !da.has(this.gewaehlt.id)) this.gewaehlt = undefined;
     this.folge = true;
+    this.gebiete = [];
     this.daempfung = mitte ? 0.5 : 0.78;
     this.jede = Math.ceil(kanten.length / 800);
     const inseln = this.inseln();
-    if (mitte || this.knoten.length <= KLEIN) this.gleite(vorher, () => this.ordneUmgebung(mitte ? da.get(mitte) : undefined), mitte ? da.get(mitte) : undefined);
-    else if (inseln[0]!.length <= INSEL) this.gleite(vorher, () => this.ordneInseln(inseln));
+    if (mitte) this.gleite(vorher, () => this.ordneUmgebung(da.get(mitte)), da.get(mitte));
+    else if ((inseln[0]?.length ?? 0) <= INSEL) this.gleite(vorher, () => this.ordneInseln(inseln));
     else this.ordneGross();
     this.warGross = !!this.sim;
     this.wecke();
@@ -242,28 +275,27 @@ export class Graphbild {
   }
   private readonly streue = (knoten: Knoten[], mitte?: Knoten): void => knoten.forEach((n, i) => { const w = i * 2.399963, r = n === mitte ? 0 : 60 * Math.sqrt(i + 1); n.x = Math.cos(w) * r; n.y = Math.sin(w) * r; });
 
-  /** Jede Wortfamilie für sich anordnen und die fertigen Inseln dicht um die Mitte legen. */
+  /** Jede Wortfamilie für sich anordnen, die Inseln eines Gebiets zusammenlegen und die Gebiete dicht um die Mitte. */
   private ordneInseln(inseln: Knoten[][]): void {
-    const je = new Map<Knoten, Linie[]>(), Z = 14, belegt = new Set<number>(), feld = (x: number, y: number) => (x + 4096) * 8192 + y + 4096;
+    const je = new Map<Knoten, Linie[]>(), gebiete = new Map<string, Block[]>(), breit = Math.max(0.6, Math.min(1.7, this.breite / this.hoehe));
     for (const l of this.linien) { const v = je.get(l.a); if (v) v.push(l); else je.set(l.a, [l]); }
-    const breit = Math.max(0.6, Math.min(1.7, this.breite / this.hoehe));
-    let ab = 0, vorige = 0;
     for (const insel of inseln) {
       if (insel.length > 1) { this.streue(insel); this.kraefte(insel, insel.flatMap((n) => je.get(n) ?? []), true, 0.55).tick(160); this.entzerre(insel, undefined, 34); } else insel[0]!.x = insel[0]!.y = 0;
-      const x0 = Math.min(...insel.map((n) => n.x - n.hb)) - 16, x1 = Math.max(...insel.map((n) => n.x + n.hb)) + 16, y0 = Math.min(...insel.map((n) => n.y - n.hh)) - 18, y1 = Math.max(...insel.map((n) => n.y + n.hh)) + 18;
-      const b = Math.ceil((x1 - x0) / Z), h = Math.ceil((y1 - y0) / Z);
-      const frei = (x: number, y: number) => { for (let i = 0; i < b; i++) for (let j = 0; j < h; j++) if (belegt.has(feld(x + i, y + j))) return false; return true; };
-      // Auf einer Spirale nach außen suchen; gleich große Inseln fangen dort an, wo die vorige Platz fand.
-      if (insel.length !== vorige) { ab = 0; vorige = insel.length; }
-      for (let s = ab; ; s++) {
-        const w = s * 2.399963, r = 1.1 * Math.sqrt(s), x = Math.round(Math.cos(w) * r * breit - b / 2), y = Math.round(Math.sin(w) * r - h / 2);
-        if (!frei(x, y)) continue;
-        for (let i = 0; i < b; i++) for (let j = 0; j < h; j++) belegt.add(feld(x + i, y + j));
-        for (const n of insel) { n.x += x * Z - x0; n.y += y * Z - y0; }
-        ab = Math.floor(s * 0.5);
-        break;
-      }
+      const unter = insel.some((n) => n.unter) ? 18 : 0;
+      const x0 = Math.min(...insel.map((n) => n.x - n.hb)) - 12, x1 = Math.max(...insel.map((n) => n.x + n.hb)) + 12, y0 = Math.min(...insel.map((n) => n.y - n.hh)) - 12, y1 = Math.max(...insel.map((n) => n.y + n.hh)) + 12 + unter;
+      // Eine Insel gehört dahin, wo die meisten ihrer Einträge hingehören.
+      const zahl = new Map<string, number>();
+      for (const n of insel) if (n.gebiet) zahl.set(n.gebiet, (zahl.get(n.gebiet) ?? 0) + 1);
+      const gebiet = [...zahl].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '', liste = gebiete.get(gebiet) ?? [];
+      liste.push({ b: x1 - x0, h: y1 - y0, setze: (x, y) => { for (const n of insel) { n.x += x - x0; n.y += y - y0; } } });
+      gebiete.set(gebiet, liste);
     }
+    if (gebiete.size < 2) { packe([...gebiete.values()][0]!, breit).setze(0, 0); return; }
+    const bloecke = [...gebiete].map(([name, liste]): Block => {
+      const g = packe(liste, 1.3), rand = 46, oben = 96, b = Math.max(g.b, [...name].length * 24) + 2 * rand;
+      return { b, h: g.h + oben + rand, setze: (x, y) => { g.setze(x + (b - g.b) / 2, y + oben); if (name) this.gebiete.push({ name, x: x + b / 2, y: y + 52, b }); } };
+    });
+    packe(bloecke.sort((x, y) => y.b * y.h - x.b * x.h), breit).setze(0, 0);
   }
 
   /** Ordnet auf einen Schlag an und lässt die Knoten vom alten zum neuen Platz gleiten. */
@@ -310,10 +342,12 @@ export class Graphbild {
   waehle(id: string | undefined, hin = false): void {
     this.gewaehlt = id ? this.knoten.find((n) => n.id === id) : undefined;
     const n = this.gewaehlt;
-    if (n && hin && !this.gleitet) {
+    if (hin) this.setzeZeiger(undefined, 0, 0);
+    if (n && hin) {
       this.folge = false;
       const k = Math.max(this.sicht.k, 1.05);
-      this.fahre({ k, x: this.breite / 2 - n.x * k, y: this.hoehe / 2 - n.y * k });
+      const [x, y] = this.gleitet ? [n.nachX!, n.nachY!] : [n.x, n.y];
+      this.fahre({ k, x: this.breite / 2 - x * k, y: this.hoehe / 2 - y * k });
     }
     this.male();
   }
@@ -333,9 +367,10 @@ export class Graphbild {
   private passend(punkte: { x: number; y: number; n: Knoten }[] = this.knoten.map((n) => ({ x: n.x, y: n.y, n }))): { x: number; y: number; k: number } {
     if (!punkte.length) return this.sicht;
     const klein = punkte.length <= KLEIN, rx = (p: { n: Knoten }) => (klein ? p.n.hb + 4 : 20), ry = (p: { n: Knoten }) => (klein ? p.n.hh + 16 : 20);
-    const x0 = Math.min(...punkte.map((p) => p.x - rx(p))), x1 = Math.max(...punkte.map((p) => p.x + rx(p))), y0 = Math.min(...punkte.map((p) => p.y - ry(p))), y1 = Math.max(...punkte.map((p) => p.y + ry(p)));
-    const k = Math.min(1.25, Math.max(klein ? 0.45 : 0.08, Math.min((this.breite - (klein ? 24 : 70)) / (x1 - x0), (this.hoehe - (klein ? 24 : 50)) / (y1 - y0))));
-    return { k, x: this.breite / 2 - ((x0 + x1) / 2) * k, y: this.hoehe / 2 - ((y0 + y1) / 2) * k };
+    const g = this.gebiete;
+    const x0 = Math.min(...punkte.map((p) => p.x - rx(p)), ...g.map((q) => q.x - q.b / 2 + 40)), x1 = Math.max(...punkte.map((p) => p.x + rx(p)), ...g.map((q) => q.x + q.b / 2 - 40)), y0 = Math.min(...punkte.map((p) => p.y - ry(p)), ...g.map((q) => q.y - 30)), y1 = Math.max(...punkte.map((p) => p.y + ry(p)));
+    const k = Math.min(1.25, Math.max(klein ? 0.3 : 0.08, Math.min((this.breite - 24) / (x1 - x0), (this.hoehe - UNTEN - 16) / (y1 - y0))));
+    return { k, x: this.breite / 2 - ((x0 + x1) / 2) * k, y: (this.hoehe - UNTEN + 8) / 2 - ((y0 + y1) / 2) * k };
   }
 
   private passeAn(): void {
@@ -410,9 +445,9 @@ export class Graphbild {
   };
 
   private readonly aufSchirm = (x: number, y: number): [number, number] => [x * this.sicht.k + this.sicht.x, y * this.sicht.k + this.sicht.y];
-  private get schilder(): boolean { return this.sicht.k >= SCHILD_AB || this.knoten.length <= KLEIN; }
+  private get schilder(): boolean { return this.sicht.k >= (this.knoten.length <= KLEIN ? 0.5 : SCHILD_AB); }
   /** Größe der Schilder: wächst mit, bleibt aber lesbar. */
-  private get mass(): number { return Math.max(0.72, Math.min(1.35, this.sicht.k)); }
+  private get mass(): number { return Math.max(0.62, Math.min(1.35, this.sicht.k)); }
   private readonly sichtbar = (n: Knoten): boolean => { const [x, y] = this.aufSchirm(n.x, n.y); return x > -80 && y > -40 && x < this.breite + 80 && y < this.hoehe + 40; };
   private readonly rad_ = (n: Knoten): number => Math.max((n.form === 'eintrag' ? 3 : 2.4) * Math.max(0.65, Math.min(1, this.sicht.k / 0.28)), n.r * this.sicht.k);
 
@@ -544,7 +579,8 @@ export class Graphbild {
     }
     c.globalAlpha = 1;
     // Solange sich alles bewegt, wären Namen nur Geflacker.
-    if (!alsSchild && (!this.sim || mitte)) this.namen(c, da, mitte);
+    this.ueberschriften(c, da);
+    if (!alsSchild) this.namen(c, this.sim && !mitte ? da.filter((n) => n.form === 'gruppe') : da, mitte);
   }
   private halbe(c: CanvasRenderingContext2D, n: Knoten, m: number): number { c.font = this.schrift(n, 16 * m); return c.measureText(n.kurz).width / 2 + (n.zustand ? 19 : 9) * m; }
   private schreibe(c: CanvasRenderingContext2D, text: string, x: number, y: number, schrift: string, farbe: string): void {
@@ -559,10 +595,32 @@ export class Graphbild {
     c.fillText(text, x, y);
   }
 
+  /** Name je Gebiet über seinen Inseln, in gleicher Größe bei jeder Vergrößerung. */
+  private ueberschriften(c: CanvasRenderingContext2D, da: Knoten[]): void {
+    this.belegt = [];
+    if (this.gleitet || this.sim) return;
+    c.globalAlpha = 1 - (this.zeiger ?? this.gewaehlt ? 0.5 * this.schwach : 0);
+    const px = Math.max(12, Math.min(20, 40 * this.sicht.k)), schrift = `700 ${px}px ${SCHRIFT}`;
+    c.font = schrift;
+    for (const g of this.gebiete) {
+      const [mx, y] = this.aufSchirm(g.x, g.y), w = c.measureText(g.name).width / 2;
+      if (mx + w < 0 || mx - w > this.breite || y < -20 || y > this.hoehe + 20) continue;
+      const x = Math.max(w + 4, Math.min(this.breite - w - 4, mx)), k: Kasten = [x - w - 4, y - px * 0.6, x + w + 4, y + px * 0.6];
+      if (this.verdeckt(k)) continue;
+      this.schreibe(c, g.name, x, y, schrift, this.grund.tinte);
+      this.belegt.push(k);
+    }
+    if (da.length) c.globalAlpha = 1;
+  }
+  private belegt: Kasten[] = [];
+  private readonly verdeckt = (k: Kasten): boolean => this.belegt.some((b) => k[0] < b[2] && k[2] > b[0] && k[1] < b[3] && k[3] > b[1]);
+
   /** Beschriftung der Punkte, ohne Überlappung; besser verbundene zuerst. */
   private namen(c: CanvasRenderingContext2D, da: Knoten[], mitte?: Knoten): void {
-    const belegt: [number, number, number, number][] = [], nah = mitte && this.schwach > 0.4;
+    const belegt = this.belegt, nah = mitte && this.schwach > 0.4;
     const rang = (n: Knoten) => (n === mitte ? 1e6 : 0) + (n.form === 'gruppe' ? 1000 : 0) + (n.zustand && n.zustand !== 'neu' ? 5 : 0) + n.grad;
+    // Ganz weit draußen genügen die Überschriften.
+    if (this.gebiete.length && this.sicht.k < 0.2 && !nah) return;
     const reihe = da.filter((n) => !nah || n === mitte || mitte!.nahe.has(n)).sort((a, b) => rang(b) - rang(a)).slice(0, 700);
     for (const n of da) if (n.grad > 3) { const [x, y] = this.aufSchirm(n.x, n.y), r = this.rad_(n); belegt.push([x - r, y - r, x + r, y + r]); }
     for (const n of reihe) {
@@ -570,8 +628,8 @@ export class Graphbild {
       c.font = this.schrift(n, px);
       const w = c.measureText(n.kurz).width + 4;
       for (const [mx, my] of [[x, y + r + px * 0.72], [x, y - r - px * 0.72], [x + r + w / 2 + 2, y], [x - r - w / 2 - 2, y]] as const) {
-        const k: [number, number, number, number] = [mx - w / 2, my - px * 0.62, mx + w / 2, my + px * 0.62];
-        if (n !== mitte && (k[0] < 0 || k[2] > this.breite || belegt.some((b) => k[0] < b[2] && k[2] > b[0] && k[1] < b[3] && k[3] > b[1]))) continue;
+        const k: Kasten = [mx - w / 2, my - px * 0.62, mx + w / 2, my + px * 0.62];
+        if (n !== mitte && (k[0] < 0 || k[2] > this.breite || this.verdeckt(k))) continue;
         belegt.push(k);
         this.schreibe(c, n.kurz, mx, my, this.schrift(n, px), n.zustand === 'neu' || n.zustand === 'ausgesetzt' ? this.grund.matt : this.grund.tinte);
         break;
@@ -605,7 +663,7 @@ export class Graphbild {
     this.ebenen.knoten.setPointerCapture(e.pointerId);
     this.zeigerliste.set(e.pointerId, p);
     if (this.fahrt) this.fahrt = undefined;
-    if (this.zeigerliste.size === 2) {
+    if (this.zeigerliste.size >= 2) {
       const [a, b] = [...this.zeigerliste.values()] as [{ x: number; y: number }, { x: number; y: number }];
       this.zug = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, bewegt: true, abstand: Math.hypot(a.x - b.x, a.y - b.y) };
     } else this.zug = { knoten: this.bei(p.x, p.y, e.pointerType === 'touch' ? 14 : 5), ...p, bewegt: false };

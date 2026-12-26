@@ -8,6 +8,7 @@ import { mehrzahl, Satz, TonKnopf, ZustandZeichen } from './teile.tsx';
 import { spiele } from './ton.ts';
 
 export const ZUSTANDSNAMEN: Record<Zustand, string> = { neu: 'neu', arbeit: 'in Arbeit', gekonnt: 'gekonnt', gefestigt: 'gefestigt', wackelt: 'wackelt', ausgesetzt: 'ausgesetzt' };
+const gross = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const GRUENDE = ['Ton', 'Übersetzung', 'Satz', 'Antwort', 'Beziehung'];
 const SAETZE = 3, MITGLIEDER = 12;
 const datum = (tag: string) => new Date(`${tag}T12:00:00`).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' });
@@ -21,10 +22,10 @@ function wann(faellig: string, heute: string): string {
 export function Eintragsseite({ lager, graph, id, oeffne, schliesse, imLernen }: { lager: Lager; graph: Graph; id: string; oeffne: (id: string) => void; schliesse?: () => void; imLernen?: boolean }) {
   const lage = lager.lage(), { inhalt, stand, lerntag } = lage, fach = inhalt.fach.id, d = darstellungFuer(fach), e = inhalt.eintrag(id);
   const [mehr, setMehr] = useState<ReadonlySet<string>>(new Set());
-  const [melden, setMelden] = useState(false);
+  const [melden, setMelden] = useState<'zu' | 'auf' | 'getan'>('zu');
   const [getan, setGetan] = useState<{ text: string; zurueck?: () => void } | null>(null);
   const oben = useRef<HTMLDivElement>(null);
-  useEffect(() => { setMehr(new Set()); setMelden(false); setGetan(null); oben.current?.closest('.gtafel')?.scrollTo(0, 0); }, [id]);
+  useEffect(() => { setMehr(new Set()); setMelden('zu'); setGetan(null); oben.current?.closest('.gtafel')?.scrollTo(0, 0); }, [id]);
   if (!e) return null;
   const k = d.kurz(id, lage), a = d.angaben(id, lage), z = zustand(inhalt, stand, e, lerntag), rolle = inhalt.rolle(id), gruppe = rolle === 'gruppe';
   const setze = (feld: string, wert: unknown) => lager.schreibe('setze', { bereich: 'eintrag', id, feld, wert });
@@ -40,9 +41,9 @@ export function Eintragsseite({ lager, graph, id, oeffne, schliesse, imLernen }:
   return (
     <div class={`eintrag ${k.klasse}`} ref={oben}>
       <div class="ekopf">
-        <div class="bq"><span lang={k.lang} class={[...k.titel].length > 7 ? 'gross lang' : 'gross'}>{k.titel}</span></div>
+        <div class="bq"><span lang={k.lang} class={[...k.titel].length > 8 ? 'gross lang' : 'gross'} style={{ '--n': [...k.titel].length }}>{k.titel}</span></div>
         {k.ton && <TonKnopf spiele={() => void spiele(inhalt.tonVon(k.ton!)?.sha256)} />}
-        {schliesse && <button type="button" class="leise zu" onClick={schliesse}>Schließen</button>}
+        {schliesse && <button type="button" class="zu" onClick={schliesse} aria-label="Schließen" title="Schließen"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l10 10M14 4L4 14" /></svg></button>}
       </div>
       {k.neben && <p class="elesung" lang={k.lang}>{k.neben}</p>}
       {k.text && <p class="eheisst">{k.text}</p>}
@@ -51,7 +52,7 @@ export function Eintragsseite({ lager, graph, id, oeffne, schliesse, imLernen }:
       {z && (
         <dl class="estand">
           <div><dt>Lernstand</dt><dd><ZustandZeichen z={z} />{ZUSTANDSNAMEN[z]}</dd></div>
-          {inhalt.faehigkeiten(e).filter((f) => stand.karten.has(kartenId(id, f.id))).map((f) => <div key={f.id}><dt>{d.faehigkeiten[f.id] ?? f.id}</dt><dd>{wann(stand.karten.get(kartenId(id, f.id))!.faellig, lerntag)}</dd></div>)}
+          {z !== 'ausgesetzt' && inhalt.faehigkeiten(e).filter((f) => stand.karten.has(kartenId(id, f.id))).map((f) => <div key={f.id}><dt>{d.faehigkeiten[f.id] ?? gross(f.id)}</dt><dd>{wann(stand.karten.get(kartenId(id, f.id))!.faellig, lerntag)}</dd></div>)}
         </dl>
       )}
       {(z || gruppe) && !imLernen && (
@@ -94,17 +95,17 @@ export function Eintragsseite({ lager, graph, id, oeffne, schliesse, imLernen }:
         </div>
       )}
       <div class="eteil">
-        {!melden ? <button type="button" class="link" onClick={() => { setMelden(true); setGetan(null); }}>Fehler melden</button> : (
+        {melden === 'getan' && <p role="status">Danke, der Fehler ist gemeldet.</p>}
+        {melden !== 'auf' ? <button type="button" class="link" onClick={() => setMelden('auf')}>{melden === 'getan' ? 'Noch einen Fehler melden' : 'Fehler melden'}</button> : (
           <form class="emelden" onSubmit={(ev) => {
             ev.preventDefault();
             const f = new FormData(ev.currentTarget), text = String(f.get('text') ?? '').trim();
             void lager.schreibe('meldung', { eintrag: id, grund: String(f.get('grund')), ...(text ? { text } : {}) });
-            setMelden(false);
-            setGetan({ text: 'Danke, der Fehler ist gemeldet.' });
+            setMelden('getan');
           }}>
-            <label>Was stimmt nicht?<select name="grund">{GRUENDE.map((g) => <option key={g}>{g}</option>)}</select></label>
+            <label>Was stimmt nicht?<select name="grund" required><option value="">bitte wählen</option>{GRUENDE.map((g) => <option key={g}>{g}</option>)}</select></label>
             <label>Genauer (freiwillig)<input name="text" maxLength={500} autocomplete="off" /></label>
-            <div><button type="submit" class="go">Melden</button><button type="button" class="link" onClick={() => setMelden(false)}>Abbrechen</button></div>
+            <div><button type="submit" class="go">Melden</button><button type="button" class="link" onClick={() => setMelden('zu')}>Abbrechen</button></div>
           </form>
         )}
       </div>

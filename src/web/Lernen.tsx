@@ -224,8 +224,18 @@ function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre }: Rahmen 
   // Der Graph liegt über der Aufgabe, damit es danach an derselben Stelle weitergeht.
   const [graph, setGraph] = useState<string | null>(null);
   const verbunden = inhalt.beziehungenVon(a.eintrag.id).length > 0 || [...lager.lage().stand.paare.values()].some((p) => p.aktivSeit && !p.beendet && (p.a === a.eintrag.id || p.b === a.eintrag.id));
-  const zeigeGraph = () => { halt(); history.pushState({ graph: true }, ''); setGraph(a.eintrag.id); };
+  const zeigeGraph = () => { beruehre(); halt(); history.pushState({ graph: true }, ''); setGraph(a.eintrag.id); };
   useEffect(() => { const f = () => setGraph(null); addEventListener('popstate', f); return () => removeEventListener('popstate', f); }, []);
+  const lagen = useRef<HTMLDivElement>(null);
+  // Was darunter liegt, darf weder Tasten noch den Fokus bekommen.
+  useLayoutEffect(() => {
+    const o = lagen.current;
+    if (!graph || !o) return;
+    const vorher = document.activeElement as HTMLElement | null, unten = [...o.parentElement!.children].filter((x) => x !== o) as HTMLElement[];
+    for (const x of unten) x.inert = true;
+    o.focus();
+    return () => { for (const x of unten) x.inert = false; vorher?.focus(); };
+  }, [graph]);
 
   const taste = useRef<(e: KeyboardEvent) => void>(() => {});
   taste.current = (e) => {
@@ -361,7 +371,7 @@ function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre }: Rahmen 
           <div class={`tags ${bild.zielklasse}`}>{bild.marken.map((m) => <span key={m} class="tag">{m}</span>)}{offen && verbunden && <button type="button" class="link imgraph" onClick={zeigeGraph}>Verwandte im Graph zeigen<kbd>G</kbd></button>}</div>
         </div>
       </div>
-      {graph && <div class="ueberlage"><Graph lager={lager} dunkel={dunkel} start={graph} zurueck={() => history.back()} /></div>}
+      {graph && <div class="ueberlage" ref={lagen} tabIndex={-1}><Graph lager={lager} dunkel={dunkel} start={graph} zurueck={() => history.back()} /></div>}
       {!(auswahl && !res) && (
         <div class="fuss"><div class="mitte">
           {tippen && phase === 'frage' && <button type="button" class="go" onClick={pruefe}>Prüfen<kbd>Enter</kbd></button>}
