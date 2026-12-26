@@ -24,6 +24,8 @@ const ohneEndung = (s: string) => s.replace(/(\p{L})\/-?(?:in|innen|r|n|s|e)(?!\
 function pruefe(getippt: string, soll: Soll): Pruefung {
   const eingabe = ohneEndung(getippt), ganz = streng(eingabe);
   if (!ganz) return { ergebnis: 'leer' };
+  const eigene = new Set(soll.eigene.map(leicht));
+  if (eigene.has(leicht(getippt))) return { ergebnis: 'richtig' };
   if (soll.ungenau.some((u) => roh(u) === roh(eingabe))) return { ergebnis: 'fast', hinweis: soll.ungenauHinweis };
 
   const texte = soll.akzeptiert.flatMap(fassungen);
@@ -33,6 +35,7 @@ function pruefe(getippt: string, soll: Soll): Pruefung {
 
   const einzeln = (teil: string): Pruefung => {
     const s = streng(teil), l = leicht(teil);
+    if (eigene.has(l)) return { ergebnis: 'richtig' };
     if (akzeptiert.has(s)) {
       // Nur durch Weglassen passend und so, wie getippt, die Antwort eines anderen Eintrags?
       const fremd = genau.has(l) ? [] : gehoertZu(`=${l}`);

@@ -1,4 +1,4 @@
-import { faellige, type Lage, mengen, type Plan, plane, rahmen, wartende } from './sitzung.ts';
+import { eintragZuerst, faellige, type Lage, mengen, type Plan, plane, rahmen, wartende } from './sitzung.ts';
 import type { Inhalt } from './inhalt.ts';
 import type { Lernstand } from './lernstand.ts';
 import { kartenId, PAARFRAGEN } from './lernstand.ts';
@@ -54,13 +54,15 @@ export function heute(l: Lage): Rest {
     nimm(m, 1);
     return true;
   });
-  // Neues im Wechsel, solange noch genug Zeit bleibt. Seine späteren Fragen zählen zum Angefangenen.
+  // Neues gemischt, solange noch genug Zeit bleibt. Seine späteren Fragen zählen zum Angefangenen.
   const neuPasst = () => passt() && (tag.mehr > 0 || uhr <= l.minuten * inhalt.start.neuesBis);
   const neu: Eintrag[] = [], neueFaehigkeiten: Plan['neueFaehigkeiten'] = [];
-  for (let i = 0; i < Math.max(p.neu.length, p.neueFaehigkeiten.length); i++) {
-    const e = p.neu[i], w = p.neueFaehigkeiten[i];
-    if (e && neuPasst()) { const k = kosten(e, inhalt.leitend(e)); uhr += k.zeigen; neu.push(e); nimm(k.zeigen + k.uebung + k.erste, 3); }
-    if (w && neuPasst()) { const k = kosten(w.eintrag, w.faehigkeit); uhr += k.uebung; fragen++; neueFaehigkeiten.push(w); nimm(k.uebung + k.erste, 2); }
+  const m = { ...p.mischung };
+  while (neuPasst()) {
+    const e = p.neu[neu.length], w = p.neueFaehigkeiten[neueFaehigkeiten.length];
+    if (e && (!w || eintragZuerst(m))) { const k = kosten(e, inhalt.leitend(e)); uhr += k.zeigen; m.eintraege++; neu.push(e); nimm(k.zeigen + k.uebung + k.erste, 3); }
+    else if (w) { const k = kosten(w.eintrag, w.faehigkeit); uhr += k.uebung; fragen++; m.faehigkeiten++; neueFaehigkeiten.push(w); nimm(k.uebung + k.erste, 2); }
+    else break;
   }
   const paare = p.paare.filter((x) => {
     const gestellt = stand.paarfragen(x.schluessel, lerntag), gezeigt = tag.schritte.some((s) => s.typ === 'paarschau' && s.daten.paar === x.schluessel);
