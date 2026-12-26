@@ -39,7 +39,7 @@ Jede weitere Datei hat die Form `{ "fach": "hs", "eintraege": [ … ] }`. Quelle
 { "id": "hs:l-1", "art": "land", "position": 1, "titel": "Frankreich", "bedeutungen": [{ "nr": 1, "texte": ["Paris"] }] }
 ```
 
-- `id` beginnt mit der Kennung des Fachs und bleibt für immer gleich. Wegfallende Einträge bleiben mit `"entfallen": true` stehen.
+- `id` beginnt mit der Kennung des Fachs, auch bei Beziehungen und Medien, und bleibt für immer gleich. Wegfallende Einträge bleiben mit `"entfallen": true` stehen.
 - `antworten` nennt je Fähigkeit weitere richtige Antworten, `ungenau` solche, nach denen die App noch einmal fragt, `ohne` Fähigkeiten, die es hier nicht gibt.
 - Kontexte (Art mit `"rolle": "kontext"`) bestehen aus `teile`. Ein Teil mit `eintrag` ist verknüpft; hat der Eintrag mehrere Bedeutungen, nennt `sinn` die gemeinte. `luecke` erlaubt das Teil als Lücke.
 - Eigene Angaben des Fachs stehen in `fachdaten`.

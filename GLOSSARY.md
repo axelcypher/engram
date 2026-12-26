@@ -5,6 +5,7 @@ Der Code benutzt diese deutschen Wörter.
 - **Fach**: etwas, das man lernt. Besteht aus einem Kartensatz und, wenn nötig, einem Fachmodul.
 - **Kartensatz**: Inhalte eines Fachs in einer Fassung: Einträge, Beziehungen, Medien und die Deklaration des Fachs im Manifest.
 - **Eintrag**: eine Sache im Kartensatz, zum Beispiel ein Wort. Seine *Art* sagt, was es ist.
+- **Satz** (im Server): ein Datensatz des Kartensatzes, also Eintrag, Beziehung oder Medium. Nicht zu verwechseln mit einem Beispielsatz.
 - **Rolle**: Arten ohne Rolle werden gelernt. `kontext` umgibt andere Einträge (Sätze), `gruppe` fasst zusammen (Themen), `information` wird nur gezeigt.
 - **Teil**: Stück eines Kontexts, auf Wunsch mit einem Eintrag verknüpft.
 - **Beziehung**: Verbindung zweier Einträge. Manche wirken auf falsche Antworten.

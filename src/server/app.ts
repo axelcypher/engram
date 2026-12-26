@@ -8,7 +8,10 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import { Eingabefehler, gleicheAb, pruefeEreignisse } from './abgleich.ts';
 import { Anmeldung, type Konto } from './anmeldung.ts';
 import type { Db } from './db.ts';
-import { Importfehler, liesZip, spieleEin } from './import.ts';
+import { Importfehler } from './bestand.ts';
+import { liesZip, spieleEin } from './import.ts';
+import { istMcp, registriereMcp } from './mcp.ts';
+import { meldungen } from './meldungen.ts';
 import type { Konfiguration } from './konfiguration.ts';
 import { Medienablage } from './medien.ts';
 
@@ -33,6 +36,8 @@ export async function baueApp(db: Db, k: Konfiguration, web?: string): Promise<F
       'content-security-policy': "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
       'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', 'permissions-policy': 'microphone=(self), camera=(), geolocation=()',
     });
+    // Agenten weisen sich mit einem Schlüssel aus, nicht mit dem Cookie; das prüft der Anschluss selbst.
+    if (k.mcp && istMcp(req)) return;
     // Schreibende Anfragen nur von der eigenen Seite
     if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers.origin !== new URL(k.adresse).origin) return antwort.code(403).send({ fehler: ['Fremde Herkunft.'] });
     // Vor dem Einlesen des Inhalts, damit Unbekannte keinen Speicher belegen
@@ -62,7 +67,7 @@ export async function baueApp(db: Db, k: Konfiguration, web?: string): Promise<F
   app.get('/api/ich', mitKonto(async (konto) => ({ id: konto.id, name: konto.name, verwaltet: konto.verwaltet })));
 
   app.get('/api/faecher', mitKonto(async () =>
-    (await db.query("select id, version, fassung, manifest->'fach'->>'name' as name, manifest->'fach'->>'modulname' as modulname, eingespielt from fach order by eingespielt, id")).rows));
+    (await db.query("select id, version, fassung, manifest->'fach'->>'name' as name, manifest->'fach'->>'modulname' as modulname, eingespielt, (select count(*)::int from basis b where b.fach = fach.id) as geaendert from fach order by eingespielt, id")).rows));
 
   // Alle Inhalte eines Fachs in einem Stück; ändert sich nur mit einem neuen Kartensatz.
   const buendel = new Map<string, { marke: string; daten: Promise<Buffer> }>();
@@ -124,14 +129,12 @@ export async function baueApp(db: Db, k: Konfiguration, web?: string): Promise<F
     }));
   });
 
-  app.get('/api/meldungen', nurVerwaltung(async () =>
-    (await db.query(`select e.daten->>'eintrag' as eintrag, e.daten->>'grund' as grund, e.daten->>'text' as text, e.zeit, k.name as konto
-      from ereignis e join konto k on k.id = e.konto where e.typ = 'meldung'
-      and not exists (select 1 from ereignis r where r.konto = e.konto and r.typ = 'rueckgaengig' and r.daten->>'zu' = e.id::text) order by e.zeit desc limit 1000`)).rows));
+  app.get('/api/meldungen', nurVerwaltung(async () => meldungen(db)));
+  if (k.mcp) registriereMcp(app, db, ablage, k.mcp);
 
   if (web && existsSync(web)) {
     await app.register(statisch, { root: web, setHeaders: (r, pfad) => { r.header('cache-control', pfad.includes(`${join(web, 'assets')}`) ? 'public, max-age=31536000, immutable' : 'no-cache'); } });
-    app.setNotFoundHandler((req, antwort) => (req.method === 'GET' && !req.url.startsWith('/api/') && !req.url.startsWith('/auth/') ? antwort.sendFile('index.html') : antwort.code(404).send({ fehler: ['Nicht gefunden.'] })));
+    app.setNotFoundHandler((req, antwort) => (req.method === 'GET' && !req.url.startsWith('/api/') && !req.url.startsWith('/auth/') && req.url.split('?')[0] !== '/mcp' ? antwort.sendFile('index.html') : antwort.code(404).send({ fehler: ['Nicht gefunden.'] })));
   }
   return app;
 }

@@ -20,6 +20,8 @@ export interface Konfiguration {
   testanmeldung: boolean;
   /** Vertrauenswürdige Proxys, die X-Forwarded-* setzen. */
   proxy: boolean;
+  /** Zugang für Agenten unter `/mcp`. Ohne Schlüssel gibt es ihn nicht. */
+  mcp?: { schluessel: string; hinweise?: string };
 }
 
 export function ladeKonfiguration(env: NodeJS.ProcessEnv = process.env): Konfiguration {
@@ -32,7 +34,10 @@ export function ladeKonfiguration(env: NodeJS.ProcessEnv = process.env): Konfigu
   if (!testanmeldung && !(discovery && clientId)) throw new Error('OIDC_DISCOVERY_URL und OIDC_CLIENT_ID fehlen.');
   const adresse = (w('PUBLIC_URL') ?? `http://localhost:${port}`).replace(/\/+$/, '');
   if (testanmeldung && !/^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(adresse)) throw new Error('TEST_LOGIN ist nur mit einer PUBLIC_URL auf localhost erlaubt.');
+  const schluessel = w('MCP_API_KEY');
+  if (schluessel && schluessel.length < 32) throw new Error('MCP_API_KEY braucht mindestens 32 Zeichen.');
   return {
+    mcp: schluessel ? { schluessel, hinweise: w('MCP_INSTRUCTIONS') } : undefined,
     port, host: w('HOST') ?? '0.0.0.0', datenbank, adresse, medien: w('MEDIA_DIR') ?? 'daten/medien', testanmeldung, proxy: w('TRUST_PROXY') === 'true',
     oidc: discovery && clientId ? { discovery, clientId, clientSecret: w('OIDC_CLIENT_SECRET'), scopes: w('OIDC_SCOPES') ?? 'openid profile email' } : undefined,
     verwaltung: (w('ADMIN_SUBJECTS') ?? '').split(',').map((s) => s.trim()).filter(Boolean),

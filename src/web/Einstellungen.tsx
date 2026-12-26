@@ -4,7 +4,7 @@ import type { Lager } from './lager.ts';
 import { mehrzahl } from './teile.tsx';
 import { lade } from './ton.ts';
 
-interface Bericht { ton?: number; bericht?: { fach?: string; version?: string } }
+interface Bericht { ton?: number; bericht?: { behalten?: string[] } }
 
 export function Einstellungen({ lager }: { lager: Lager }) {
   return (
@@ -77,6 +77,8 @@ function Offline({ lager }: { lager: Lager }) {
   );
 }
 
+const behalten = (n: number) => (n ? `. ${n} ${mehrzahl(n, ['Eintrag war', 'Einträge waren'])} auch auf dem Server geändert, dort gilt weiter die Fassung des Servers` : '');
+
 function Einspielen({ lager }: { lager: Lager }) {
   const [zeilen, setZeilen] = useState<{ text: string; fehler?: string[] }[]>([]), [laeuft, setLaeuft] = useState(false);
   const nimm = async (dateien: File[]) => {
@@ -88,7 +90,7 @@ function Einspielen({ lager }: { lager: Lager }) {
       let neu: { text: string; fehler?: string[] };
       try {
         const r = await fetch('/api/einspielen', { method: 'POST', headers: { 'content-type': 'application/zip' }, body: d }), a = (await r.json().catch(() => ({}))) as Bericht & { fehler?: string[]; anzahl?: number };
-        neu = r.ok ? { text: `${d.name}: ${a.bericht ? 'Kartensatz eingespielt' : `${a.ton} Aufnahmen gespeichert`}` } : { text: `${d.name}: nicht eingespielt${a.anzahl ? `, ${a.anzahl} Fehler` : ''}`, fehler: a.fehler ?? ['Der Server hat die Datei abgelehnt.'] };
+        neu = r.ok ? { text: `${d.name}: ${a.bericht ? `Kartensatz eingespielt${behalten(a.bericht.behalten?.length ?? 0)}` : `${a.ton} Aufnahmen gespeichert`}`, fehler: a.bericht?.behalten?.length ? [a.bericht.behalten.join(', ')] : undefined } : { text: `${d.name}: nicht eingespielt${a.anzahl ? `, ${a.anzahl} Fehler` : ''}`, fehler: a.fehler ?? ['Der Server hat die Datei abgelehnt.'] };
       } catch { neu = { text: `${d.name}: nicht eingespielt`, fehler: ['Keine Verbindung.'] }; }
       setZeilen((z) => [...z.slice(0, -1), neu]);
     }
@@ -99,7 +101,7 @@ function Einspielen({ lager }: { lager: Lager }) {
     <>
       <h2>Kartensätze</h2>
       <div class="zeilen">
-        {lager.faecher.map((f) => <div key={f.id}><span>{f.name}<small>Stand {f.version}</small></span></div>)}
+        {lager.faecher.map((f) => <div key={f.id}><span>{f.name}<small>Stand {f.version}{f.geaendert ? `, danach ${f.geaendert} ${mehrzahl(f.geaendert, ['Einzeländerung', 'Einzeländerungen'])}` : ''}</small></span></div>)}
         <div>
           <span>Einspielen<small>ZIP-Dateien mit Inhalten und Ton, mehrere auf einmal möglich. Dein Lernstand bleibt.</small></span>
           <label class={`link datei${laeuft ? ' aus' : ''}`}>{laeuft ? 'Läuft …' : 'Dateien wählen'}<input type="file" accept=".zip,application/zip" multiple disabled={laeuft} onChange={(e) => { const f = [...(e.currentTarget.files ?? [])]; e.currentTarget.value = ''; if (f.length) void nimm(f); }} /></label>

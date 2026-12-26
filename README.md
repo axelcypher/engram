@@ -6,6 +6,7 @@ Engram ist eine Lern-App für den eigenen Server. Sie plant Wiederholungen mit [
 
 - **Fächer als Module:** Ein Kartensatz beschreibt sein Fach selbst. Was darüber hinausgeht, etwa Rōmaji-Eingabe und Furigana, bringt ein kleines Modul mit. Dabei sind Japanisch (`ja`) und Songwriting (`song`); andere Fächer laufen mit den Standardregeln.
 - **Mehrere Konten:** Anmeldung über OpenID Connect. Kartensätze gelten für alle, der Lernstand gehört zum Konto.
+- **Pflege über MCP:** Agenten können Kartensätze durchsuchen und berichtigen, geprüft und mit Verlauf.
 - **Offline:** Inhalte, Antworten und der Ton der nächsten Tage liegen auf dem Gerät und werden später abgeglichen.
 
 Kartensätze und Aufnahmen gehören nicht zu diesem Repo. Sie werden in der App eingespielt.
@@ -23,6 +24,7 @@ Kartensätze und Aufnahmen gehören nicht zu diesem Repo. Sie werden in der App 
 | `ADMIN_SUBJECTS` | Kennungen (`sub`), die Kartensätze einspielen dürfen, mit Komma getrennt. Ohne Angabe ist es das erste Konto |
 | `MEDIA_DIR` | Ablage der Aufnahmen, im Image `/medien` |
 | `TRUST_PROXY` | `true`, wenn ein Proxy `X-Forwarded-*` setzt |
+| `MCP_API_KEY`, `MCP_INSTRUCTIONS` | Zugang für Agenten, die Kartensätze pflegen, siehe [docs/mcp.md](docs/mcp.md). Ohne Schlüssel aus |
 | `PORT`, `HOST` | Standard `8080`, `0.0.0.0` |
 
 Jede Variable gibt es auch als `<NAME>_FILE` mit dem Pfad einer Datei. Gesichert werden müssen die Datenbank und `MEDIA_DIR`. `/health` antwortet mit 200, wenn die Datenbank erreichbar ist.

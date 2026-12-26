@@ -6,6 +6,8 @@ export interface Fachinfo {
   name: string;
   modulname?: string | null;
   version: string;
+  /** Sätze, die seit dem letzten ZIP einzeln geändert wurden. */
+  geaendert?: number;
 }
 
 interface Meta {
