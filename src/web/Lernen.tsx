@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { antwortDaten } from '../core/antwort.ts';
-import { abschluss, type Pruefung } from '../core/pruefung.ts';
-import { type Aufgabe, faeden, type Lernaufgabe } from '../core/sitzung.ts';
+import { abschluss, type Pruefung, rundenstand } from '../core/pruefung.ts';
+import { type Aufgabe, auswahltext, faeden, type Lernaufgabe } from '../core/sitzung.ts';
 import { istFrei, kartenId } from '../core/lernstand.ts';
 import { festigkeit } from '../core/kranz.ts';
 import { heute } from '../core/tagesziel.ts';
@@ -10,6 +10,7 @@ import { darstellungFuer } from '../subjects/darstellungen.ts';
 import { Aussprache } from './Aussprache.tsx';
 import { Graph } from './Graph.tsx';
 import type { Lager } from './lager.ts';
+import { Lektionstext } from './Lektion.tsx';
 import { Abschnitt, Bildchen, fokussiere, Haken, Kreuz, MitKern, Satz, Schrift, sperre, SPERRE_MS, Stufe, STUFENTEXT, TonKnopf, TonZeichen } from './teile.tsx';
 import { halt, spiele } from './ton.ts';
 
@@ -44,7 +45,7 @@ export function Lernen({ lager, dunkel, beenden, fertig }: { lager: Lager; dunke
 }
 
 /** Eine Runde freies Üben: Sie zählt ihre Fragen selbst, der Tagesplan bleibt außen vor. */
-export interface Rundenlauf { nr: number; von: number; notiere: (ereignis: string, ergebnis: Ergebnis, eingabe: string) => void }
+export interface Rundenlauf { nr: number; von: number; /** Lernbereich, wenn nur einer geübt wird. */ wo?: string; notiere: (ereignis: string, ergebnis: Ergebnis, eingabe: string) => void }
 interface Rahmen { lager: Lager; dunkel: boolean; weiter: () => void; zurueck?: () => void; beenden: () => void; beruehre: () => void; runde?: Rundenlauf }
 
 function Kopf({ lager, beenden, zurueck, erledigt, tasteZ, runde }: { lager: Lager; beenden: () => void; zurueck?: () => void; erledigt: boolean; tasteZ: string; runde?: Rundenlauf }) {
@@ -54,7 +55,7 @@ function Kopf({ lager, beenden, zurueck, erledigt, tasteZ, runde }: { lager: Lag
       <div class="kopf">
         <button type="button" class="leise" onClick={beenden}><Bildchen n="zu" g={15} />Beenden</button>
         <div class="bahn" aria-hidden="true"><i style={{ width: `${Math.round(((runde.nr - (erledigt ? 0 : 1)) / runde.von) * 100)}%` }} /></div>
-        <span class="stand">{!lager.online && <span class="offline">offline</span>}<span class="breit">Frei üben, </span>{runde.nr} von {runde.von}</span>
+        <span class="stand">{!lager.online && <span class="offline">offline</span>}<span class="breit">Frei üben{runde.wo && `, ${runde.wo}`}: </span>{runde.nr} von {runde.von}</span>
         {rueck}
       </div>
     );
@@ -184,8 +185,8 @@ export function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre, ru
   const pruefe = () => {
     if (phase !== 'frage') return;
     const eingabe = text.roh || feld.current?.value || '';
-    const soll = inhalt.soll(a.eintrag, a.faehigkeit, (id) => (lage.stand.eingefuehrt.has(id) ? 0 : 1), a.kontext);
-    const p = regel.pruefe(eingabe, soll), v = [...versuche, p], alle = [...eingaben, text.wert || eingabe], ende = abschluss(v, erschwert.current);
+    const soll = inhalt.soll(a.eintrag, a.faehigkeit, (id) => (lage.stand.eingefuehrt.has(id) ? 0 : 1), a.kontext, a.form);
+    const p = regel.pruefe(eingabe, soll), v = [...versuche, p], alle = [...eingaben, regel.nachTippen?.(eingabe) ?? (text.wert || eingabe)], ende = abschluss(v, erschwert.current);
     if (!ende) {
       beruehre();
       setVersuche(v);
@@ -196,7 +197,7 @@ export function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre, ru
   };
   const blendeEin = () => { if (!bild.hilfe) return; if (bild.hilfe.erschwert) erschwert.current = true; beruehre(); setHilfen(new Set([...hilfen, bild.hilfe.id])); feld.current?.focus(); };
 
-  const richtig = (o: string) => o === a.eintrag.id || o === inhalt.loesung(a.eintrag, a.faehigkeit)[0];
+  const richtig = (o: string) => o === a.eintrag.id || o === auswahltext(inhalt, a);
   const waehle = (o: string | null) => {
     if (phase !== 'frage') return;
     const gut = o !== null && richtig(o);
@@ -302,7 +303,11 @@ export function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre, ru
     letzte = !lager.naechste();
     if (a.zweck === 'pruefung') folge = istRichtig ? (neu.stand.gekonnt.has(a.eintrag.id) ? 'Gilt als gekonnt und wird nicht mehr eingeführt.' : 'Das wird nicht mehr eingeführt und kommt bald als Wiederholung.') : 'Dann stellen wir es dir richtig vor.';
     else if (res.ergebnis === 'andere') folge = 'Das wird nicht gewertet. Es kommt später anders dran.';
-    else if (!istRichtig && istFrei(art) && !a.paar) folge = faden?.phase === 'fertig' ? 'Morgen geht es damit weiter.' : 'Das kommt heute noch einmal.';
+    else if (a.runde && faden?.phase === 'runde') { const n = rundenstand(faden.runde!).wertungen.filter((w) => !w).length; folge = n === 1 ? 'Dazu kommt gleich noch eine Frage.' : `Dazu kommen gleich noch ${n} Fragen.`; }
+    else if (a.runde && faden?.runde) {
+      const w = rundenstand(faden.runde).wertungen, gut = w.filter((x) => x !== 1).length;
+      folge = `Damit ${gut === 1 ? 'war' : 'waren'} ${gut} von ${w.length} Fragen zu diesem Thema richtig. ${faden.phase === 'fertig' ? 'Das reicht.' : 'Das kommt heute noch einmal.'}`;
+    } else if (!istRichtig && istFrei(art) && !a.paar) folge = faden?.phase === 'fertig' ? 'Morgen geht es damit weiter.' : 'Das kommt heute noch einmal.';
   }
   const korrText = korrektur === 'richtig' ? (runde || res!.ergebnis === 'richtig' ? 'Als richtig gewertet.' : `Als richtig gewertet. „${eigene}“ gilt ab jetzt auch.`) : korrektur === 'falsch' ? 'Als falsch gewertet.' : '';
   const note = [korrektur ? korrText : res?.hinweis, folge].filter(Boolean).join(' ');
@@ -319,7 +324,7 @@ export function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre, ru
       <Kopf lager={lager} beenden={beenden} zurueck={nimmZurueck} erledigt={phase === 'fertig' && !einf} tasteZ={tippen && phase === 'frage' ? 'Alt+Z' : 'Z'} runde={runde} />
       <div class="body" ref={flaeche} tabIndex={-1}>
         <div class="mitte">
-          <div class="labzeile"><p class="lab">{nochmal && <b>{nochmal}: </b>}{bild.label}</p>{!einf && !a.paar && <span class="festigkeit">{d.faehigkeiten[a.faehigkeit]}<Stufe n={sitzt} /><small>{STUFENTEXT[sitzt]}</small></span>}</div>
+          <div class="labzeile"><p class="lab">{nochmal && <b>{nochmal}. </b>}{bild.label}</p>{!einf && !a.paar && <span class="festigkeit">{d.faehigkeiten[a.faehigkeit]}<Stufe n={sitzt} /><small>{STUFENTEXT[sitzt]}</small></span>}</div>
           <div class="zeile">
             <div class="bq">
               {bild.frage.art === 'hoeren' && <button type="button" class="hoer" onClick={() => { ton(bild.tonFrage); feld.current?.focus(); }}><TonZeichen /><span>Anhören</span></button>}
@@ -329,8 +334,10 @@ export function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre, ru
             {schild && <div class="kan" lang={schild.lang}>{schild.text}</div>}
             {frageTon && <><TonKnopf spiele={() => { ton(bild.tonFrage); feld.current?.focus(); }} /><kbd class="neben">{tippen ? 'Alt+T' : 'T'}</kbd></>}
           </div>
+          {bild.vorgabe && <p class="vorgabe">{bild.vorgabe.zeichen.length > 0 && <span class="rb" lang={bild.vorgabe.lang}><Schrift zeichen={bild.vorgabe.zeichen} /></span>}{bild.vorgabe.text && <b>{bild.vorgabe.text}</b>}</p>}
+          {einf && bild.lektion && <Lektionstext lager={lager} lektion={bild.lektion} />}
           {info && !offen && <p class="info" role="status">{info}</p>}
-          {loesungOffen && !auswahl && bild.antwort && !raten && <div class="ba"><span lang={bild.antwort.lang} class={bild.antwort.lang === 'ja' ? 'aja' : ''}><MitKern {...bild.antwort} /></span></div>}
+          {loesungOffen && !auswahl && bild.antwort && !raten && <div class="ba"><span lang={bild.antwort.lang} class={bild.antwort.lang === 'ja' ? 'aja' : ''}>{bild.antwort.zeichen ? <span class="rb"><Schrift zeichen={bild.antwort.zeichen} /></span> : <MitKern {...bild.antwort} />}</span></div>}
 
           {!loesungOffen && bild.vorher && <Abschnitt label={bild.vorher.label}><div class="klammer"><p class="de">{bild.vorher.text}</p></div></Abschnitt>}
           {!loesungOffen && bild.hilfe && !hilfen.has(bild.hilfe.id) && <p class="mittig"><button type="button" class="link" onClick={blendeEin}>{bild.hilfe.text}</button></p>}
@@ -398,6 +405,7 @@ export function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre, ru
           {anderes && <p class="note">Deine Antwort passt zu <span lang={anderes.lang}>{anderes.titel}{anderes.neben && ` (${anderes.neben})`}</span>.</p>}
           {res && note && <p class="note">{note}</p>}
 
+          {loesungOffen && !einf && bild.lektion && <details class={`thema ${bild.zielklasse}`}><summary><i>Thema</i><span>{bild.lektion.titel}<em class="rb"><Schrift zeichen={bild.lektion.kurz} /></em></span><small>Lektion</small></summary><Lektionstext lager={lager} lektion={bild.lektion} ohneKurz /></details>}
           {loesungOffen && bild.verwandt.length > 0 && !raten && (
             <div class="tags">{bild.verwandt.map((v) => <span key={v.id} class={`rand ${v.klasse}`}><i>{v.art}</i><span lang={v.lang}>{v.titel}</span> {v.text}</span>)}</div>
           )}

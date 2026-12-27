@@ -99,6 +99,12 @@ body {
   --e: #b927a1;
   --o: #991c84;
 }
+.a-gram {
+  --b: #c5e6e6;
+  --t: #0a4548;
+  --e: #1f8a8f;
+  --o: #126467;
+}
 .a-kanji {
   --b: #202020;
   --t: #fff;
@@ -140,6 +146,12 @@ body {
   --t: #ffd2f6;
   --e: #dc46c4;
   --o: #f49be5;
+}
+.dunkel .a-gram {
+  --b: #163a3d;
+  --t: #caf2f2;
+  --e: #35a9ae;
+  --o: #7fd8db;
 }
 .dunkel .a-kanji {
   --b: #050608;
@@ -596,6 +608,23 @@ h2 {
   padding: 9px 0;
   border-bottom: 1px solid var(--line);
 }
+/* Titel in ganzen Worten brauchen die Breite, die ein einzelnes Wort nicht hat */
+.reihe.lang {
+  grid-template-columns: minmax(200px, 1fr) 1.4fr 40px;
+}
+.reihe.lang .bq.klein {
+  padding: 0 0 0 12px;
+  border: 0;
+  border-left: 3px solid var(--e);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  line-height: 1.4;
+  text-align: left;
+}
+.reihe.lang .bq.klein::after {
+  content: none;
+}
 .reihe small {
   display: block;
   color: var(--mute);
@@ -1023,6 +1052,11 @@ h2 {
 .festigkeit small {
   font-size: inherit;
 }
+@media (max-width: 480px) {
+  .lernt .top .modul [lang] {
+    display: none;
+  }
+}
 @media (max-width: 720px) {
   .festigkeit small {
     display: none;
@@ -1199,6 +1233,162 @@ mark:has(rt) {
 }
 .info {
   margin: 12px 0 0 6px;
+}
+.mitunter {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: top;
+  margin: 0 0.12em;
+}
+.mitunter small {
+  margin-top: -5px;
+  padding-bottom: 5px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.2;
+  white-space: nowrap;
+  opacity: 0.85;
+}
+.vorgabe {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 12px 0 0 6px;
+  font-size: 19px;
+}
+.vorgabe b {
+  color: var(--o);
+  font-size: 16px;
+}
+.vorgabe span + b {
+  padding-left: 12px;
+  border-left: 1px solid var(--kante);
+}
+.thema {
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.thema summary {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-height: 44px;
+  padding: 11px 6px;
+  cursor: pointer;
+  list-style: none;
+}
+.thema summary::-webkit-details-marker {
+  display: none;
+}
+.thema summary i {
+  color: var(--mute);
+  font-size: 12px;
+  font-style: normal;
+}
+.thema summary span {
+  flex: 1;
+  font-weight: 600;
+}
+.thema summary em {
+  display: block;
+  color: var(--mute);
+  font-size: 15px;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1.7;
+}
+.thema summary small {
+  color: var(--mute);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.thema[open] {
+  padding-bottom: 16px;
+}
+.lektion {
+  margin: 14px 6px 0;
+  line-height: 1.6;
+}
+.lektion p {
+  margin: 0;
+}
+.lektion .lfrage {
+  margin-bottom: 6px;
+  color: var(--mute);
+}
+.lektion .lkurz {
+  padding-left: 14px;
+  border-left: 3px solid var(--e);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.7;
+}
+.lektion .lerkl {
+  max-width: 62ch;
+  margin-top: 12px;
+  line-height: 1.8;
+}
+.lektion h3,
+.eteil .lektion h3 {
+  margin: 20px 0 4px;
+  color: var(--mute);
+  font-size: 12px;
+  font-weight: 500;
+}
+.lektion ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.laufbau li {
+  font-size: 18px;
+  line-height: 1.9;
+}
+.ltab {
+  border-collapse: collapse;
+  line-height: 1.9;
+}
+.ltab td {
+  padding: 4px 26px 4px 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: baseline;
+}
+.ltab td:nth-child(2) {
+  color: var(--o);
+  font-weight: 600;
+}
+.gtafel .ltab td {
+  padding-right: 14px;
+}
+.ltab td .rb,
+.ltab td.rb,
+.ba .rb {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.ltab td:last-child {
+  padding-right: 0;
+  color: var(--mute);
+  font-size: 14px;
+}
+.lbsp li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+.lbsp li:last-child {
+  border-bottom: 0;
+}
+.lbsp .de {
+  color: var(--mute);
+  font-size: 15px;
 }
 .ton {
   width: 38px;
@@ -1964,6 +2154,16 @@ hr.oben {
   .reihe {
     grid-template-columns: 124px 1fr 40px;
     gap: 12px;
+  }
+  .reihe.lang {
+    grid-template-columns: 1fr;
+    gap: 3px;
+  }
+  .reihe.lang > span:nth-child(2) {
+    padding-left: 15px;
+  }
+  .reihe.lang > span:empty {
+    display: none;
   }
   .bq.klein {
     font-size: 16px;

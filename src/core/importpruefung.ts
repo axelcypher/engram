@@ -10,7 +10,7 @@ export interface Bestand {
 }
 
 /** Prüft ein Paket vollständig. Eine leere Liste heißt: darf eingespielt werden. */
-export function pruefePaket(p: Paket, bestand?: Bestand, modul?: Pick<Fachmodul, 'regeln'>): string[] {
+export function pruefePaket(p: Paket, bestand?: Bestand, modul?: Pick<Fachmodul, 'regeln' | 'pruefe'>): string[] {
   const f: string[] = [], m = p.manifest, fach = m.fach;
   if (m.schemaVersion !== SCHEMA) return [`Schema ${m.schemaVersion} wird nicht unterstützt, erwartet wird ${SCHEMA}.`];
   if (!fach?.id || !fach.arten?.length) return ['Im Manifest fehlt die Fach-Deklaration.'];
@@ -93,6 +93,7 @@ export function pruefePaket(p: Paket, bestand?: Bestand, modul?: Pick<Fachmodul,
   if (fach.bereiche !== undefined && fach.bereiche !== null) f.push(...pruefeBereiche(fach));
   // Der Kartensatz darf einzelne Regeln überschreiben, geprüft wird das Ergebnis.
   if (fach.lernregeln) f.push(...pruefeRegeln(fach, { ...(modul?.regeln ?? standardregeln(fach)), ...fach.lernregeln }));
+  if (!f.length && modul?.pruefe) f.push(...modul.pruefe(p));
   // Vollständige Lieferung: Was verschwindet, muss ausdrücklich entfallen.
   for (const b of bestand?.eintraege ?? []) if (!b.entfallen && !eintraege.has(b.id)) f.push(`${b.id}: fehlt in der Lieferung, ohne als entfallen markiert zu sein.`);
   return f;
@@ -102,7 +103,11 @@ export function pruefePaket(p: Paket, bestand?: Bestand, modul?: Pick<Fachmodul,
 export function pruefeRegeln(fach: FachDeklaration, r: Partial<Lernregeln>): string[] {
   const f: string[] = [], typen = new Map((r.typen ?? []).map((t) => [t.id, t]));
   const kennt = (id: string | undefined, wo: string) => { if (id && !typen.has(id)) f.push(`Lernregeln: ${wo} nennt unbekannten Aufgabentyp „${id}“.`); };
-  for (const t of typen.values()) { kennt(t.ersatz, t.id); kennt(t.ohneTippen, t.id); }
+  for (const t of typen.values()) {
+    kennt(t.ersatz, t.id); kennt(t.ohneTippen, t.id);
+    if (t.falscheAus !== undefined && !t.braucht?.includes('kontext')) f.push(`Lernregeln: ${t.id} nimmt falsche Antworten aus einem Kontext, braucht aber keinen.`);
+  }
+  for (const x of r.faehigkeiten ?? []) if (x.runde !== undefined && !(Number.isInteger(x.runde) && x.runde >= 2 && x.runde <= 10)) f.push(`Lernregeln: „runde“ ist bei ${x.art}/${x.faehigkeit} keine ganze Zahl von 2 bis 10.`);
   for (const a of fach.arten) for (const x of a.faehigkeiten) {
     const regel = r.faehigkeiten?.find((y) => y.art === a.art && y.faehigkeit === x.id);
     if (!regel) { f.push(`Lernregeln: ${a.art}/${x.id} fehlt.`); continue; }

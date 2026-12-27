@@ -8,7 +8,7 @@ import type { Listenfilter } from '../core/liste.ts';
 import type { Lager } from './lager.ts';
 import { modulname } from './speicher.ts';
 import { Lernen } from './Lernen.tsx';
-import { Liste } from './Liste.tsx';
+import { Liste, waehleVor } from './Liste.tsx';
 import { Lizenzen } from './Lizenzen.tsx';
 import { Modulwahl } from './Modulwahl.tsx';
 import { Statistik } from './Statistik.tsx';
@@ -120,7 +120,7 @@ export function App({ lager }: { lager: Lager }) {
           : ansicht === 'ueben' && lager.hat() ? <Ueben key={lager.fach} lager={lager} dunkel={dunkel} setInRunde={setInRunde} heim={heim} zumEintrag={zumEintrag} />
           : lernt ? <Lernen key={lager.fach} lager={lager} dunkel={dunkel} beenden={heim} fertig={fertig} />
             : ansicht === 'abschluss' && lager.hat() && lager.lernlage().stand.tag(lager.lerntag).schritte.length ? <Abschluss lager={lager} zumEintrag={zumEintrag} heim={heim} lernen={() => gehe('lernen')} />
-              : <Heute lager={lager} ueben={() => ueben()} lernen={() => gehe('lernen')} abschluss={() => gehe('abschluss')} einstellungen={() => gehe('einstellungen')} />}
+              : <Heute lager={lager} nachschlagen={(art) => { waehleVor(lager.fach, { art }); gehe('woerter'); }} ueben={() => ueben()} lernen={() => gehe('lernen')} abschluss={() => gehe('abschluss')} einstellungen={() => gehe('einstellungen')} />}
       </main>
     </div></div>
   );

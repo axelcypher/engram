@@ -4,6 +4,7 @@ import { abstand } from '../../core/text.ts';
 import type { Eintrag, Lernregeln, Teil } from '../../core/types.ts';
 import { mische } from '../../core/zufall.ts';
 import { wort } from './eigen.ts';
+import * as grammatik from './grammatik.ts';
 import { angleichen, langeVokale, mitFehlendemN, nurKana, romajiZuKana } from './kana.ts';
 import { japanisch } from './pruefung.ts';
 
@@ -41,6 +42,7 @@ export const regeln: Lernregeln = {
     { id: 'TIPP-LES', art: 'tippen', sekunden: 10, ohneTippen: 'AUFDECKEN' },
     { id: 'TIPP-LES-SATZ', art: 'tippen', sekunden: 10, braucht: ['kontext'], ersatz: 'TIPP-LES', ohneTippen: 'AUFDECKEN' },
     { id: 'AUFDECKEN', art: 'aufdecken', sekunden: 8 },
+    ...grammatik.typen,
   ],
   faehigkeiten: [
     {
@@ -68,10 +70,14 @@ export const regeln: Lernregeln = {
       neu: { uebung: ['KACHELN'], erste: 'TIPP-JP' },
       stufen: [{ typen: ['TIPP-JP'] }],
     },
+    ...grammatik.faehigkeiten,
   ],
   startwerte: {},
   hoechstensNeu: { phrase: 1 },
   unbekanntVorGekonnt: 0,
+  ohneKontextgrenze: ['grammatik'],
+  // Vokabeln und Grammatik werden getrennt gelernt
+  nurFuerZiel: ['uebung'],
 };
 
 const KLEIN = /[ぁぃぅぇぉゃゅょゎァィゥェォャュョー]/;
@@ -124,6 +130,10 @@ export const ja: Fachmodul = {
   teilAntworten: (t, was) => [...new Set(was.map((w) => (w === 'lesung' ? teilLesung(t) : t.text)))],
   formen: (e) => (daten(e).formen ?? []).map((f) => ({ form: f.form, texte: [f.text, f.lesung] })),
   kacheln,
+  form: grammatik.form,
+  soll: grammatik.soll,
+  inEinfuehrung: grammatik.inEinfuehrung,
+  pruefe: grammatik.pruefeDaten,
   eigenformen: [wort],
   ungenauHinweis: { kanji_lesen: 'Diese Lesung gibt es auch, hier ist eine andere gemeint.' },
   aehnlichkeit: (a, b) => {
@@ -139,6 +149,6 @@ export const ja: Fachmodul = {
       return (gemeinsam ? 1 : 0) + 1 / (1 + Math.abs(lesung(a).length - lesung(b).length));
     },
   },
-  suchtexte: (e) => { const d = daten(e); return [...(d.lesungen ?? []), ...(d.lesungen ?? []).flatMap((x) => { const k = angleichen(x); return [k, ohneLaengen(k)]; }), ...(d.schreibungen ?? []), d.romaji ?? '']; },
+  suchtexte: (e) => { if (e.art === 'grammatik') return grammatik.suchtexte(e); const d = daten(e); return [...(d.lesungen ?? []), ...(d.lesungen ?? []).flatMap((x) => { const k = angleichen(x); return [k, ohneLaengen(k)]; }), ...(d.schreibungen ?? []), d.romaji ?? '']; },
   suchfrage: (text) => [angleichen(romajiZuKana(text.toLowerCase())), mitFehlendemN(text)].filter(nurKana).flatMap((k) => [k, ohneLaengen(k)]),
 };

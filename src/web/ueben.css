@@ -185,6 +185,16 @@ label.uzeile > span {
   border: 0;
   padding-bottom: 2px;
 }
+.uruck > .usatz {
+  display: block;
+  margin: 4px 0 6px;
+}
+.uruck > .usatz > span:first-child {
+  color: var(--ink);
+}
+.uruck > .usatz > span:last-child {
+  display: block;
+}
 .uruck > p {
   display: flex;
   flex-wrap: wrap;

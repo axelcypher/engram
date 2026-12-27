@@ -13,7 +13,7 @@ export interface Listenfilter {
   art?: string;
   /** Lernbereich: Dann zählt nur, was dort gelernt wird. */
   bereich?: string;
-  /** Eintrag mit der Rolle „Gruppe“. */
+  /** Eintrag mit der Rolle „Gruppe“ oder ein Eintrag, der selbst ein Thema ist. */
   gruppe?: string;
   zustand?: Zustand;
   besonders?: Besonders;
@@ -36,11 +36,23 @@ export function termin(inhalt: Inhalt, stand: Lernstand, e: Eintrag, lerntag: st
   return t && t <= lerntag ? tagPlus(lerntag, 1) : t;
 }
 
+/** Lernreihenfolge, ein Lernbereich nach dem anderen: Gelernt werden sie ja auch getrennt. */
+function jeBereich(inhalt: Inhalt): Eintrag[] {
+  const b = (inhalt.fach.bereiche ?? []).map((x) => x.id), nr = (e: Eintrag) => b.indexOf(inhalt.bereichVon(e, inhalt.leitend(e)) ?? '');
+  return b.length ? [...inhalt.reihe].sort((x, y) => nr(x) - nr(y)) : inhalt.reihe;
+}
+
+/** Themen, nach denen sich eine Auswahl eingrenzen lässt: Gruppen mit lernbaren Einträgen und Einträge der Arten, die selbst ein Thema sind. */
+export function themen(inhalt: Inhalt, selbst: string[]): Eintrag[] {
+  const lernbar = new Set(inhalt.reihe.map((e) => e.id)), gruppen = [...inhalt.eintraege.values()].filter((e) => !e.entfallen && inhalt.rolle(e.id) === 'gruppe' && inhalt.beziehungenVon(e.id).some((b) => b.nach === e.id && lernbar.has(b.von)));
+  return [...gruppen.sort((a, b) => (a.titel ?? '').localeCompare(b.titel ?? '', 'de')), ...inhalt.reihe.filter((e) => selbst.includes(e.art))];
+}
+
 /** Lernbare Einträge nach Suche und Auswahl. */
 export function liste(ganz: Inhalt, ganzerStand: Lernstand, lerntag: string, f: Listenfilter, gemeldet: ReadonlySet<string> = new Set()): Zeile[] {
   const { inhalt, stand } = sicht({ inhalt: ganz, stand: ganzerStand }, f.bereich);
-  const lernbar = new Set(inhalt.reihe), basis = f.text?.trim() ? suche(inhalt, f.text, Infinity).filter((e) => lernbar.has(e)) : inhalt.reihe;
-  const mitglieder = f.gruppe ? new Set(inhalt.beziehungenVon(f.gruppe).filter((b) => b.nach === f.gruppe).map((b) => b.von)) : undefined;
+  const lernbar = new Set(inhalt.reihe), basis = f.text?.trim() ? suche(inhalt, f.text, Infinity).filter((e) => lernbar.has(e)) : jeBereich(inhalt);
+  const mitglieder = f.gruppe ? new Set(inhalt.beziehungenVon(f.gruppe).filter((b) => b.nach === f.gruppe && inhalt.rolle(f.gruppe!) === 'gruppe').map((b) => b.von)).add(f.gruppe) : undefined;
   const passt: Record<Besonders, (e: Eintrag) => boolean> = {
     schwierig: (e) => inhalt.faehigkeiten(e).some((x) => warSchwierig(stand.karten.get(kartenId(e.id, x.id)), lerntag)),
     gemeldet: (e) => gemeldet.has(e.id),

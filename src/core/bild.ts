@@ -14,11 +14,28 @@ export interface Segment {
   zeichen: Zeichen[];
   /** Erscheint beim Antippen eines unbekannten Worts. */
   hilfe?: string;
+  /** Bedeutung, die von Anfang an klein unter dem Wort steht. */
+  unter?: string;
+}
+
+/** Eine Erklärung zum Lesen: für die Einführung, zum Aufklappen nach der Antwort und auf der Seite des Eintrags. */
+export interface Lektion {
+  titel: string;
+  lang?: string;
+  frage?: Zeichen[];
+  kurz: Zeichen[];
+  erklaerung: Zeichen[];
+  /** Je Zeile ein Muster. */
+  aufbau: Zeichen[][];
+  tabelle: { von: Zeichen[]; zu: Zeichen[]; heisst?: string }[];
+  beispiele: { zeichen: Zeichen[]; text: string; ton?: string }[];
 }
 
 export interface Textstueck {
   text: string;
   lang?: string;
+  /** Derselbe Text mit Lesungen darüber. */
+  zeichen?: Zeichen[];
   /** Ausschnitt, der hervorgehoben wird. */
   kern?: string;
 }
@@ -45,6 +62,10 @@ export interface Bild {
   frage: Frage;
   /** Zusätzliche Schreibung neben der Frage, zum Beispiel Kanji. */
   schild?: Textstueck;
+  /** Woraus und in welcher Form die Antwort gebildet wird, steht neben der Lücke. */
+  vorgabe?: { zeichen: Zeichen[]; lang?: string; text?: string };
+  /** In der Einführung offen, nach einer Antwort zum Aufklappen. */
+  lektion?: Lektion;
   /** Steht vor der Antwort unter der Frage. */
   vorher?: { label: string; text: string };
   /** Aufforderung in der Einführung, solange die Lösung verdeckt ist. */
@@ -87,6 +108,8 @@ export interface Darstellung {
   option: (eintragOderText: string, a: Extract<Aufgabe, { art: 'lernen' }>, l: Lage) => Optionstext;
   /** Wie das Fach seine Einträge zählt, zum Beispiel „Wort“ und „Wörter“. */
   einheit: [string, string];
+  /** Arten, die nicht so zu zählen sind. */
+  einheiten?: Record<string, [string, string]>;
   /** Knopf zum Anlegen, zum Beispiel „Eigenes Wort“. */
   eigenes?: string;
   /** Beschriftung im Tagesplan je Fähigkeit, die sich gerade geöffnet hat. */
@@ -94,7 +117,7 @@ export interface Darstellung {
   /** Steht im Kopf hinter dem Namen des Moduls. */
   zusatz?: Textstueck;
   /** Kurzform für Listen, Tagesplan und Gegenüberstellung. */
-  kurz: (id: string, l: Lage) => { klasse: string; titel: string; lang?: string; neben?: string; text: string; ton?: string };
+  kurz: (id: string, l: Lage) => { klasse: string; titel: string; lang?: string; neben?: string; text: string; satz?: boolean; ton?: string };
   /** Namen der Fähigkeiten auf der Seite eines Eintrags. */
   faehigkeiten: Record<string, string>;
   /** Kürzere Namen für Spaltenköpfe. */
@@ -110,7 +133,13 @@ export interface Darstellung {
   /** Farbklassen aus `kurz`, nach denen „Heute“ den Bestand aufteilt, mit Namen. */
   klassen?: Record<string, string>;
   /** Angaben auf der Seite eines Eintrags. */
-  angaben: (id: string, l: Lage) => { marken: string[]; erlaeuterungen: { label: string; text: string; lang?: string }[] };
+  /** Arten, die man auch nachschlägt, mit der Beschriftung des Links dorthin. */
+  nachschlagen?: Record<string, string>;
+  /** Überschrift, unter der ein Eintrag beim Nachschlagen steht. */
+  abschnitt?: (e: Eintrag) => string | undefined;
+  /** Gesuchte Antwort einer Frage ohne Satz, für den Rückblick. */
+  gesucht?: (a: { eintrag: string; kontext?: string }, l: Lage) => string | undefined;
+  angaben: (id: string, l: Lage) => { lektion?: Lektion; marken: string[]; erlaeuterungen: { label: string; text: string; lang?: string }[] };
   /** Ein Beispiel, in dem der Eintrag vorkommt. */
   kontext?: (kontext: Eintrag, zu: string, l: Lage) => { segmente: Segment[]; lang?: string; text?: string };
   /** Beispielsatz für die Gegenüberstellung. */

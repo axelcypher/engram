@@ -1,9 +1,10 @@
-import type { Bild, Bildlage, Darstellung, Segment, Verwandt, Zeichen } from '../../core/bild.ts';
+import type { Bild, Bildlage, Darstellung, Lektion, Segment, Verwandt, Zeichen } from '../../core/bild.ts';
 import type { Inhalt } from '../../core/inhalt.ts';
 import { kartenId, type Lernstand } from '../../core/lernstand.ts';
 import { beispiel, type Kontextstelle, type Lage } from '../../core/sitzung.ts';
 import type { Eintrag, Teil } from '../../core/types.ts';
 import { type Ruby, teilLesung } from './index.ts';
+import { formen, furigana, themendaten, uebungsdaten, vorgabeText } from './grammatik.ts';
 import { angleichen, langeVokale } from './kana.ts';
 
 const NAMEN: Record<string, string> = {
@@ -21,17 +22,18 @@ const bedeutung = (e: Eintrag, sinn?: number) => (e.bedeutungen ?? []).filter((b
 const schreibung = (e: Eintrag) => (e.titel && e.titel !== lesung(e) ? e.titel : undefined);
 
 /** Farben nach Wortart: Verben rot, Adjektive grün, alle anderen Wörter violett, Phrasen magenta. */
-const NACH_ART: Record<string, string> = { phrase: 'a-phrase', kanji: 'a-kanji', satz: 'a-satz', thema: 'a-thema' };
+const NACH_ART: Record<string, string> = { phrase: 'a-phrase', kanji: 'a-kanji', satz: 'a-satz', uebung: 'a-satz', grammatik: 'a-gram', thema: 'a-thema' };
 const klasse = (e: Eintrag) => (NACH_ART[e.art] ?? { verb: 'a-verb', adjektiv: 'a-adj' }[fd(e).wortart ?? ''] ?? 'a-wort');
 
 const zeichenVon = (t: Teil, ohneLesung: boolean): Zeichen[] =>
   ((t.fachdaten?.furigana as Ruby[] | undefined) ?? [{ text: t.text, lesung: null }]).map((r) => ({ text: r.text, lesung: ohneLesung ? null : r.lesung }));
 
-function segmente(k: Kontextstelle, l: { inhalt: Inhalt; stand: Lernstand }, o: { luecke?: boolean; zielOhneLesung?: boolean; alleLesungen?: boolean; hilfe?: boolean }): Segment[] {
+function segmente(k: Kontextstelle, l: { inhalt: Inhalt; stand: Lernstand }, o: { unter?: boolean; luecke?: boolean; zielOhneLesung?: boolean; alleLesungen?: boolean; hilfe?: boolean }): Segment[] {
   return (k.eintrag.teile ?? []).map((t): Segment => {
     if (t === k.teil) return { art: o.luecke ? 'luecke' : 'ziel', zeichen: zeichenVon(t, !!o.zielOhneLesung) };
     const gelesen = t.eintrag !== undefined && (l.stand.karten.get(kartenId(t.eintrag, 'kanji_lesen'))?.s ?? 0) >= FURIGANA_WEG_AB;
     const zeichen = zeichenVon(t, gelesen && !o.alleLesungen);
+    if (o.unter && t.inhaltswort && t.eintrag && !l.stand.gekonnt.has(t.eintrag)) { const w = l.inhalt.eintrag(t.eintrag); if (w) return { art: 'text', zeichen, unter: (w.bedeutungen?.find((b) => b.nr === t.sinn) ?? w.bedeutungen?.[0])?.texte[0] }; }
     if (!o.hilfe || t !== k.unbekannt) return { art: 'text', zeichen };
     const e = t.eintrag ? l.inhalt.eintrag(t.eintrag) : undefined;
     return { art: 'unbekannt', zeichen, hilfe: e ? `${t.text}: ${bedeutung(e, t.sinn)}` : `${t.text} (${teilLesung(t)}) steht noch nicht in deinen Wörtern.` };
@@ -46,10 +48,74 @@ function verwandte(e: Eintrag, inhalt: Inhalt): Verwandt[] {
     if (b.art !== art) continue;
     const o = inhalt.eintrag(b.von === e.id ? b.nach : b.von);
     if (!o || o.entfallen || aus.some((x) => x.id === o.id)) continue;
-    const name = art === 'baut_auf' ? (b.nach === e.id ? 'Grundwort' : 'Baut darauf auf') : (namen.get(art) ?? art);
-    aus.push({ id: o.id, klasse: klasse(o), art: name.charAt(0).toUpperCase() + name.slice(1), titel: o.titel ?? '', lang: 'ja', text: bedeutung(o) });
+    const name = art === 'baut_auf' ? (b.nach === e.id ? (e.art === 'grammatik' ? 'Grundlage' : 'Grundwort') : 'Baut darauf auf') : (namen.get(art) ?? art);
+    aus.push({ id: o.id, klasse: klasse(o), art: name.charAt(0).toUpperCase() + name.slice(1), titel: o.titel ?? '', lang: o.art === 'grammatik' ? undefined : 'ja', text: bedeutung(o) });
   }
   return aus.slice(0, 5);
+}
+
+const alleZeichen = (e: Eintrag): Zeichen[] => (e.teile ?? []).flatMap((t) => zeichenVon(t, false));
+const reinerText = (z: Zeichen[]) => z.map((x) => x.text).join('');
+
+function lektion(e: Eintrag, inhalt: Inhalt): Lektion {
+  const d = themendaten(e), saetze = new Map(inhalt.kontexteVon(e.id).map((k) => [reinerText(alleZeichen(k)), k.id]));
+  return {
+    titel: e.titel ?? '', frage: d.frage, kurz: d.kurzantwort ?? [], erklaerung: d.erklaerung ?? [], aufbau: d.aufbau ?? [],
+    tabelle: (d.tabelle ?? []).map((z) => ({ von: z.grundform, zu: z.ergebnis, heisst: z.bedeutung })),
+    beispiele: (d.beispiele ?? []).map((b) => { const id = saetze.get(reinerText(b.furigana)); return { zeichen: b.furigana, text: b.bedeutung, ton: id && inhalt.tonVon(id) ? id : undefined }; }),
+  };
+}
+
+/** Grammatik: Der Name des Themas verriete die Antwort und steht deshalb erst danach da. */
+function grammatikbild(a: Parameters<Darstellung['bild']>[0], { lage, phase, hilfen }: Bildlage): Bild {
+  const { inhalt } = lage, e = a.eintrag, k = a.kontext, fertig = phase === 'fertig', einfuehrung = a.typ.art === 'einfuehrung', auswahl = a.typ.art === 'auswahl';
+  const d = themendaten(e), titel: Bild['frage'] = { art: 'text', zeichen: [{ text: e.titel ?? '' }], klein: true };
+  const nr = a.runde ? `${a.runde.nr} von ${a.runde.von} ${a.runde.nr > 1 ? 'zum Thema von vorhin' : 'zu einem Thema'}: ` : '';
+  const b: Bild = {
+    klasse: 'a-gram', zielklasse: 'a-gram', label: 'Neues Thema', frage: titel, erlaeuterungen: [], ton: [], marken: ['Grammatik'], lektion: lektion(e, inhalt),
+    verwandt: fertig && !einfuehrung ? verwandte(e, inhalt).slice(0, 3) : [],
+  };
+  if (einfuehrung) return b;
+  const ja = ' in Rōmaji oder Kana', wort = a.form && inhalt.eintrag(a.form.wort);
+  if (wort) {
+    b.label = `${nr}Welche Form ist gesucht?`;
+    b.frage = { art: 'text', zeichen: fd(wort).furigana ?? [{ text: wort.titel ?? '' }], lang: 'ja' };
+    b.vorgabe = { zeichen: [], text: vorgabeText(e, inhalt) };
+    b.vorher = { label: 'Bedeutung der Grundform', text: bedeutung(wort) };
+    const [text, gelesen] = a.form!.loesungen;
+    b.antwort = { text: text!, zeichen: furigana(text!, gelesen), lang: 'ja' };
+    b.eingabe = { lang: 'ja', name: 'Form auf Japanisch', vor: 'der', was: 'Form', nach: ja };
+    b.selbst = 'Hattest du die Form so?';
+    if (fertig) b.erlaeuterungen.push({ label: 'Bedeutung der Grundform', text: bedeutung(wort) });
+    return b;
+  }
+  if (!k) {
+    b.label = `${nr}Thema: Wie geht das?`;
+    b.antwort = { text: reinerText(d.kurzantwort ?? []) };
+    return b;
+  }
+  const luecke = a.typ.art === 'luecke' || !!a.typ.luecke, uebersetzung = k.eintrag.bedeutungen?.[0]?.texte[0] ?? '';
+  b.klasse = 'a-satz';
+  b.frage = { art: 'satz', segmente: segmente(k, lage, { unter: true, luecke: luecke && !fertig, alleLesungen: fertig || hilfen.has('furigana') }), lang: 'ja' };
+  if (!fertig && !hilfen.has('furigana') && verstecktLesungen(k, lage)) b.hilfe = { id: 'furigana', text: 'Furigana einblenden', erschwert: false };
+  if (inhalt.tonVon(k.eintrag.id)) b.ton = [{ zu: k.eintrag.id, name: 'Satz' }];
+  if (luecke) {
+    const v = uebungsdaten(k.eintrag).vorgabe;
+    b.label = `${nr}${auswahl ? 'Was passt in die Lücke?' : 'Satz mit Lücke'}`;
+    b.vorher = { label: 'Bedeutung', text: uebersetzung };
+    // Zur Auswahl stehen Formen, die Vorgabe nähme sie vorweg
+    if (v && !auswahl) b.vorgabe = { zeichen: v.grundform ?? [], lang: 'ja', text: v.text };
+    b.antwort = { text: uebersetzung };
+    b.eingabe = { lang: 'ja', name: 'Antwort auf Japanisch', vor: 'der', was: 'Lücke', nach: ja };
+    b.selbst = 'Hattest du die Lücke so?';
+    if (auswahl && fertig) b.erlaeuterungen.push({ label: 'Bedeutung', text: uebersetzung });
+  } else {
+    b.label = auswahl ? 'Satz: Welche Übersetzung passt?' : 'Satz: Was heißt das?';
+    b.tonFrage = k.eintrag.id;
+    b.antwort = { text: uebersetzung };
+    b.selbst = 'Hast du den Satz so verstanden?';
+  }
+  return b;
 }
 
 /** Nur was in diesem Wort vorkommt: lange Vokale, kleines っ, Tonhöhe. */
@@ -63,7 +129,9 @@ export function aussprache(e: Eintrag): string {
 
 const gross = (text: string): Bild['frage'] => ({ art: 'text', zeichen: [{ text }], lang: 'ja' });
 
-function bild(a: Parameters<Darstellung['bild']>[0], { lage, phase, hilfen, unterschied }: Bildlage): Bild {
+function bild(a: Parameters<Darstellung['bild']>[0], bildlage: Bildlage): Bild {
+  if (a.eintrag.art === 'grammatik') return grammatikbild(a, bildlage);
+  const { lage, phase, hilfen, unterschied } = bildlage;
   const { inhalt } = lage, e = a.eintrag, k = a.kontext, fertig = phase === 'fertig', phrase = e.art === 'phrase';
   const farbe = klasse(e), f = a.faehigkeit, wort = phrase ? 'Phrase' : 'Vokabel', auswahl = a.typ.art === 'auswahl';
   const einfuehrung = a.typ.art === 'einfuehrung', raten = einfuehrung && phase === 'raten' && !!k;
@@ -146,20 +214,26 @@ function bild(a: Parameters<Darstellung['bild']>[0], { lage, phase, hilfen, unte
 
 export const darstellung: Darstellung = {
   einheit: ['Wort', 'Wörter'],
+  einheiten: { grammatik: ['Thema', 'Themen'] },
   eigenes: 'Eigenes Wort',
-  erstmals: { abrufen: 'Erstmals auf Japanisch antworten', kanji_lesen: 'Erstmals Kanji lesen' },
+  erstmals: { anwenden: 'Erstmals selbst anwenden', abrufen: 'Erstmals auf Japanisch antworten', kanji_lesen: 'Erstmals Kanji lesen' },
   zusatz: { text: '言の葉', lang: 'ja' },
-  faehigkeiten: { verstehen: 'Verstehen', abrufen: 'Auf Japanisch antworten', kanji_lesen: 'Kanji lesen' },
+  faehigkeiten: { verstehen: 'Verstehen', abrufen: 'Auf Japanisch antworten', kanji_lesen: 'Kanji lesen', erkennen: 'Erkennen', anwenden: 'Anwenden' },
   faehigkeitenKurz: { abrufen: 'Japanisch', kanji_lesen: 'Kanji' },
   typen: {
     'MC-HOER': 'Bedeutung auswählen', 'MC-JP': 'Japanisches Wort auswählen', 'MC-LES': 'Lesung im Satz auswählen', 'MC-LES-WORT': 'Lesung auswählen', KACHELN: 'Aus Kacheln legen',
     'TIPP-DE': 'Bedeutung tippen', 'HOER-DE': 'Nur gehört, Bedeutung tippen', 'SATZ-DE': 'Bedeutung im Satz tippen', LUECKE: 'Lücke im Satz füllen', 'TIPP-JP': 'Auf Japanisch tippen',
     'TIPP-LES': 'Lesung tippen', 'TIPP-LES-SATZ': 'Lesung im Satz tippen', AUFDECKEN: 'Selbst beurteilen',
+    'MC-GR': 'Übersetzung auswählen', 'SATZ-GR': 'Satz verstehen', 'MC-LUECKE-GR': 'Form für die Lücke auswählen', 'LUECKE-GR': 'Form in die Lücke tippen', 'LUECKE-GR-AUF': 'Lücke selbst beurteilen',
+    FORM: 'Form bilden', 'FORM-AUF': 'Form selbst beurteilen', 'THEMA-GR': 'Thema selbst beurteilen',
   },
   aussprache,
   verstaendlich: 'Verständliche Sätze',
-  arten: { wort: 'Wörter', phrase: 'Phrasen' },
-  klassen: { 'a-wort': 'Nomen und andere', 'a-verb': 'Verben', 'a-adj': 'Adjektive', 'a-phrase': 'Phrasen' },
+  arten: { wort: 'Wörter', phrase: 'Phrasen', grammatik: 'Grammatik' },
+  nachschlagen: { grammatik: 'Nachschlagen' },
+  abschnitt: (e) => { const d = themendaten(e); return e.art === 'grammatik' && d.stufe ? `Stufe ${d.stufe}: ${d.stufenname ?? ''}` : undefined; },
+  gesucht: (a, l) => { const e = l.inhalt.eintrag(a.eintrag), w = l.inhalt.eintrag(a.kontext ?? ''), u = e && themendaten(e).formuebung; return u && w?.art === 'wort' ? formen(u, w)[0] : undefined; },
+  klassen: { 'a-wort': 'Nomen und andere', 'a-verb': 'Verben', 'a-adj': 'Adjektive', 'a-phrase': 'Phrasen', 'a-gram': 'Grammatik' },
   angaben: (id, l) => {
     const e = l.inhalt.eintrag(id), erlaeuterungen: { label: string; text: string; lang?: string }[] = [];
     if (!e) return { marken: [], erlaeuterungen };
@@ -169,6 +243,7 @@ export const darstellung: Darstellung = {
       if (d.kun?.length) erlaeuterungen.push({ label: 'Kun-Lesungen', text: d.kun.join('、'), lang: 'ja' });
     }
     if (e.merkhilfe) erlaeuterungen.push({ label: 'Merkhilfe', text: e.merkhilfe });
+    if (e.art === 'grammatik') return { erlaeuterungen, lektion: lektion(e, l.inhalt), marken: ['Grammatik', l.inhalt.eintrag(id)?.bereich, themendaten(e).stufenname].filter((x): x is string => !!x) };
     return { erlaeuterungen, marken: ({ wort: [NAMEN[d.wortart ?? ''] ?? 'Vokabel', d.jlpt], phrase: ['Phrase', e.situation], kanji: ['Kanji', d.striche && `${d.striche} ${d.striche === 1 ? 'Strich' : 'Striche'}`], thema: ['Thema'], satz: ['Satz'] }[e.art] ?? []).filter((x): x is string => !!x) };
   },
   kontext: (k, zu, l) => {
@@ -178,13 +253,14 @@ export const darstellung: Darstellung = {
   bild,
   option: (id, a, l) => {
     const e = l.inhalt.eintrag(id);
-    if (!e) return { text: id };
+    if (!e) return { text: id, lang: a.typ.luecke ? 'ja' : undefined };
     if (a.faehigkeit === 'verstehen') return { text: bedeutung(e), heisst: e.art === 'phrase' ? e.titel : lesung(e) };
     return { text: e.art === 'phrase' ? e.titel! : lesung(e), lang: 'ja', heisst: a.faehigkeit === 'kanji_lesen' ? e.titel : bedeutung(e) };
   },
   kurz: (id, l) => {
     const e = l.inhalt.eintrag(id);
     if (!e) return { klasse: 'a-wort', titel: id, text: '' };
+    if (e.art === 'grammatik') return { klasse: 'a-gram', titel: e.titel ?? '', text: reinerText(themendaten(e).kurzantwort ?? []), satz: true };
     if (e.art === 'thema') return { klasse: klasse(e), titel: e.titel ?? '', text: '' };
     return { klasse: klasse(e), titel: e.titel ?? (e.teile ?? []).map((t) => t.text).join(''), lang: 'ja', neben: e.art === 'wort' && schreibung(e) ? lesung(e) : undefined, text: bedeutung(e), ton: l.inhalt.tonVon(e.id) ? e.id : undefined };
   },

@@ -1,6 +1,7 @@
 import type { Pruefregel, Pruefung, Soll } from '../../core/pruefung.ts';
 import { waehleVerwechslung } from '../../core/pruefung.ts';
 import { abstand } from '../../core/text.ts';
+import { pruefeGrammatik } from './grammatik.ts';
 import { angleichen, gleicherKlang, langeVokale, lesarten, mitFehlendemN, mitFremdlauten, nurKana, ohneDakuten, romajiZuKana } from './kana.ts';
 
 const zaehle = (s: string, z: string) => s.split(z).length - 1;
@@ -54,6 +55,7 @@ function pruefe(eingabe: string, soll: Soll, nurLesung: boolean): Pruefung {
 
 export const japanisch: Pruefregel = {
   schluessel: (t) => [angleichen(t)],
-  pruefe: (eingabe, soll) => pruefe(eingabe, soll, soll.faehigkeit === 'kanji_lesen'),
+  pruefe: (eingabe, soll) => soll.falsch ? pruefeGrammatik(eingabe, soll) : pruefe(eingabe, soll, soll.faehigkeit === 'kanji_lesen'),
   beimTippen: (s) => (/[a-zA-Zａ-ｚＡ-Ｚāīūēōâîûêô]/.test(s) ? romajiZuKana(s, true) : s),
+  nachTippen: (s) => (/[a-zA-Zａ-ｚＡ-Ｚāīūēōâîûêô]/.test(s) ? romajiZuKana(s) : s),
 };

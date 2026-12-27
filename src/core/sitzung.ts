@@ -1,4 +1,6 @@
 import type { Inhalt } from './inhalt.ts';
+import type { Formfrage } from './modul.ts';
+import { type Rundenfrage, rundenstand } from './pruefung.ts';
 import { gezaehlteDauer, istFrei, kartenId, PAARFRAGEN, type Karte, type Lernstand, type Paar, type Schritt } from './lernstand.ts';
 import { tageZwischen } from './tag.ts';
 import type { Aufgabentyp, Eintrag, Faehigkeitsregel, Teil } from './types.ts';
@@ -19,7 +21,7 @@ export interface Kontextstelle {
   unbekannt?: Teil;
 }
 
-export interface Lernaufgabe { art: 'lernen'; zweck: Zweck; eintrag: Eintrag; faehigkeit: string; typ: Aufgabentyp; kontext?: Kontextstelle; angebot?: string[]; kacheln?: { loesung: string[]; angebot: string[] }; paar?: Paar; paarVon?: number }
+export interface Lernaufgabe { art: 'lernen'; zweck: Zweck; eintrag: Eintrag; faehigkeit: string; typ: Aufgabentyp; kontext?: Kontextstelle; angebot?: string[]; kacheln?: { loesung: string[]; angebot: string[] }; form?: Formfrage; runde?: { nr: number; von: number }; paar?: Paar; paarVon?: number }
 export type Aufgabe = Lernaufgabe | { art: 'paarschau'; paar: Paar };
 
 export type Zweck = 'einfuehrung' | 'pruefung' | 'uebung' | 'erste' | 'wiederholung' | 'nachfehler' | 'paar' | 'frei';
@@ -35,10 +37,10 @@ export interface Lage {
 }
 
 /** Abstände in Aufgaben. */
-const BIS_UEBUNG = 4, NACH_FEHLER = 4, BIS_FREI = 10, BIS_ANDERER_TYP = 5, FAEHIGKEITEN_ABSTAND = 10, WIEDERHOLUNGEN_NACH_FEHLER = 2, TYP_IN_FOLGE = 3;
+const BIS_UEBUNG = 4, NACH_FEHLER = 4, BIS_FREI = 10, BIS_ANDERER_TYP = 5, IN_DER_RUNDE = 3, FAEHIGKEITEN_ABSTAND = 10, WIEDERHOLUNGEN_NACH_FEHLER = 2, TYP_IN_FOLGE = 3;
 const VERSCHIEBEN_TAGE = 14, NAECHSTE_IN_REIHE = 30;
 
-type Phase = 'einfuehrung' | 'pruefung' | 'uebung' | 'erste' | 'nachfehler' | 'frei' | 'fertig';
+type Phase = 'einfuehrung' | 'pruefung' | 'uebung' | 'erste' | 'nachfehler' | 'frei' | 'runde' | 'fertig';
 
 interface Faden {
   eintrag: string;
@@ -49,6 +51,8 @@ interface Faden {
   fehler: number;
   /** Typ, der jetzt nicht noch einmal kommen soll. */
   meide?: string;
+  /** Antworten der Runde von heute. */
+  runde?: Rundenfrage[];
 }
 
 /** Was heute mit jeder Fähigkeit geschah und was noch folgt. */
@@ -69,11 +73,27 @@ export function faeden(inhalt: Inhalt, schritte: Schritt[]): Map<string, Faden> 
       return;
     }
     const a = s.daten, richtig = a.ergebnis === 'richtig';
-    if (a.ergebnis === 'andere') {
+    if (a.runde) {
+      // Eine abgeschlossene Runde öffnet auch ein zweites Gerät nicht wieder.
+      if (f.runde && rundenstand(f.runde).bewertung) return;
+      f.runde = [...(f.runde ?? []), a.runde];
+      const { bewertung } = rundenstand(f.runde);
+      if (!bewertung) Object.assign(f, { phase: 'runde', ab: i + IN_DER_RUNDE });
+      else if (bewertung > 1) f.phase = 'fertig';
+      else { f.fehler++; Object.assign(f, { phase: 'nachfehler', ab: i + NACH_FEHLER }); }
+      return;
+    }
+    const runde = f.runde && rundenstand(f.runde);
+    if (runde && !runde.bewertung) {
+      // Eine Rücknahme hat die Runde nachträglich geöffnet, erst ihre Fragen führen weiter.
+      Object.assign(f, { phase: 'runde', ab: i + IN_DER_RUNDE });
+    } else if (a.ergebnis === 'andere') {
       Object.assign(f, { phase: a.modus === 'pruefung' ? 'pruefung' : f.phase === 'erste' ? f.phase : 'frei', ab: i + BIS_ANDERER_TYP, meide: a.typ });
     } else if (a.modus === 'pruefung') {
       Object.assign(f, richtig ? { phase: 'fertig' } : { phase: 'einfuehrung', ab: i + 1 });
     } else if (!istFrei(a.grundart)) {
+      // Nach einer fertigen Runde beginnt keine zweite, auch wenn ein anderes Gerät die Auswahlfrage nachreicht.
+      if (runde && f.phase !== 'nachfehler') { if (f.phase !== 'fertig') f.phase = 'frei'; return; }
       Object.assign(f, f.phase === 'nachfehler' ? { phase: 'frei', ab: i + BIS_FREI } : { phase: 'erste', ab: i + BIS_UEBUNG });
     } else if (richtig) {
       f.phase = 'fertig';
@@ -205,6 +225,8 @@ export const eintragZuerst = (m: Mischung): boolean => (m.eintraege + 0.5) * m.m
 
 export interface Plan {
   faellig: Karte[];
+  /** So viele wären es ohne Zeitziel. */
+  alleFaelligen: number;
   /** Eingeführt, aber noch ohne erste Bewertung, von früheren Tagen. */
   nachholen: { eintrag: Eintrag; faehigkeit: string }[];
   neu: Eintrag[];
@@ -242,7 +264,8 @@ export function plane(l: Lage): Plan {
   const { inhalt, stand, lerntag } = l, s = inhalt.start, tag = stand.tag(lerntag);
   const f = faeden(inhalt, tag.schritte), nurHeute = [...f.values()].filter((x) => x.phase !== 'fertig');
   const { minuten, bis, fragen, fragenBis } = rahmen(l);
-  const alle = faellige(l), pause = inPause(l, alle);
+  // Eine angefangene Runde läuft als Faden weiter
+  const alle = faellige(l).filter((k) => f.get(kartenId(k.eintrag, k.faehigkeit))?.phase !== 'runde'), pause = inPause(l, alle);
   const wiederholt = tag.schritte.filter((x) => x.typ === 'antwort' && x.daten.modus === 'lernen' && istFrei(x.daten.grundart)).length;
   const zeitVorbei = minuten >= bis || fragen >= fragenBis;
   const faellig = zeitVorbei ? [] : pause ? alle.slice(0, Math.max(0, s.pauseWiederholungen + tag.mehr * 20 - wiederholt)) : alle;
@@ -275,7 +298,7 @@ export function plane(l: Lage): Plan {
   const angefangen = paare.filter((p) => begonnen.has(p.schluessel)), weitere = paare.filter((p) => !begonnen.has(p.schluessel)).slice(0, Math.max(0, plaetze));
 
   return {
-    neuesBleibt: neuErlaubt ? 0 : neuDran.length + faehigkeitenDran.length, faellig, nachholen, neu, neueFaehigkeiten, mischung: { eintraege: eingefuehrtHeute.length, faehigkeiten: heuteOffen.length, menge }, paare: zeitVorbei ? angefangen : [...angefangen, ...weitere], paareBleiben: zeitVorbei ? weitere.length : 0, faeden: nurHeute, pause, zeitVorbei,
+    neuesBleibt: neuErlaubt ? 0 : neuDran.length + faehigkeitenDran.length, faellig, nachholen, neu, neueFaehigkeiten, mischung: { eintraege: eingefuehrtHeute.length, faehigkeiten: heuteOffen.length, menge }, paare: zeitVorbei ? angefangen : [...angefangen, ...weitere], paareBleiben: zeitVorbei ? weitere.length : 0, alleFaelligen: alle.length, faeden: nurHeute, pause, zeitVorbei,
   };
 }
 
@@ -291,6 +314,7 @@ export function naechsteAufgabe(l: Lage): Aufgabe | null {
     const e = eintrag(f.eintrag);
     if (f.phase === 'einfuehrung') return einfuehrung(l, e);
     const zweck: Zweck = f.phase === 'frei' ? 'nachfehler' : (f.phase as Zweck);
+    if (f.phase === 'runde') return aufgabe(l, e, f.faehigkeit, 'wiederholung', false, undefined, undefined, { nr: rundenstand(f.runde!).naechste!, ohneWertung: f.runde!.filter((x) => !x.wertung).length });
     return aufgabe(l, e, f.faehigkeit, zweck, f.phase === 'uebung' || f.phase === 'nachfehler', f.meide);
   };
   const gestoppt = (f: Faden) => stand.ausgesetzt(f.eintrag, f.faehigkeit, lerntag) || stand.verschoben(f.eintrag, lerntag);
@@ -334,8 +358,11 @@ export function naechsteAufgabe(l: Lage): Aufgabe | null {
 
 function einfuehrung(l: Lage, e: Eintrag): Aufgabe {
   const faehigkeit = l.inhalt.leitend(e), typ = l.inhalt.typ(l.inhalt.regel(e, faehigkeit)!.neu.einfuehrung!);
-  return { art: 'lernen', zweck: 'einfuehrung', eintrag: e, faehigkeit, typ, kontext: beispiel(l, e) };
+  // Wo Kontexte knapp und zum Üben da sind, verbraucht die Einführung keinen.
+  return { art: 'lernen', zweck: 'einfuehrung', eintrag: e, faehigkeit, typ, kontext: ohneGrenze(l.inhalt, e) ? undefined : beispiel(l, e) };
 }
+
+const ohneGrenze = (inhalt: Inhalt, e: Eintrag): boolean => !!inhalt.regeln.ohneKontextgrenze?.includes(e.art);
 
 /** Beispiel zur Einführung: am besten eines, in dem nur der neue Eintrag unbekannt ist. */
 export function beispiel(l: Lage, e: Eintrag): Kontextstelle | undefined {
@@ -356,13 +383,13 @@ function stelle(l: Lage, k: Eintrag, ziel: Eintrag, luecke: boolean): Kontextste
 }
 
 /** Kontextwahl: erlaubt nach der Regel des Fachs, dann nicht kürzlich gezeigt, dafür ausgesucht, am längsten her. Mit `rnd` irgendein erlaubter. */
-export function waehleKontext(l: Lage, e: Eintrag, luecke: boolean, rnd?: () => number): Kontextstelle | undefined {
-  const { inhalt, stand, lerntag } = l;
-  const hoechstens = stand.gekonnt.has(e.id) ? (inhalt.fach.kontextregel?.hoechstensUnbekannt ?? 0) : (inhalt.regeln.unbekanntVorGekonnt ?? 0);
-  const heute = new Set(stand.tag(lerntag).schritte.flatMap((x) => (x.typ !== 'paarschau' && x.daten.kontext ? [x.daten.kontext] : [])));
+export function waehleKontext(l: Lage, e: Eintrag, luecke: boolean, rnd?: () => number, braucht?: string): Kontextstelle | undefined {
+  const { inhalt, stand, lerntag } = l, frei = ohneGrenze(inhalt, e);
+  const hoechstens = frei ? Infinity : stand.gekonnt.has(e.id) ? (inhalt.fach.kontextregel?.hoechstensUnbekannt ?? 0) : (inhalt.regeln.unbekanntVorGekonnt ?? 0);
+  const heute = new Map(stand.tag(lerntag).schritte.flatMap((x, i) => (x.typ !== 'paarschau' && x.daten.kontext ? [[x.daten.kontext, i] as const] : [])));
   const naechste = new Set(inhalt.reihe.filter((x) => !stand.eingefuehrt.has(x.id)).slice(0, NAECHSTE_IN_REIHE).map((x) => x.id));
   const bewertet = inhalt.kontexteVon(e.id)
-    .filter((k) => rnd || !heute.has(k.id))
+    .filter((k) => (rnd || frei || !heute.has(k.id)) && (!braucht || dreiTexte(k, braucht)))
     .map((k) => stelle(l, k, e, luecke))
     .filter((x): x is Kontextstelle => !!x && (x.eintrag.eigen || x.zahl <= hoechstens))
     .map((x) => {
@@ -370,19 +397,35 @@ export function waehleKontext(l: Lage, e: Eintrag, luecke: boolean, rnd?: () => 
       return { x, frisch: !zuletzt || tageZwischen(zuletzt, lerntag) >= inhalt.start.kontextRuheTage, zuletzt: zuletzt ?? '', nuetzlich: !x.unbekannt || (!!u && (stand.eingefuehrt.has(u) || naechste.has(u))) };
     });
   if (rnd) return mische(bewertet, rnd)[0]?.x;
-  bewertet.sort((a, b) => Number(b.frisch) - Number(a.frisch) || Number(b.x.teil.haupt ?? false) - Number(a.x.teil.haupt ?? false) || Number(b.nuetzlich) - Number(a.nuetzlich)
+  // Heute schon Gezeigtes kommt nur noch einmal, wenn es nichts anderes gibt. Dazu zählen am ersten Tag die Beispiele der Einführung.
+  const gelesen = stand.eingefuehrt.get(e.id) === lerntag ? inhalt.modul.inEinfuehrung?.(e, inhalt) : undefined;
+  const schon = (k: Kontextstelle) => heute.get(k.eintrag.id) ?? (gelesen?.has(k.eintrag.id) ? -1 : -2);
+  bewertet.sort((a, b) => schon(a.x) - schon(b.x) || Number(b.frisch) - Number(a.frisch) || Number(b.x.teil.haupt ?? false) - Number(a.x.teil.haupt ?? false) || (frei ? a.x.zahl - b.x.zahl : 0) || Number(b.nuetzlich) - Number(a.nuetzlich)
     || (a.zuletzt < b.zuletzt ? -1 : a.zuletzt > b.zuletzt ? 1 : a.x.eintrag.id < b.x.eintrag.id ? -1 : 1));
   return bewertet[0]?.x;
 }
+
+const dreiTexte = (k: Eintrag, feld: string): string[] | undefined => { const t = k.fachdaten?.[feld]; return Array.isArray(t) && t.length >= 3 ? (t as string[]).slice(0, 3) : undefined; };
+
+/** Richtige Antwort neben mitgelieferten falschen: die Lücke oder die Übersetzung des Kontexts, sonst die des Eintrags. */
+export const auswahltext = (inhalt: Inhalt, a: Pick<Lernaufgabe, 'eintrag' | 'faehigkeit' | 'typ' | 'kontext'>): string | undefined =>
+  a.typ.falscheAus && a.kontext ? (a.typ.luecke ? a.kontext.teil.text : a.kontext.eintrag.bedeutungen?.[0]?.texte[0]) : inhalt.loesung(a.eintrag, a.faehigkeit)[0];
 
 function typenFuer(regel: Faehigkeitsregel, s: number): string[] {
   return (regel.stufen.find((x) => x.unterS === undefined || s < x.unterS) ?? regel.stufen.at(-1)!).typen;
 }
 
 /** Baut eine Aufgabe; fehlt etwas, was der Typ braucht, kommt sein Ersatztyp. */
-export function aufgabe(l: Lage, e: Eintrag, faehigkeit: string, zweck: Zweck, uebung: boolean, meide?: string, nurTypen?: string[]): Aufgabe {
+export function aufgabe(l: Lage, e: Eintrag, faehigkeit: string, zweck: Zweck, uebung: boolean, meide?: string, nurTypen?: string[], weiter?: { nr: number; ohneWertung: number }): Aufgabe {
   const { inhalt, stand, lerntag } = l, regel = inhalt.regel(e, faehigkeit)!, karte = stand.karten.get(kartenId(e.id, faehigkeit));
   const schritte = stand.tag(lerntag).schritte;
+  const von = !uebung && !nurTypen && (zweck === 'erste' || zweck === 'wiederholung') ? regel.runde : undefined;
+  if (von) {
+    // Die Mischung steht für den Tag fest. Blieb eine Frage ohne Wertung, kommt sie als der nächste Typ.
+    const i = (weiter?.nr ?? 1) - 1, runde = { nr: i + 1, von }, mix = mische(typenFuer(regel, karte?.s ?? 0), zufall(lerntag, e.id, faehigkeit)), rnd = zufall(lerntag, schritte.length, e.id, faehigkeit);
+    const a = baueAufgabe(l, { art: 'lernen', zweck, eintrag: e, faehigkeit, runde }, mix[(i + (weiter?.ohneWertung ?? 0)) % mix.length]!, rnd);
+    if (a) return a;
+  }
   const verlauf = [...schritte].reverse().flatMap((x) => (x.typ === 'antwort' && x.daten.eintrag === e.id && x.daten.faehigkeit === faehigkeit ? [x.daten.typ] : []));
   const typen = nurTypen ?? (uebung ? regel.neu.uebung : zweck === 'erste' || zweck === 'pruefung' ? [regel.neu.erste] : typenFuer(regel, karte?.s ?? 0));
   const frueher = uebung ? verlauf : [...verlauf.filter((t) => typen.includes(t)), ...(karte?.typen ?? [])];
@@ -424,21 +467,22 @@ export function baueAufgabe(l: Lage, basis: Omit<Lernaufgabe, 'typ'>, typId: str
   const a: Lernaufgabe = { ...basis, typ }, braucht = typ.braucht ?? [], s = stand.karten.get(kartenId(e.id, faehigkeit))?.s ?? 0;
   let fehlt = braucht.includes('ton') && (!!l.schalter?.ohneTon || !inhalt.tonVon(e.id));
   if (!fehlt && braucht.includes('kontext')) {
-    a.kontext = waehleKontext(l, e, typ.art === 'luecke', frei ? rnd : undefined);
+    a.kontext = waehleKontext(l, e, typ.art === 'luecke' || !!typ.luecke, frei ? rnd : undefined, typ.falscheAus);
     fehlt = !a.kontext || (!!typ.ersatz && !!o.abwechseln);
   }
   if (!fehlt && braucht.includes('kacheln')) { a.kacheln = inhalt.modul.kacheln?.(e, faehigkeit, rnd) ?? undefined; fehlt = !a.kacheln; }
-  if (!fehlt && typ.art === 'auswahl') { a.angebot = angebot(l, e, faehigkeit, typ, rnd, s) ?? undefined; fehlt = !a.angebot; }
+  if (!fehlt && braucht.includes('form')) { a.form = inhalt.modul.form?.(e, { inhalt, gekonnt: (id) => stand.gekonnt.has(id), bisher: stand.kontextfolge.get(kartenId(e.id, faehigkeit)) ?? [] }, rnd) ?? undefined; fehlt = !a.form; }
+  if (!fehlt && typ.art === 'auswahl') { a.angebot = angebot(l, a, rnd, s) ?? undefined; fehlt = !a.angebot; }
   if (!fehlt) return a;
   return typ.ersatz ? baueAufgabe(l, basis, typ.ersatz, rnd, { ...o, gesehen }) : null;
 }
 
 /** Vier Antworten in gemischter Reihenfolge: Eintrag-IDs, bei mitgelieferten falschen Antworten Texte. */
-function angebot(l: Lage, e: Eintrag, faehigkeit: string, typ: Aufgabentyp, rnd: () => number, s: number): string[] | null {
+function angebot(l: Lage, a: Lernaufgabe, rnd: () => number, s: number): string[] | null {
+  const { eintrag: e, faehigkeit, typ } = a;
   if (typ.braucht?.includes('falscheTexte')) {
-    const texte = e.fachdaten?.falscheAntworten;
-    if (!Array.isArray(texte) || texte.length < 3) return null;
-    return mische([l.inhalt.loesung(e, faehigkeit)[0]!, ...(texte as string[]).slice(0, 3)], rnd);
+    const texte = typ.falscheAus ? a.kontext && dreiTexte(a.kontext.eintrag, typ.falscheAus) : dreiTexte(e, 'falscheAntworten'), richtig = auswahltext(l.inhalt, a);
+    return texte && richtig ? mische([richtig, ...texte], rnd) : null;
   }
   const partner = [...l.stand.paare.values()].filter((p) => p.aktivSeit && !p.beendet && (p.a === e.id || p.b === e.id)).map((p) => (p.a === e.id ? p.b : p.a));
   const falsch = l.inhalt.falscheAntworten(e, faehigkeit, { eingefuehrt: (id) => l.stand.eingefuehrt.has(id), partner, aehnlichErlaubt: s >= 3, rnd });

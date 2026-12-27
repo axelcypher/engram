@@ -19,13 +19,17 @@ export interface Uebungswahl {
 
 /** So oft kommt ein Eintrag höchstens in einer Runde vor. */
 const JE_EINTRAG = 3;
+/** Wo eine Art eigene Übungssätze hat, trägt ein Eintrag mehr Fragen, jede mit einem anderen Satz oder Wort. */
+const JE_EINTRAG_MIT_SAETZEN = 10;
 
 export const uebungsart = (faehigkeit: string, typ: string): string => `${faehigkeit}|${typ}`;
 
 /** Alle Aufgabentypen eines Fachs, geordnet nach Fähigkeit. */
 export function uebungsarten(inhalt: Inhalt): { faehigkeit: string; typen: string[] }[] {
   const je = new Map<string, Set<string>>();
+  const gibt = new Set(inhalt.fach.arten.flatMap((a) => a.faehigkeiten.map((f) => `${a.art}|${f.id}`)));
   for (const r of inhalt.regeln.faehigkeiten) {
+    if (!gibt.has(`${r.art}|${r.faehigkeit}`)) continue;
     const s = je.get(r.faehigkeit) ?? new Set<string>();
     for (const t of [...r.neu.uebung, r.neu.erste, ...r.stufen.flatMap((x) => x.typen)]) s.add(t);
     je.set(r.faehigkeit, s);
@@ -72,14 +76,15 @@ export function uebungsrunde(ganz: Lage, w: Uebungswahl, eintraege: readonly Ein
       const alle = new Set([...regel.neu.uebung, regel.neu.erste, ...regel.stufen.flatMap((s) => s.typen)]);
       return [...alle].filter((t) => !w.typen || w.typen.has(uebungsart(f.id, t))).map((t) => ({ f: f.id, t, alle }));
     });
-    return { e, wege: mische(wege, rnd), da: new Set<string>() };
+    const viele = !!inhalt.regeln.ohneKontextgrenze?.includes(e.art);
+    return { e, viele, wege: viele ? Array.from({ length: JE_EINTRAG_MIT_SAETZEN }, () => mische(wege, rnd)).flat() : mische(wege, rnd), da: new Set<string>() };
   });
-  for (let reihe = offen; reihe.length && aus.length < anzahl; reihe = reihe.filter((x) => x.wege.length && x.da.size < JE_EINTRAG)) {
+  for (let reihe = offen; reihe.length && aus.length < anzahl; reihe = reihe.filter((x) => x.wege.length && x.da.size < (x.viele ? JE_EINTRAG_MIT_SAETZEN : JE_EINTRAG))) {
     for (const x of reihe) {
       while (x.wege.length) {
         const { f, t, alle } = x.wege.pop()!, a = baueAufgabe(l, { art: 'lernen', zweck: 'frei', eintrag: x.e, faehigkeit: f }, t, rnd);
         // Der Ersatz für etwas Fehlendes darf nichts sein, was selbst zur Wahl stand
-        const k = a && uebungsart(f, a.typ.id);
+        const k = a && uebungsart(f, a.typ.id) + (x.viele ? `|${a.form?.wort ?? a.kontext?.eintrag.id ?? ''}` : '');
         if (!a || !k || x.da.has(k) || (a.typ.id !== t && a.typ.id !== inhalt.typ(t).ohneTippen && alle.has(a.typ.id))) continue;
         x.da.add(k);
         aus.push(a);
@@ -105,12 +110,13 @@ export interface Merkfrage {
   kontext?: { eintrag: string; teil: number; unbekannt: number; luecke: boolean; zahl: number };
   angebot?: string[];
   kacheln?: Lernaufgabe['kacheln'];
+  form?: Lernaufgabe['form'];
 }
 
 export function verpacke(a: Lernaufgabe): Merkfrage {
   const k = a.kontext, stelle = (t?: Kontextstelle['teil']) => (t ? (k!.eintrag.teile ?? []).indexOf(t) : -1);
   return {
-    eintrag: a.eintrag.id, faehigkeit: a.faehigkeit, typ: a.typ.id, angebot: a.angebot, kacheln: a.kacheln,
+    eintrag: a.eintrag.id, faehigkeit: a.faehigkeit, typ: a.typ.id, angebot: a.angebot, kacheln: a.kacheln, form: a.form,
     kontext: k && { eintrag: k.eintrag.id, teil: stelle(k.teil), unbekannt: stelle(k.unbekannt), luecke: k.luecke, zahl: k.zahl },
   };
 }
@@ -131,6 +137,7 @@ export function entpacke(inhalt: Inhalt, m: Merkfrage): Lernaufgabe | undefined 
     if (!typ.braucht?.includes('falscheTexte') && !m.angebot.every(da)) return undefined;
     a.angebot = m.angebot;
   }
+  if (m.form) { if (!da(m.form.wort)) return undefined; a.form = m.form; }
   if (m.kacheln) a.kacheln = m.kacheln;
   return a;
 }
