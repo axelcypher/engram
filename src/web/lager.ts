@@ -1,10 +1,11 @@
-import { bereicheVon, bereichsfeld, sicht } from '../core/bereiche.ts';
+import { bereicheVon, bereichsfeld, inSchleife, sicht } from '../core/bereiche.ts';
 import { Inhalt } from '../core/inhalt.ts';
 import { kartenId, Lernstand, ordne, ueberlagerungAus } from '../core/lernstand.ts';
 import { type Aufgabe, type Lage, mengen, naechsteAufgabe, neueEintraege, type Schalter } from '../core/sitzung.ts';
 import { STARTWERTE } from '../core/startwerte.ts';
 import { lerntagVon, tagPlus } from '../core/tag.ts';
 import { type Bereichsziel, fragenFuer, heute, restminuten, teileAuf, teileBereiche } from '../core/tagesziel.ts';
+import { aufbau, grundlageSitzt, gruppen, mitglieder, naechsteLektion } from '../core/schleife.ts';
 import type { Neu } from '../core/eigen.ts';
 import type { BereichDeklaration, Ereignis, Ereignistyp, Medium, Paket } from '../core/types.ts';
 import { modulFuer } from '../subjects/index.ts';
@@ -176,6 +177,21 @@ export class Lager {
 
   /** Lernbereiche eines Fachs; leer, wenn es als Ganzes gelernt wird. */
   bereiche = (fach = this.fach): BereichDeklaration[] => { const f = this.je.get(fach); return f ? bereicheVon(f.inhalt) : []; };
+  /** Der Bereich, in dem in einer Schleife gelernt wird. */
+  kreis = (fach = this.fach): BereichDeklaration | undefined => this.bereiche(fach).find((b) => inSchleife(this.je.get(fach)!.inhalt, b));
+  /** Die Bereiche, die nach Tagesplan lernen und gemeinsam in Listen, Graph und freiem Üben stehen. */
+  planbereiche = (fach = this.fach): BereichDeklaration[] => { const k = this.kreis(fach); return this.bereiche(fach).filter((b) => b !== k); };
+  /** Der Reihe nach für „Heute“: Womit man anfängt, steht oben, solange es noch nicht sitzt. */
+  einstiege(fach = this.fach): BereichDeklaration[] {
+    const k = this.kreis(fach);
+    return k && !grundlageSitzt(this.lage(fach, k.id)) ? [k, ...this.planbereiche(fach)] : this.bereiche(fach);
+  }
+  /** Welche Gruppe der Schleife gerade gelernt wird, zu Beginn die erste. */
+  get gruppe(): string {
+    const k = this.kreis(), alle = k ? gruppen(this.je.get(this.fach)!.inhalt) : [], w = k && this.bereichswert<string>(this.fach, k, 'gruppe');
+    return alle.find((g) => g === w) ?? alle[0] ?? '';
+  }
+  waehleGruppe(g: string): void { const k = this.kreis(); if (k && g !== this.gruppe) void this.schreibe('setze', { bereich: 'fach', id: this.fach, feld: bereichsfeld(k, 'gruppe'), wert: g }); }
   bereichswert<T>(fach: string, b: BereichDeklaration, feld: string): T | undefined { return this.fachwert<T>(fach, bereichsfeld(b, feld)); }
 
   /** Pausiert, im Ganzen oder in jedem einzelnen Bereich. */
@@ -387,6 +403,11 @@ export class Lager {
       const ids = new Set([...stand.karten.values()].filter((k) => k.faellig <= bis).map((k) => k.eintrag));
       for (const id of stand.eingefuehrt.keys()) if (inhalt.eintrag(id) && inhalt.faehigkeiten(inhalt.eintrag(id)!).some((f) => !stand.karten.has(kartenId(id, f.id)))) ids.add(id);
       for (const e of neueEintraege(l, mengen(l, 0).eintraege * inhalt.start.vorratTage, [])) ids.add(e.id);
+      // In der Schleife kommt nach der Lektion gleich die nächste
+      if (inhalt.schleifenreihe.length) for (const g of gruppen(inhalt)) {
+        const x = naechsteLektion(l, g), alle = aufbau(inhalt, g), i = x ? alle.lektionen.indexOf(x) : -1;
+        for (const y of i < 0 ? [] : alle.lektionen.slice(i, i + 2)) { for (const e of mitglieder(inhalt, y)) ids.add(e.id); for (const w of alle.worte) if (w.lektion === y.id) ids.add(w.wort.id); }
+      }
       for (const id of ids) { nimm(inhalt.tonVon(id)); for (const k of inhalt.kontexteVon(id)) nimm(inhalt.tonVon(k.id)); }
     }
     return [...aus];

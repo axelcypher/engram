@@ -52,7 +52,7 @@ const inhaltIn = (inhalt: Inhalt, b: BereichDeklaration): Inhalt => merke(inhalt
 /** Zu welchem Bereich ein Schritt zählt. Ein Paar gehört dorthin, wo seine Einträge gelernt werden; Unbekanntes zum Hauptbereich. */
 export function bereichDes(inhalt: Inhalt, s: Schritt): string | undefined {
   // Ein ganzes Wort in der Schleife übt die Einträge darin, nicht die Vokabel
-  if (s.typ === 'antwort' && s.daten.modus === 'schleife') return bereicheVon(inhalt).find((b) => inSchleife(inhalt, b))?.id;
+  if (s.typ === 'antwort' && (s.daten.modus === 'schleife' || s.daten.typ === inhalt.schleife?.typen.wort)) return bereicheVon(inhalt).find((b) => inSchleife(inhalt, b))?.id;
   const paar = s.typ === 'paarschau' || (s.typ === 'antwort' && s.daten.modus === 'paar');
   const e = inhalt.eintrag(paar ? (s.daten as { paar?: string }).paar?.split('~')[0] ?? '' : (s.daten as { eintrag: string }).eintrag);
   return (e && inhalt.bereichVon(e, s.typ === 'antwort' && !paar ? s.daten.faehigkeit : inhalt.leitend(e))) ?? bereicheVon(inhalt).find((b) => b.haupt)?.id;

@@ -79,7 +79,7 @@ export function Ueben({ lager, dunkel, setInRunde, heim, zumEintrag }: { lager: 
 }
 
 function Auswahl({ lager, filter, beginne, weiter }: { lager: Lager; filter?: Listenfilter; beginne: (a: Lernaufgabe[]) => void; weiter?: { nr: number; von: number; los: () => void } }) {
-  const l = lager.lage(), { inhalt, stand, lerntag } = l, fach = inhalt.fach.id, d = darstellungFuer(fach), bereiche = lager.bereiche();
+  const l = lager.lage(), { inhalt, stand, lerntag } = l, fach = inhalt.fach.id, d = darstellungFuer(fach), bereiche = lager.planbereiche();
   const [bereich, setBereich] = useState<string | undefined>(filter ? filter.bereich : bereiche.find((b) => b.haupt)?.id), teil = sicht(l, bereich).inhalt, arten = useMemo(() => uebungsarten(teil), [teil]);
   const alt = useMemo(() => lies(fach), []), ausListe = filter && gesetzt(filter) ? filter : undefined;
   const [quelle, setQuelle] = useState<Quelle>(!ausListe ? 'alles' : nur(ausListe, 'thema') ? 'thema' : nur(ausListe, 'schwierig') ? 'schwierig' : 'liste');

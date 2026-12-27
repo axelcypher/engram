@@ -1,3 +1,4 @@
+import type { Schleifenbild } from '../../core/bild.ts';
 import type { Fachmodul } from '../../core/modul.ts';
 import type { Pruefregel, Soll } from '../../core/pruefung.ts';
 import type { Aufgabentyp, Eintrag, Faehigkeitsregel, Paket, Schleifenregel } from '../../core/types.ts';
@@ -142,3 +143,42 @@ export function pruefeDaten(p: Paket): string[] {
   }
   return f;
 }
+
+const SPALTEN = [...'aiueo'];
+
+/** Aufbau und Beschriftung für die Oberfläche. */
+export const schleifenbild: Schleifenbild = {
+  lang: 'ja',
+  gruppen: { hiragana: 'Hiragana', katakana: 'Katakana' },
+  eingabe: 'Lesung in Rōmaji',
+  gegenstueck: 'andere_schrift',
+  laut: (e) => (fd(e).nurImWort ? undefined : fd(e).lesungen?.[0]),
+  wort: (wort, aus) => {
+    const laut = (i: number): string => {
+      const e = aus[i], l = e && fd(e).lesungen?.[0];
+      if (!e || !l) return '';
+      if (/[っッ]/.test(e.titel!)) return /^ch/.test(laut(i + 1)) ? 't' : laut(i + 1).charAt(0);
+      if (e.titel === 'ー') return laut(i - 1).slice(-1);
+      return l === 'n' && /^[aiueoy]/.test(laut(i + 1)) ? "n'" : l;
+    };
+    const schreibung = wort.titel?.replace(/[〜～\s]/g, '');
+    return {
+      silben: aus.map((e, i) => ({ id: e.id, text: e.titel!, laut: laut(i) })), neben: schreibung !== aus.map((e) => e.titel).join('') ? schreibung : undefined,
+      text: (wort.bedeutungen ?? []).map((b) => b.texte.join(', ')).join('; '), klasse: { verb: 'a-verb', adjektiv: 'a-adj' }[String(wort.fachdaten?.wortart ?? '')] ?? (wort.art === 'phrase' ? 'a-phrase' : 'a-wort'),
+    };
+  },
+  tafel: (reihe) => {
+    const spalte = reihe.map((e) => (fd(e).nurImWort ? -1 : SPALTEN.indexOf(fd(e).lesungen?.[0]?.slice(-1) ?? ''))), zeilen: (Eintrag | undefined)[][] = [];
+    let vorher = 9;
+    reihe.forEach((e, i) => {
+      const s = spalte[i]!;
+      if (s <= vorher) zeilen.push([]);
+      zeilen.at(-1)![Math.max(0, s)] = e;
+      vorher = s < 0 ? 9 : s;
+    });
+    // Lauter halb leere Zeilen sind keine Tafel
+    if (zeilen.length * 2 > reihe.length) return { zeilen: [reihe] };
+    const breit = Math.max(...zeilen.map((z) => z.length)), spalten = SPALTEN.map((_, i) => i).filter((i) => i < breit && zeilen.some((z) => z[i]));
+    return { spalten: spalten.map((i) => SPALTEN[i]!), zeilen: zeilen.map((z) => spalten.map((i) => z[i])) };
+  },
+};

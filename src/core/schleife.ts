@@ -225,7 +225,7 @@ export function naechsteInSchleife(l: Lage, w: Schleifenwahl, s: Schleifenstand 
 }
 
 /** Mit „Ohne Tippen“ der Typ zum Aufdecken. */
-function tippbar(l: Lage, id: string): Aufgabentyp {
+export function tippbar(l: Lage, id: string): Aufgabentyp {
   const t = l.inhalt.typ(id);
   return l.schalter?.ohneTippen && t.ohneTippen ? { ...t, art: 'aufdecken' } : t;
 }

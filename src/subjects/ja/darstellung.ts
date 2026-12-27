@@ -5,6 +5,7 @@ import { beispiel, type Kontextstelle, type Lage } from '../../core/sitzung.ts';
 import type { Eintrag, Teil } from '../../core/types.ts';
 import { type Ruby, teilLesung } from './index.ts';
 import { formen, furigana, themendaten, uebungsdaten, vorgabeText, wortdaten } from './grammatik.ts';
+import { schleifenbild } from './schrift.ts';
 import { angleichen, langeVokale } from './kana.ts';
 
 const NAMEN: Record<string, string> = {
@@ -22,7 +23,7 @@ const bedeutung = (e: Eintrag, sinn?: number) => (e.bedeutungen ?? []).filter((b
 const schreibung = (e: Eintrag) => (e.titel && e.titel !== lesung(e) ? e.titel : undefined);
 
 /** Farben nach Wortart: Verben rot, Adjektive grün, alle anderen Wörter violett, Phrasen magenta. */
-const NACH_ART: Record<string, string> = { phrase: 'a-phrase', kanji: 'a-kanji', satz: 'a-satz', uebung: 'a-satz', grammatik: 'a-gram', thema: 'a-thema' };
+const NACH_ART: Record<string, string> = { phrase: 'a-phrase', kanji: 'a-kanji', satz: 'a-satz', uebung: 'a-satz', grammatik: 'a-gram', thema: 'a-thema', zeichen: 'a-kanji' };
 const klasse = (e: Eintrag) => (NACH_ART[e.art] ?? { verb: 'a-verb', adjektiv: 'a-adj' }[fd(e).wortart ?? ''] ?? 'a-wort');
 
 const zeichenVon = (t: Teil, ohneLesung: boolean): Zeichen[] =>
@@ -216,12 +217,13 @@ function bild(a: Parameters<Darstellung['bild']>[0], bildlage: Bildlage): Bild {
 }
 
 export const darstellung: Darstellung = {
+  schleife: schleifenbild,
   einheit: ['Wort', 'Wörter'],
-  einheiten: { grammatik: ['Thema', 'Themen'] },
+  einheiten: { grammatik: ['Thema', 'Themen'], zeichen: ['Zeichen', 'Zeichen'] },
   eigenes: 'Eigenes Wort',
   erstmals: { anwenden: 'Erstmals selbst anwenden', abrufen: 'Erstmals auf Japanisch antworten', kanji_lesen: 'Erstmals Kanji lesen' },
   zusatz: { text: '言の葉', lang: 'ja' },
-  faehigkeiten: { verstehen: 'Verstehen', abrufen: 'Auf Japanisch antworten', kanji_lesen: 'Kanji lesen', erkennen: 'Erkennen', anwenden: 'Anwenden' },
+  faehigkeiten: { lesen: 'Lesen', verstehen: 'Verstehen', abrufen: 'Auf Japanisch antworten', kanji_lesen: 'Kanji lesen', erkennen: 'Erkennen', anwenden: 'Anwenden' },
   faehigkeitenKurz: { abrufen: 'Japanisch', kanji_lesen: 'Kanji' },
   typen: {
     'MC-HOER': 'Bedeutung auswählen', 'MC-JP': 'Japanisches Wort auswählen', 'MC-LES': 'Lesung im Satz auswählen', 'MC-LES-WORT': 'Lesung auswählen', KACHELN: 'Aus Kacheln legen',
@@ -229,6 +231,7 @@ export const darstellung: Darstellung = {
     'TIPP-LES': 'Lesung tippen', 'TIPP-LES-SATZ': 'Lesung im Satz tippen', AUFDECKEN: 'Selbst beurteilen',
     'MC-GR': 'Übersetzung auswählen', 'SATZ-GR': 'Satz verstehen', 'MC-LUECKE-GR': 'Form für die Lücke auswählen', 'LUECKE-GR': 'Form in die Lücke tippen', 'LUECKE-GR-AUF': 'Lücke selbst beurteilen',
     FORM: 'Form bilden', 'FORM-AUF': 'Form selbst beurteilen', 'THEMA-GR': 'Thema selbst beurteilen',
+    'TIPP-KANA': 'Zeichen lesen', 'HOER-KANA': 'Zeichen nach Gehör auswählen', 'WORT-KANA': 'Wort lesen', 'KANA-AUF': 'Zeichen selbst beurteilen',
   },
   aussprache,
   verstaendlich: 'Verständliche Sätze',
@@ -264,6 +267,7 @@ export const darstellung: Darstellung = {
     const e = l.inhalt.eintrag(id);
     if (!e) return { klasse: 'a-wort', titel: id, text: '' };
     if (e.art === 'grammatik') return { klasse: 'a-gram', titel: e.titel ?? '', text: reinerText(themendaten(e).kurzantwort ?? []), satz: true };
+    if (e.art === 'zeichen') return { klasse: klasse(e), titel: e.titel ?? '', lang: 'ja', text: schleifenbild.laut(e) ?? 'nur im Wort', ton: l.inhalt.tonVon(e.id) ? e.id : undefined };
     if (e.art === 'thema') return { klasse: klasse(e), titel: e.titel ?? '', text: '' };
     return { klasse: klasse(e), titel: e.titel ?? (e.teile ?? []).map((t) => t.text).join(''), lang: 'ja', neben: e.art === 'wort' && schreibung(e) ? lesung(e) : undefined, text: bedeutung(e), ton: l.inhalt.tonVon(e.id) ? e.id : undefined };
   },

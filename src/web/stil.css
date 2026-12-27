@@ -687,7 +687,7 @@ h2 {
   width: 124px;
   height: 124px;
 }
-.tagring svg {
+.tagring > svg {
   display: block;
 }
 .tagring p {
@@ -2226,7 +2226,7 @@ hr.oben {
     width: 96px;
     height: 96px;
   }
-  .tagring svg {
+  .tagring > svg {
     width: 96px;
     height: 96px;
   }
@@ -2481,4 +2481,691 @@ hr.oben {
 }
 .lzahl .link {
   white-space: nowrap;
+}
+
+/* Lernen in der Schleife */
+.schleife::before {
+  content: none;
+}
+.body .zmitte > *,
+.body .zmeldung > * {
+  order: 0;
+}
+.schleife .fuss .link {
+  color: var(--mute);
+  min-height: 40px;
+}
+.zkopf {
+  gap: 14px;
+}
+.zstand {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.zleiste {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+.zname {
+  color: var(--mute);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.zreihe {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 11px;
+  max-width: 460px;
+}
+.zreihe > span {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  font-size: 14.5px;
+  line-height: 1.2;
+}
+.szeichen {
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+  height: 3px;
+  width: 20px;
+}
+.szeichen i {
+  flex: 1;
+  border-radius: 2px;
+  background: var(--kante);
+}
+.s-neu .szeichen i,
+.szeichen.s-neu i {
+  opacity: 0.55;
+}
+.szeichen.s-arbeit .an {
+  background: var(--z-arbeit);
+}
+.szeichen.s-sitzt .an,
+.szeichen.s-gekonnt i {
+  background: var(--z-gekonnt);
+}
+.zmitte {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 560px;
+  text-align: center;
+}
+.zmitte.breit {
+  max-width: 748px;
+}
+.zspur {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  min-height: 26px;
+  margin: 0 0 clamp(4px, 2.4vh, 26px);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.zspur > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+.zspur > span:not(.jetzt) {
+  background: none;
+  color: var(--mute);
+}
+.zspur svg {
+  width: 11px;
+  height: 11px;
+  flex: none;
+}
+.zspur .m-ja:not(.jetzt) svg {
+  color: var(--z-gekonnt);
+}
+.zspur .m-nein:not(.jetzt) svg {
+  color: var(--z-arbeit);
+}
+.zspur b {
+  font-weight: 600;
+  font-size: 14px;
+}
+.zspur .jetzt {
+  animation: zspur 0.25s ease-out;
+}
+@keyframes zspur {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}
+.zlab {
+  margin: 0;
+}
+.zgross {
+  font:
+    500 clamp(96px, 22vh, 168px)/1.18 "Noto Sans JP Variable",
+    sans-serif;
+  letter-spacing: -0.02em;
+  margin: 0;
+  outline: 0;
+}
+.zgross.wort {
+  font-size: clamp(38px, 9cqw, 68px);
+  line-height: 1.3;
+  letter-spacing: 0;
+  min-height: 1.9em;
+  padding-top: 0.35em;
+}
+.zgross.wort[class*="a-"] {
+  color: var(--o);
+}
+.silben {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.silben > span {
+  display: grid;
+  justify-items: center;
+}
+.silben i {
+  font:
+    500 15px/1.3 "Inter Variable",
+    sans-serif;
+  color: var(--mute);
+}
+.silben .ab,
+.silben .ab i {
+  color: #b92727;
+}
+.dunkel .silben .ab,
+.dunkel .silben .ab i {
+  color: #ff9a9c;
+}
+.zlaut {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 44px;
+  margin: 0;
+  font-size: 27px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.zlaut kbd {
+  margin: 0;
+}
+.zlaut small {
+  color: var(--mute);
+  font-size: 15px;
+  font-weight: 400;
+}
+.zsinn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 14px;
+  min-height: 44px;
+  margin: 4px 0 0;
+  font-size: 17px;
+}
+.zmerk {
+  max-width: 44ch;
+  margin: 12px 0 0;
+  text-wrap: balance;
+  font-size: 15.5px;
+}
+.zfeld {
+  width: min(300px, 86%);
+  margin-top: 10px;
+}
+.zmitte > .eingabe {
+  margin-top: 14px;
+}
+.zfeld input {
+  border-bottom-color: var(--kante);
+  font-size: 24px;
+}
+.zfeld input:focus {
+  border-bottom-color: var(--acc);
+  box-shadow: none;
+}
+.zfeld.nach input {
+  border-bottom-color: var(--z-arbeit);
+}
+.zfeld.gut input {
+  border-bottom-color: var(--z-gekonnt);
+}
+.erwartet .m-ja,
+.zdeine span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 9px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+.zdeine {
+  margin: 12px 0 0;
+}
+.zab {
+  display: grid;
+  gap: 8px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+.zab li {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+.zab b {
+  font-size: 22px;
+}
+.zab strong {
+  margin-right: 10px;
+}
+.zpaar {
+  width: 100%;
+  margin-top: 22px;
+  text-align: left;
+}
+.zpaar .lab {
+  margin: 0;
+}
+.zz {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+.zz b {
+  font-size: 64px;
+  line-height: 1.25;
+  font-weight: 500;
+}
+.breit .zz b {
+  font-size: clamp(76px, 15cqw, 124px);
+}
+.zpaar .zmerk {
+  margin-top: 4px;
+}
+.zhoer {
+  margin: 18px 0 0;
+}
+.zwahl {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  width: 100%;
+  margin-top: 30px;
+  border-block: 1px solid var(--line);
+}
+.zwahl.w2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+.zwahl button {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 20px 4px 16px;
+  text-align: center;
+}
+.zwahl button + button {
+  border-left: 1px solid var(--line);
+}
+.zwahl b {
+  font-size: clamp(38px, 9cqw, 62px);
+  font-weight: 500;
+  line-height: 1.25;
+}
+.zwahl small {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.zwahl kbd {
+  margin: 0;
+}
+.zwahl button:not(:disabled):hover {
+  background: var(--feld);
+}
+.zwahl .aus {
+  opacity: 0.45;
+}
+.zwahl .ja {
+  background: color-mix(in srgb, var(--z-gekonnt) 16%, transparent);
+}
+.zwahl .nein {
+  background: color-mix(in srgb, #e5484d 16%, transparent);
+}
+.zmeldung {
+  padding-top: clamp(10px, 7vh, 70px);
+  max-width: 620px;
+}
+.zmeldung.breit {
+  max-width: 748px;
+}
+.zneue {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin: 18px 0 14px;
+  font-size: 34px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.zneue > span {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.zneue .szeichen {
+  width: 28px;
+}
+.zerkl {
+  max-width: 60ch;
+  font-size: 16.5px;
+  line-height: 1.6;
+}
+/* Übersicht der Zeichen */
+.zeichen {
+  max-width: 1180px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 0 44px;
+}
+.zeichen header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+  margin-bottom: 12px;
+}
+.zeichen .leiste {
+  margin-bottom: 0;
+}
+.zeichen .leiste b {
+  color: var(--ink);
+}
+.zeichen .knoepfe {
+  margin-top: 18px;
+}
+.zstand2 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin: 18px 0 0;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+  color: var(--mute);
+  font-size: 13px;
+}
+.zstand2 li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.zstand2 b {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.tafeln h3 {
+  margin: 26px 0 4px;
+  font-size: 14px;
+}
+.tafel {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.tafel th {
+  color: var(--mute);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 2px 0 4px;
+}
+.tafel td {
+  padding: 0;
+  text-align: center;
+  border-top: 1px solid var(--line);
+}
+.tafel td > * {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  width: 100%;
+  padding: 8px 2px 9px;
+}
+.tafel td > b {
+  opacity: 0.18;
+}
+.tafel b {
+  font-size: 25px;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.tafel small {
+  color: var(--mute);
+  font-size: 12px;
+  line-height: 1.3;
+  min-height: 16px;
+}
+.tafel .szeichen {
+  margin-top: 4px;
+}
+.tafel .s-erg .szeichen {
+  height: 18px;
+  align-items: center;
+  border-radius: 5px;
+}
+.tafel .s-neu b {
+  color: var(--mute);
+}
+.tafel button {
+  border-radius: 7px;
+}
+.tafel button:hover {
+  background: var(--feld);
+}
+.tafel button[aria-pressed="true"] {
+  background: var(--accweich);
+  box-shadow: inset 0 0 0 1.5px var(--acc);
+}
+.tafel.lose tr {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+}
+.zlektionen {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.zlektionen li {
+  border-top: 1px solid var(--line);
+  padding: 4px 0;
+}
+.zlektionen li > button:first-child {
+  display: grid;
+  grid-template: "titel tun" "bahn zahl" / minmax(0, 1fr) 62px;
+  align-items: center;
+  gap: 5px 12px;
+  width: 100%;
+  padding: 7px 6px;
+  border-radius: 7px;
+  text-align: left;
+}
+.zlektionen li > button:first-child:hover {
+  background: var(--feld);
+}
+.ztitel {
+  grid-area: titel;
+  font-size: 14px;
+  font-weight: 600;
+}
+.ztitel small {
+  margin-left: 10px;
+  color: var(--mute);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+.ztun {
+  grid-area: tun;
+  justify-self: end;
+  color: var(--mute);
+}
+.dran .ztun {
+  color: var(--acc);
+  font-weight: 600;
+}
+.zbahn {
+  grid-area: bahn;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.zbahn i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--z-gekonnt);
+}
+.zzahl {
+  grid-area: zahl;
+  justify-self: end;
+  color: var(--mute);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.zlektionen .link {
+  margin-left: 6px;
+  min-height: 28px;
+  font-size: 12.5px;
+}
+.zseite {
+  position: sticky;
+  top: 20px;
+}
+.neben2 .zgross {
+  display: block;
+  margin: 6px 0 0;
+  font-size: 118px;
+}
+.zseite .zlaut {
+  justify-content: flex-start;
+}
+.zseite h3 {
+  margin: 22px 0 6px;
+  font-size: 13px;
+}
+.zzustand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 4px 0 0;
+}
+.zzustand small {
+  color: var(--mute);
+}
+.zkacheln {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin: 0;
+}
+.zkacheln button {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 40px;
+  padding: 2px 10px 2px 0;
+  text-decoration: underline;
+  text-decoration-color: var(--kante);
+  text-underline-offset: 4px;
+}
+.zkacheln b {
+  font-size: 24px;
+  font-weight: 500;
+}
+.zworte {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.zworte li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.zworte b {
+  font-size: 17px;
+  font-weight: 500;
+}
+.zworte mark {
+  background: none;
+  color: var(--acc);
+}
+.zworte small {
+  display: block;
+  color: var(--mute);
+}
+.zring {
+  font-size: 24px;
+  color: var(--ink);
+}
+@container (max-width: 1020px) {
+  .zeichen {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 760px;
+  }
+  .zeichen.offen .zhaupt {
+    display: none;
+  }
+  .zeichen.offen .zneben {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    font-size: 15px;
+  }
+  .zseite {
+    position: static;
+  }
+}
+@container (max-width: 560px) {
+  .zname {
+    display: none;
+  }
+  .zreihe {
+    gap: 3px 8px;
+  }
+  .zreihe > span {
+    font-size: 13px;
+  }
+  .szeichen {
+    width: 16px;
+  }
+  .zpaar {
+    gap: 16px;
+  }
+  .paar.zpaar > div + div {
+    padding-left: 16px;
+  }
+  .zz {
+    gap: 9px;
+  }
+  .zz b,
+  .breit .zz b {
+    font-size: 54px;
+  }
+  .zspur > span:not(.jetzt) {
+    padding: 2px 4px;
+  }
+}
+@media (max-height: 480px) {
+  .zspur {
+    margin: 0;
+    min-height: 22px;
+  }
+  .zlab {
+    display: none;
+  }
+  .zgross {
+    font-size: 74px;
+    line-height: 1.1;
+  }
+  .zgross.wort {
+    padding: 0;
+    min-height: 1.4em;
+  }
+  .zlaut {
+    min-height: 32px;
+    font-size: 21px;
+  }
+  .zlaut.zu {
+    display: none;
+  }
 }

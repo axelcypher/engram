@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { inSchleife } from '../core/bereiche.ts';
 import { anteil, aufgabentypen, bestand, lernzeit, MINDESTENS, MINDESTENS_TYP, oftFalsch, rat, schluessel, schwierige, trefferquote, type Typwert, verstaendlich, verwechslungen, vorschau, ZEITRAUM, zusammen } from '../core/statistik.ts';
 import { tagPlus, tageZwischen } from '../core/tag.ts';
 import { heute } from '../core/tagesziel.ts';
@@ -73,7 +74,7 @@ export function Statistik({ lager, zumEintrag: oeffneEintrag, einstellungen: zuE
   const rest = b0 || !alle.length ? heute(l) : undefined, p = rest ?? { ...lager.rest(), faellig: [] }, getan = stand.tag(lerntag).schritte.length, v = vorschau(l), summe = v.rueckstand + v.tage.reduce((n, t) => n + t.anzahl, 0), minuten = Math.max(1, Math.round(p.minuten)), uebrig = rest ? nichtMehrHeute(rest) : '';
   const pausiert = (aktiv.length > 1 && !!lager.fachwert<boolean>(lager.fach, 'pausiert')) || (!!b0 && !!lager.bereichswert<boolean>(lager.fach, b0, 'pausiert')), faellig = p.faellig.length, ziel = Math.round(lager.zeitziel(undefined, lager.blick)), zeiten = lernzeit(stand), quoten = trefferquote(l), r = rest && rat(l, { ziel, pausiert }, v, quoten, zeiten);
   const menge = <button type="button" class="link" data-von="menge" onClick={einstellungen}>Menge ändern</button>, genug = zusammen(quoten.values()).gesamt >= MINDESTENS;
-  const letzter = b.verlauf.at(-1)!, jetzt = [...zeiten].filter(([t]) => tageZwischen(t, lerntag) < ZEITRAUM), paare = verwechslungen(l), schwer = schwierige(l).length, saetze = d.verstaendlich ? verstaendlich(inhalt, stand)[0] : undefined, typ = schwaechster(aufgabentypen(l));
+  const letzter = b.verlauf.at(-1)!, jetzt = [...zeiten].filter(([t]) => tageZwischen(t, lerntag) < ZEITRAUM), paare = verwechslungen(l), schwer = schwierige(l).length, saetze = d.verstaendlich && !inSchleife(inhalt) ? verstaendlich(inhalt, stand)[0] : undefined, typ = schwaechster(aufgabentypen(l));
   const tiefer: [Teil, Bildname, string][] = [
     ['schwierig', 'berg', schwer ? zahl(schwer) : 'keine'],
     ['verwechslungen', 'paar', paare.aktiv.length ? `${zahl(paare.aktiv.length)} ${mehrzahl(paare.aktiv.length, ['Paar', 'Paare'])} in Übung` : 'keine in Übung'],

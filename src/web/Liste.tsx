@@ -23,7 +23,7 @@ const PORTION = 120;
 
 /** Alle lernbaren Einträge eines Fachs mit Suche und Auswahl, daneben die Seite des gewählten Eintrags. */
 export function Liste({ lager, ueben, imGraph }: { lager: Lager; ueben: (f: Listenfilter) => void; imGraph: (id: string) => void }) {
-  const lage = lager.lage(), { inhalt, stand, lerntag } = lage, bereiche = lager.bereiche(), d = darstellungFuer(inhalt.fach.id);
+  const lage = lager.lage(), { inhalt, stand, lerntag } = lage, bereiche = lager.planbereiche(), d = darstellungFuer(inhalt.fach.id);
   const alt = useMemo(() => lies(inhalt.fach.id), []);
   const [f, setF] = useState<Listenfilter>(alt.f ?? {}), [viele, setViele] = useState(alt.viele ?? PORTION), [auf, setAuf] = useState(false);
   const [offen, setGewaehlt] = useState<string | undefined>(() => { const u = ausUrl(); return u && (u === NEU || inhalt.eintrag(inhalt.verweise.get(u) ?? u)) ? u : undefined; });

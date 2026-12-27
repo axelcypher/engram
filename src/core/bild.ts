@@ -104,7 +104,24 @@ export interface Bildlage {
   unterschied: boolean;
 }
 
+/** Wie das Fach Einträge zeigt, die in einer Schleife gelernt werden, siehe schleife.ts. */
+export interface Schleifenbild {
+  lang: string;
+  /** Namen der Gruppen. */
+  gruppen: Record<string, string>;
+  /** Was ins Eingabefeld gehört. */
+  eingabe: string;
+  laut: (e: Eintrag) => string | undefined;
+  /** Beziehungsart zum selben Eintrag in der anderen Gruppe. */
+  gegenstueck?: string;
+  /** Ein Wort, zerlegt in seine Einträge, jeder mit seinem Laut an dieser Stelle. */
+  wort: (e: Eintrag, aus: Eintrag[]) => { silben: { id: string; text: string; laut: string }[]; neben?: string; text: string; klasse: string };
+  /** Übliche Anordnung eines Abschnitts. Ohne Spalten stehen die Einträge einfach hintereinander. */
+  tafel: (reihe: Eintrag[]) => { spalten?: string[]; zeilen: (Eintrag | undefined)[][] };
+}
+
 export interface Darstellung {
+  schleife?: Schleifenbild;
   bild: (a: Extract<Aufgabe, { art: 'lernen' }>, l: Bildlage) => Bild;
   option: (eintragOderText: string, a: Extract<Aufgabe, { art: 'lernen' }>, l: Lage) => Optionstext;
   /** Wie das Fach seine Einträge zählt, zum Beispiel „Wort“ und „Wörter“. */
