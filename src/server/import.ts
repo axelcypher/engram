@@ -1,6 +1,6 @@
 import { unzipSync } from 'fflate';
-import type { Beziehung, Eintrag, Manifest, Medium, Paket } from '../core/types.ts';
-import { gleich, Importfehler, LISTE, liesPaket, mitSchemafehlern, nacheinander, pruefeGanz, pruefeTon, SATZARTEN, type Satz, type Satzart, schreibe, sperre } from './bestand.ts';
+import type { Beziehung, Eintrag, FachDeklaration, Manifest, Medium, Paket } from '../core/types.ts';
+import { gleich, Importfehler, LISTE, liesPaket, mitSchemafehlern, nacheinander, type Ort, Probe, pruefeGanz, pruefeTon, SATZARTEN, type Satz, schreibe, sperre } from './bestand.ts';
 import { type Db, transaktion } from './db.ts';
 import type { Medienablage } from './medien.ts';
 
@@ -99,12 +99,23 @@ export function fuehreZusammen(basis: Satz | null, server: Satz, zip: Satz | und
   return { satz: wert as Satz, streit };
 }
 
-/** Spielt ein Paket ganz oder gar nicht ein. Was seit dem letzten ZIP auf dem Server geändert wurde, bleibt. */
-export const spieleEin = (db: Db, ablage: Medienablage, zip: Paket): Promise<Bericht> => nacheinander(() => mitSchemafehlern(() => transaktion(db, async (v) => {
-  const fach = zip.manifest.fach, behalten: string[] = [];
+export interface Umstaende {
+  probe?: boolean;
+  /** Aufnahmen, die bei einer Probe mitkämen, aber nicht abgelegt sind. */
+  ton?: ReadonlySet<string>;
+  /** Steht im Verlauf. */
+  anlass?: { wer: string | null; grund: string };
+}
+
+/**
+ * Spielt ein Paket ganz oder gar nicht ein. Was seit dem letzten ZIP auf dem Server geändert wurde, bleibt.
+ */
+export const spieleEin = (db: Db, ablage: Medienablage, zip: Paket, { probe = false, ton, anlass }: Umstaende = {}): Promise<Bericht> => nacheinander(() => mitSchemafehlern(() => transaktion(db, async (v) => {
+  let fach = zip.manifest.fach;
+  const behalten: string[] = [];
   await sperre(v);
   const bestand = await liesPaket(v, fach.id), alt = new Map(bestand?.eintraege.map((e) => [e.id, e]));
-  const basis = (await v.query<{ satz: Satzart; id: string; daten: Satz | null }>('select satz, id, daten from basis where fach = $1', [fach.id])).rows;
+  const basis = (await v.query<{ satz: Ort; id: string; daten: Satz | null }>('select satz, id, daten from basis where fach = $1', [fach.id])).rows;
   const paket: Paket = { ...zip };
   for (const art of SATZARTEN) {
     const eigene = basis.filter((b) => b.satz === art);
@@ -122,24 +133,36 @@ export const spieleEin = (db: Db, ablage: Medienablage, zip: Paket): Promise<Ber
     }
     (paket[LISTE[art]] as Satz[]) = liste;
   }
+  const eigene = basis.find((b) => b.satz === 'fach');
+  if (eigene && bestand) {
+    const { satz, streit } = fuehreZusammen(eigene.daten, bestand.manifest.fach as unknown as Satz, fach as unknown as Satz);
+    if (streit) behalten.push(fach.id);
+    if (gleich(satz, fach)) await v.query("delete from basis where satz = 'fach' and id = $1", [fach.id]);
+    else await v.query("update basis set daten = $2, streit = streit or $3 where satz = 'fach' and id = $1", [fach.id, fach, streit]);
+    fach = satz as unknown as FachDeklaration;
+    paket.manifest = { ...zip.manifest, fach };
+  }
 
   const fehler = pruefeGanz(paket, bestand?.eintraege.map((e) => ({ id: e.id, entfallen: e.entfallen ?? false })));
-  if (!fehler.length) fehler.push(...(await pruefeTon(ablage, paket.medien)));
+  if (!fehler.length) fehler.push(...(await pruefeTon(ablage, paket.medien, ton)));
   if (fehler.length) throw new Importfehler(fehler);
 
   await v.query(
     `insert into fach (id, version, fassung, manifest) values ($1, $2, 1, $3)
      on conflict (id) do update set version = excluded.version, fassung = fach.fassung + 1, manifest = excluded.manifest, eingespielt = now()`,
-    [fach.id, zip.manifest.datenVersion, zip.manifest],
+    [fach.id, zip.manifest.datenVersion, paket.manifest],
   );
   await v.query('delete from beziehung where fach = $1', [fach.id]);
   await v.query('delete from medium where fach = $1', [fach.id]);
   for (const art of SATZARTEN) await schreibe(v, fach.id, art, paket[LISTE[art]]);
 
-  return {
+  const bericht: Bericht = {
     fach: fach.id, version: zip.manifest.datenVersion, vorher: bestand?.manifest.datenVersion, gesamt: paket.eintraege.length, behalten,
     neu: paket.eintraege.filter((e) => !alt.has(e.id)).length,
     entfallen: paket.eintraege.filter((e) => e.entfallen && !alt.get(e.id)?.entfallen).length,
     geaendert: paket.eintraege.filter((e) => { const a = alt.get(e.id); return a && !e.entfallen && !gleich(a, e); }).length,
   };
-})));
+  if (anlass) await v.query("insert into aenderung (fach, satz, id, wer, grund, nachher) values ($1, 'zip', $1, $2, $3, $4)", [fach.id, anlass.wer, anlass.grund, bericht]);
+  if (probe) throw new Probe(bericht);
+  return bericht;
+}))).catch((e: unknown) => { if (e instanceof Probe) return e.bericht as Bericht; throw e; });

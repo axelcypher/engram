@@ -9,6 +9,7 @@ import type { Lager } from './lager.ts';
 import { Lernen } from './Lernen.tsx';
 import { Liste } from './Liste.tsx';
 import { Lizenzen } from './Lizenzen.tsx';
+import { Modulwahl } from './Modulwahl.tsx';
 import { Statistik } from './Statistik.tsx';
 import { Ueben } from './Ueben.tsx';
 import { Bildchen, Mond, Sonne } from './teile.tsx';
@@ -28,11 +29,17 @@ export function App({ lager }: { lager: Lager }) {
   const [dunkel, setDunkel] = useState(warDunkel);
   // Vor dem ersten Zeichnen, sonst geht eine schnelle Meldung verloren
   useLayoutEffect(() => lager.abonniere(() => zeichne(undefined as never)), [lager]);
+  /** Nennt die Adresse einen Eintrag eines anderen Lernmoduls, etwa nach „Zurück“, gilt dieses Modul. */
+  const folge = useCallback(() => {
+    const fach = new URLSearchParams(location.search).get('eintrag')?.split(':')[0];
+    if (fach !== lager.fach && lager.aktive.some((f) => f.id === fach)) lager.waehle(fach!);
+  }, [lager]);
+  useLayoutEffect(() => { if (lager.phase === 'bereit') folge(); }, [lager.phase, folge]);
   useEffect(() => {
-    const f = () => setAnsicht(ansichtAus(location.pathname));
+    const f = () => { folge(); setAnsicht(ansichtAus(location.pathname)); };
     addEventListener('popstate', f);
     return () => removeEventListener('popstate', f);
-  }, []);
+  }, [folge]);
   useEffect(() => {
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', dunkel ? '#1b1e28' : '#e8ebf4');
   }, [dunkel]);
@@ -42,6 +49,12 @@ export function App({ lager }: { lager: Lager }) {
     else if (location.search) { history.pushState(null, '', PFADE[a]); dispatchEvent(new PopStateEvent('popstate')); }
     setAnsicht(a);
   }, []);
+  /** Anderes Lernmodul, derselbe Bereich. Eintrag und Filter in der Adresse gehören zum alten. */
+  const wechsle = useCallback((fach: string) => {
+    if (['abschluss', 'lizenzen'].includes(ansichtAus(location.pathname))) gehe('heute');
+    else history.replaceState(null, '', location.pathname);
+    lager.waehle(fach);
+  }, [gehe, lager]);
   const einheit = lager.hat() ? darstellungFuer(lager.fach).einheit[1] : 'Einträge';
   useEffect(() => { const name = { heute: 'Heute', lernen: 'Lernen', ueben: 'Frei üben', abschluss: 'Tagesabschluss', graph: 'Graph', woerter: einheit, statistik: 'Statistik', einstellungen: 'Einstellungen', lizenzen: 'Lizenzen' }[ansicht]; document.title = `${name} · Engram`; }, [ansicht, einheit]);
   const heim = useCallback(() => gehe('heute'), [gehe]), fertig = useCallback(() => gehe('abschluss', true), [gehe]);
@@ -77,7 +90,7 @@ export function App({ lager }: { lager: Lager }) {
       <header class="top">
         <svg class="marke" width="24" height="24" viewBox="-12 -12 24 24" aria-hidden="true"><circle r="9.6" fill="none" stroke="currentColor" stroke-width="1.4" />{Array.from({ length: 10 }, (_, i) => <circle key={i} cx={6.4 * Math.sin((i * Math.PI) / 5)} cy={-6.4 * Math.cos((i * Math.PI) / 5)} r="0.95" fill="currentColor" opacity={i < 7 ? 1 : 0.35} />)}<circle r="3.1" fill="currentColor" /></svg>
         <strong class="name">Engram</strong>
-        {f && <span class="modul">{f.modulname ?? f.name}{zusatz && <> <span lang={zusatz.lang}>{zusatz.text}</span></>}</span>}
+        {!voll && lager.phase === 'bereit' ? <Modulwahl lager={lager} waehle={wechsle} einspielen={() => gehe('einstellungen')} /> : f && <span class="modul">{f.modulname ?? f.name}{zusatz && <> <span lang={zusatz.lang}>{zusatz.text}</span></>}</span>}
         <button type="button" class="leise hell" onClick={() => { merkeDunkel(!dunkel); setDunkel(!dunkel); }}>{dunkel ? <Sonne /> : <Mond />}<span>{dunkel ? 'Hell' : 'Dunkel'}</span></button>
       </header>
       <nav class="nav" aria-label="Bereiche">

@@ -46,14 +46,14 @@ export async function lies(db: Db, ids: string[], kontexte: number) {
 
 export async function faecher(db: Db) {
   const f = (await db.query<{ id: string; version: string; fassung: number; eingespielt: Date; manifest: Manifest; geaendert: number; strittig: string[] }>(
-    'select f.id, f.version, f.fassung, f.eingespielt, f.manifest, (select count(*)::int from basis b where b.fach = f.id) as geaendert, array(select b.id from basis b where b.fach = f.id and b.streit order by b.id) as strittig from fach f order by f.eingespielt, f.id')).rows;
+    'select f.id, f.version, f.fassung, f.eingespielt, f.manifest, (select count(*)::int from basis b where b.fach = f.id) as geaendert, array(select b.id from basis b where b.fach = f.id and b.streit order by b.id) as strittig from fach f order by f.angelegt, f.id')).rows;
   const zahlen = (await db.query<{ fach: string; satz: string; art: string; anzahl: number; entfallen: number; letzte: string }>(
     `select fach, satz, art, count(*)::int as anzahl, (count(*) filter (where weg))::int as entfallen, max(id collate "C") as letzte from (
        select fach, 'eintrag' as satz, art, id, entfallen as weg from eintrag
        union all select fach, 'beziehung', art, id, coalesce((daten->>'entfallen')::boolean, false) from beziehung
        union all select fach, 'medium', daten->>'art', id, coalesce((daten->>'entfallen')::boolean, false) from medium) x group by 1, 2, 3 order by 1, 2, 3`)).rows;
   return f.map(({ manifest, geaendert, ...x }) => ({
-    ...x, seitZipGeaendert: geaendert, saetze: zahlen.filter((z) => z.fach === x.id).map(({ fach: _, ...z }) => z), deklaration: { ...manifest.fach, lernregeln: undefined },
+    ...x, seitZipGeaendert: geaendert, saetze: zahlen.filter((z) => z.fach === x.id).map(({ fach: _, ...z }) => z), deklaration: manifest.fach,
   }));
 }
 

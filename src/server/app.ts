@@ -9,14 +9,14 @@ import { Eingabefehler, gleicheAb, pruefeEreignisse } from './abgleich.ts';
 import { Anmeldung, type Konto } from './anmeldung.ts';
 import type { Db } from './db.ts';
 import { Importfehler } from './bestand.ts';
-import { liesZip, spieleEin } from './import.ts';
+import { Freigaben, nimmLieferung } from './lieferung.ts';
 import { istMcp, registriereMcp } from './mcp.ts';
 import { meldungen } from './meldungen.ts';
 import type { Konfiguration } from './konfiguration.ts';
 import { Medienablage } from './medien.ts';
 
 const packe = promisify(gzip);
-const ZIP_HOECHSTENS = 100 * 1024 * 1024;
+const ZIP_HOECHSTENS = 100 * 1024 * 1024, MIT_FREIGABE = '/einspielen';
 
 declare module 'fastify' {
   interface FastifyRequest { konto?: Konto | null }
@@ -37,7 +37,7 @@ export async function baueApp(db: Db, k: Konfiguration, web?: string): Promise<F
       'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', 'permissions-policy': 'microphone=(self), camera=(), geolocation=()',
     });
     // Agenten weisen sich mit einem Schlüssel aus, nicht mit dem Cookie; das prüft der Anschluss selbst.
-    if (k.mcp && istMcp(req)) return;
+    if (k.mcp && (istMcp(req) || req.routeOptions.url === MIT_FREIGABE)) return;
     // Schreibende Anfragen nur von der eigenen Seite
     if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers.origin !== new URL(k.adresse).origin) return antwort.code(403).send({ fehler: ['Fremde Herkunft.'] });
     // Vor dem Einlesen des Inhalts, damit Unbekannte keinen Speicher belegen
@@ -67,7 +67,7 @@ export async function baueApp(db: Db, k: Konfiguration, web?: string): Promise<F
   app.get('/api/ich', mitKonto(async (konto) => ({ id: konto.id, name: konto.name, verwaltet: konto.verwaltet })));
 
   app.get('/api/faecher', mitKonto(async () =>
-    (await db.query("select id, version, fassung, manifest->'fach'->>'name' as name, manifest->'fach'->>'modulname' as modulname, eingespielt, (select count(*)::int from basis b where b.fach = fach.id) as geaendert from fach order by eingespielt, id")).rows));
+    (await db.query("select id, version, fassung, manifest->'fach'->>'name' as name, manifest->'fach'->>'modulname' as modulname, eingespielt, (select count(*)::int from basis b where b.fach = fach.id) as geaendert from fach order by angelegt, id")).rows));
 
   // Alle Inhalte eines Fachs in einem Stück; ändert sich nur mit einem neuen Kartensatz.
   const buendel = new Map<string, { marke: string; daten: Promise<Buffer> }>();
@@ -113,24 +113,35 @@ export async function baueApp(db: Db, k: Konfiguration, web?: string): Promise<F
 
   // Eigener Bereich: Nur hier sind große ZIPs erlaubt, nur für die Verwaltung und eins nach dem anderen.
   let zuletzt: Promise<void> = Promise.resolve();
+  const freigaben = new Freigaben();
   await app.register(async (b) => {
     b.addContentTypeParser('application/zip', { parseAs: 'buffer', bodyLimit: ZIP_HOECHSTENS }, (_r, d, fertig) => fertig(null, d));
     b.addHook('onRequest', async (req, antwort) => {
-      if (!req.konto?.verwaltet) return antwort.code(403).send({ fehler: ['Dafür fehlt die Berechtigung.'] });
+      if (req.routeOptions.url === MIT_FREIGABE) {
+        if (!freigaben.pruefe(req.headers.authorization)) return antwort.code(401).send({ fehler: ['Die Freigabe fehlt, ist verbraucht oder abgelaufen.'] });
+      } else if (!req.konto?.verwaltet) return antwort.code(403).send({ fehler: ['Dafür fehlt die Berechtigung.'] });
       const davor = zuletzt;
       zuletzt = new Promise((r) => { if (antwort.raw.destroyed || req.raw.destroyed) r(); else antwort.raw.once('close', r).once('finish', r); });
       await davor;
     });
     b.post('/api/einspielen', { bodyLimit: ZIP_HOECHSTENS }, nurVerwaltung(async (_konto, req) => {
       if (!Buffer.isBuffer(req.body)) throw new Eingabefehler('Erwartet wird ein ZIP.');
-      const l = liesZip(req.body);
-      for (const d of l.art === 'ton' ? l.dateien : l.ton) await ablage.lege(d);
-      return l.art === 'ton' ? { ton: l.dateien.length } : { ton: l.ton.length, bericht: await spieleEin(db, ablage, l.paket) };
+      return nimmLieferung(db, ablage, req.body, { wer: null, grund: 'In der App eingespielt' });
     }));
+    if (k.mcp) b.post(MIT_FREIGABE, { bodyLimit: ZIP_HOECHSTENS }, async (req, antwort) => {
+      // Noch einmal prüfen: Während des Wartens kann eine andere Übertragung sie verbraucht haben.
+      const f = freigaben.pruefe(req.headers.authorization);
+      if (!f) return antwort.code(401).send({ fehler: ['Die Freigabe fehlt, ist verbraucht oder abgelaufen.'] });
+      if (!Buffer.isBuffer(req.body)) throw new Eingabefehler('Erwartet wird ein ZIP.');
+      const r = await nimmLieferung(db, ablage, req.body, f, f.probe);
+      if (!f.probe) freigaben.verbrauche(req.headers.authorization);
+      req.log.info({ wer: f.wer, grund: f.grund, probe: f.probe, ...r }, 'ZIP eingespielt');
+      return { probe: f.probe, ...r };
+    });
   });
 
   app.get('/api/meldungen', nurVerwaltung(async () => meldungen(db)));
-  if (k.mcp) registriereMcp(app, db, ablage, k.mcp);
+  if (k.mcp) registriereMcp(app, db, ablage, k.mcp, { freigaben, adresse: new URL(MIT_FREIGABE, k.adresse).href });
 
   if (web && existsSync(web)) {
     await app.register(statisch, { root: web, setHeaders: (r, pfad) => { r.header('cache-control', pfad.includes(`${join(web, 'assets')}`) ? 'public, max-age=31536000, immutable' : 'no-cache'); } });
