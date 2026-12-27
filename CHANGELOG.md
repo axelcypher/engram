@@ -1,5 +1,19 @@
 # Änderungen
 
+## 0.12.0
+
+Grammatik für Kotonoha, als eigener Bereich.
+
+- **Lektionen:** Jedes Thema wird mit Erklärung, Aufbau, Formen und Beispielen vorgestellt, danach in Sätzen wiedererkannt.
+- **Anwenden:** Sitzt ein Thema, kommen Lücken in Sätzen und Formen bekannter Wörter dazu, immer drei Fragen als eine Runde. Erst alle zusammen geben eine Bewertung.
+- **Genaue Prüfung:** Verwechselte Höflichkeit, Partikel nach Gehör und umgangssprachliche Formen bekommen einen Hinweis und einen zweiten Versuch. Ein Fehler zählt für das Thema, nie für das Wort.
+- **Sofort möglich:** Grammatik setzt keine Vokabeln voraus. Unter unbekannten Wörtern steht ihre Bedeutung.
+- **Nachschlagen:** Der Knopf bei der Grammatik zeigt die Lektionen nach Stufen, auch die noch nicht gelernten.
+- **Getrennt von den Vokabeln:** Übungssätze der Grammatik tauchen dort nicht auf. „Frei üben“ beginnt mit dem Hauptbereich statt mit allem gemischt und zeigt am Ende zu jedem Fehler den Satz.
+- **Nach einer Pause** steht unter „Heute“, wie viele Wiederholungen noch auf die nächsten Tage warten.
+- **Liste:** Mit Lernbereichen steht ein Bereich nach dem anderen. Richtungen, die nicht jede Art hat, stehen in der Zeile statt in einer eigenen Spalte.
+- **Frei üben mit wenigen Themen** bringt mehr verschiedene Sätze.
+
 ## 0.11.0
 
 Getrennte Einstiege: Ein Modul kann in Lernbereiche geteilt sein, die jeder für sich gelernt werden.

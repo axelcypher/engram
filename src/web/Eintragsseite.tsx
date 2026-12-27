@@ -11,6 +11,7 @@ import { formFuer, zusammenfuehrbar } from '../core/eigen.ts';
 import { Bearbeiten } from './Bearbeiten.tsx';
 import { EigeneKnoepfe, EigenerEintrag, EigenesBeispiel } from './Eigenes.tsx';
 import { Aussprache } from './Aussprache.tsx';
+import { Lektionstext } from './Lektion.tsx';
 import type { Lager } from './lager.ts';
 import { Bildchen, Knotenbild, Linienbild, mehrzahl, Satz, Stufe, TonKnopf, ZustandZeichen } from './teile.tsx';
 import { spiele } from './ton.ts';
@@ -70,7 +71,7 @@ export function Eintragsseite({ lager, graph, id, oeffne, schliesse, imLernen, i
   const teile = z ? kranz(inhalt, stand, e) : [], leit = inhalt.leitend(e), nameVon = (f: string) => d.faehigkeiten[f] ?? gross(f), wartet = teile.filter((t) => !t.offen);
   const ast = (a: Ast) => {
     const o = d.kurz(a.id, lage), oz = zustand(inhalt, stand, inhalt.eintrag(a.id)!, lerntag);
-    return <li key={a.id}><button type="button" class={`${o.klasse}${a.id === id ? ' hier' : ''}`} aria-current={a.id === id ? 'true' : undefined} onClick={() => a.id !== id && oeffne(a.id)}><span class="chip" lang={o.lang}>{o.titel}</span><span>{o.text}</span>{oz && <ZustandZeichen z={oz} name />}</button>{a.kinder.length > 0 && <ul>{a.kinder.map(ast)}</ul>}</li>;
+    return <li key={a.id}><button type="button" class={`${o.klasse}${a.id === id ? ' hier' : ''}`} aria-current={a.id === id ? 'true' : undefined} onClick={() => a.id !== id && oeffne(a.id)}><span class={`chip${o.satz ? ' allein' : ''}`} lang={o.lang}>{o.titel}</span>{!o.satz && <span>{o.text}</span>}{oz && <ZustandZeichen z={oz} name />}</button>{a.kinder.length > 0 && <ul>{a.kinder.map(ast)}</ul>}</li>;
   };
   const themaNeu = gruppe && verwandte.some((v) => v.ids.some((x) => !stand.eingefuehrt.has(x) && !inhalt.rolle(x)));
   return (
@@ -86,7 +87,7 @@ export function Eintragsseite({ lager, graph, id, oeffne, schliesse, imLernen, i
           {schliesse && <button type="button" class="zu" onClick={schliesse} aria-label="Schließen" title="Schließen"><Bildchen n="zu" g={17} /></button>}
         </div>
       </div>
-      {k.text && <p class="eheisst">{k.text}</p>}
+      {k.text && !a.lektion && <p class="eheisst">{k.text}</p>}
       {k.ton === id && inhalt.tonVon(id) && <Aussprache key={id} lager={lager} eintrag={id} vorlage={inhalt.tonVon(id)!.sha256} hilfe={d.aussprache?.(e)} />}
       <p class="emeta">
         {[...a.marken, ...(e.eigen ? ['selbst angelegt'] : [])].map((m, i) => <span key={m}>{i === 0 && <i class="punktfarbe" />}{m}</span>)}
@@ -112,7 +113,8 @@ export function Eintragsseite({ lager, graph, id, oeffne, schliesse, imLernen, i
       {e.eigen && !imLernen && <EigeneKnoepfe key={id} lager={lager} e={e} ziel={zusammenfuehrbar(inhalt).find((x) => x.eigen.id === id)?.ziel} aendern={() => setAendert(true)} oeffne={oeffne} geloescht={() => schliesse?.()} />}
       <div aria-live="polite">{getan && <p class="egetan">{getan.text}{getan.zurueck && <> <button type="button" class="link" onClick={getan.zurueck}>Zurücknehmen</button></>}</p>}</div>
 
-      {baum && <Teil name="Lernreihenfolge" zahl={zaehle(baum) + versteckt(baum)}><ul class="baum">{ast(baum)}</ul>{versteckt(baum) > 0 && <button type="button" class="link" onClick={() => klappe('baum')}>{versteckt(baum)} weitere zeigen</button>}</Teil>}
+      {a.lektion && <Teil name="Lektion"><Lektionstext lager={lager} lektion={a.lektion} /></Teil>}
+      {baum && <Teil name="Lernreihenfolge" zahl={zaehle(baum) + versteckt(baum)}><ul class="baum">{ast(baum)}</ul>{versteckt(baum) > 0 && <button type="button" class="link" onClick={() => klappe('baum')}>Noch {versteckt(baum)} zeigen</button>}</Teil>}
       {teile.length > 0 && (
         <Teil name="Richtungen" zahl={teile.length}>
           <table class="ekarten">
@@ -131,7 +133,7 @@ export function Eintragsseite({ lager, graph, id, oeffne, schliesse, imLernen, i
               <div key={s}>
                 <h4><Linienbild l={v.linie} />{v.name}</h4>
                 {alle.map((x) => { const o = d.kurz(x, lage), oz = zustand(inhalt, stand, inhalt.eintrag(x)!, lerntag); return <button key={x} type="button" class={o.klasse} onClick={() => oeffne(x)}><span class="chip" lang={o.lang}>{o.titel}</span><span>{o.text}</span>{oz && <ZustandZeichen z={oz} name />}</button>; })}
-                {alle.length < v.ids.length && <button type="button" class="link" onClick={() => klappe(s)}>{v.ids.length - alle.length} weitere zeigen</button>}
+                {alle.length < v.ids.length && <button type="button" class="link" onClick={() => klappe(s)}>Noch {v.ids.length - alle.length} zeigen</button>}
               </div>
             );
           })}</div>
@@ -144,7 +146,7 @@ export function Eintragsseite({ lager, graph, id, oeffne, schliesse, imLernen, i
             if (beispiel === s.id) return <EigenesBeispiel key={s.id} lager={lager} e={e} k={s} zu={() => setBeispiel('')} />;
             return <div key={s.id} class="esatz"><div><p class="satz2 rb" lang={b.lang}><Satz segmente={b.segmente} zielklasse={k.klasse} /></p>{b.text && <p class="de">{b.text}</p>}{s.eigen && !imLernen && <p class="eselbst">Von dir <button type="button" class="link" onClick={() => setBeispiel(s.id)}>Ändern</button><button type="button" class="link" onClick={() => loescheBeispiel(s.id)}>Löschen</button></p>}</div>{sha && <TonKnopf name="Satz anhören" spiele={() => void spiele(sha)} />}</div>;
           })}
-          {saetze.length > SAETZE && !mehr.has('saetze') && <button type="button" class="link" onClick={() => klappe('saetze')}>{saetze.length - SAETZE} weitere zeigen</button>}
+          {saetze.length > SAETZE && !mehr.has('saetze') && <button type="button" class="link" onClick={() => klappe('saetze')}>Noch {saetze.length - SAETZE} zeigen</button>}
         </Teil>
       )}
       {z && !imLernen && formFuer(inhalt, e.art)?.beispiel && (beispiel === 'neu' ? <div class="eteil"><h3>Eigenes Beispiel</h3><EigenesBeispiel lager={lager} e={e} zu={() => setBeispiel('')} /></div>

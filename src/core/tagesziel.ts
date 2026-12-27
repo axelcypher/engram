@@ -1,7 +1,8 @@
-import { eintragZuerst, faellige, type Lage, mengen, type Plan, plane, rahmen, wartende } from './sitzung.ts';
+import { eintragZuerst, type Lage, mengen, type Plan, plane, rahmen, wartende } from './sitzung.ts';
 import type { Inhalt } from './inhalt.ts';
 import type { Karte, Lernstand } from './lernstand.ts';
 import { kartenId, PAARFRAGEN } from './lernstand.ts';
+import { rundenstand } from './pruefung.ts';
 import { STARTWERTE } from './startwerte.ts';
 import type { Eintrag } from './types.ts';
 
@@ -15,8 +16,11 @@ export function dauer(inhalt: Inhalt, stand: Lernstand, typ: string): number {
 /** Geschätzte Minuten für die nächste Wiederholung einer Fähigkeit. */
 export function kartenminuten(inhalt: Inhalt, stand: Lernstand, k: Karte): number {
   const stufen = inhalt.regel(inhalt.eintrag(k.eintrag)!, k.faehigkeit)!.stufen, typen = (stufen.find((x) => x.unterS === undefined || k.s < x.unterS) ?? stufen.at(-1)!).typen;
-  return typen.reduce((n, t) => n + dauer(inhalt, stand, t), 0) / Math.max(1, typen.length) / 60;
+  return (typen.reduce((n, t) => n + dauer(inhalt, stand, t), 0) / Math.max(1, typen.length) / 60) * fragenJe(inhalt, k.eintrag, k.faehigkeit);
 }
+
+/** Zahl der Fragen, die zu einer Bewertung gehören. */
+const fragenJe = (inhalt: Inhalt, eintrag: string, faehigkeit: string): number => inhalt.regel(inhalt.eintrag(eintrag)!, faehigkeit)?.runde ?? 1;
 
 export interface Rest extends Plan {
   aufgaben: number;
@@ -28,7 +32,7 @@ export interface Rest extends Plan {
   /** Neues, das heute an der Reihe wäre, aber nicht mehr passt. */
   neuesBleibt: number;
   /** Woran der Tag endet, wenn etwas übrig bleibt. */
-  grenze: 'zeit' | 'fragen';
+  grenze: 'zeit' | 'fragen' | 'pause';
 }
 
 /** Obergrenze der Fragen: Sie wächst mit, wenn jemand mehr Zeit einplant, und schrumpft bei weniger nicht. */
@@ -37,7 +41,7 @@ export const fragenFuer = (minuten: number): number => Math.max(STARTWERTE.frage
 /** Was heute noch kommt, wenn alles auf Anhieb stimmt: der Plan, soweit er in die Zeit passt. */
 export function heute(l: Lage): Rest {
   const p = plane(l), { inhalt, stand, lerntag } = l, r = rahmen(l), tag = stand.tag(lerntag), d = (t: string) => dauer(inhalt, stand, t) / 60;
-  const kosten = (e: Eintrag, f: string) => { const n = inhalt.regel(e, f)!.neu; return { zeigen: n.einfuehrung ? d(n.einfuehrung) : 0, uebung: d(n.uebung[0] ?? n.erste), erste: d(n.erste) }; };
+  const kosten = (e: Eintrag, f: string) => { const n = inhalt.regel(e, f)!.neu, r = fragenJe(inhalt, e.id, f); return { zeigen: n.einfuehrung ? d(n.einfuehrung) : 0, uebung: d(n.uebung[0] ?? n.erste), erste: d(n.erste) * r, r }; };
   let minuten = 0, aufgaben = 0;
   const je: Rest['je'] = { karten: new Map(), paare: 0 };
   const nimm = (m: number, n: number, eintrag?: string, faehigkeit?: string) => {
@@ -50,20 +54,22 @@ export function heute(l: Lage): Rest {
   for (const f of p.faeden) {
     if (stand.ausgesetzt(f.eintrag, f.faehigkeit, lerntag) || stand.verschoben(f.eintrag, lerntag)) continue;
     const k = kosten(inhalt.eintrag(f.eintrag)!, f.faehigkeit);
-    if (f.phase === 'einfuehrung') nimm(k.zeigen + k.uebung + k.erste, 3, f.eintrag, f.faehigkeit);
-    else if (f.phase === 'uebung' || f.phase === 'nachfehler') nimm(k.uebung + k.erste, 2, f.eintrag, f.faehigkeit);
-    else nimm(k.erste, 1, f.eintrag, f.faehigkeit);
+    if (f.phase === 'einfuehrung') nimm(k.zeigen + k.uebung + k.erste, 2 + k.r, f.eintrag, f.faehigkeit);
+    else if (f.phase === 'uebung') nimm(k.uebung + k.erste, 1 + k.r, f.eintrag, f.faehigkeit);
+    // Nach einem Fehler folgt eine einzelne Frage, auch wo sonst eine Runde kommt.
+    else if (f.phase === 'nachfehler') nimm(k.uebung + k.erste / k.r, 2, f.eintrag, f.faehigkeit);
+    else { const n = f.phase === 'erste' ? k.r : f.phase === 'runde' ? rundenstand(f.runde!).wertungen.filter((w) => !w).length : 1; nimm((k.erste / k.r) * n, n, f.eintrag, f.faehigkeit); }
   }
-  for (const w of p.nachholen) nimm(kosten(w.eintrag, w.faehigkeit).erste, 1, w.eintrag.id, w.faehigkeit);
+  for (const w of p.nachholen) { const k = kosten(w.eintrag, w.faehigkeit); nimm(k.erste, k.r, w.eintrag.id, w.faehigkeit); }
 
   // Fälliges, bis die Zeit um ist
   let uhr = r.minuten, fragen = r.fragen;
   const passt = () => uhr < r.bis && fragen < r.fragenBis;
   const faellig = p.faellig.filter((k) => {
     if (!passt()) return false;
-    const m = kartenminuten(inhalt, stand, k);
-    uhr += m; fragen++;
-    nimm(m, 1, k.eintrag, k.faehigkeit);
+    const m = kartenminuten(inhalt, stand, k), n = fragenJe(inhalt, k.eintrag, k.faehigkeit);
+    uhr += m; fragen += n;
+    nimm(m, n, k.eintrag, k.faehigkeit);
     return true;
   });
   // Neues gemischt, solange noch genug Zeit bleibt. Seine späteren Fragen zählen zum Angefangenen.
@@ -72,8 +78,8 @@ export function heute(l: Lage): Rest {
   const m = { ...p.mischung };
   while (neuPasst()) {
     const e = p.neu[neu.length], w = p.neueFaehigkeiten[neueFaehigkeiten.length];
-    if (e && (!w || eintragZuerst(m))) { const k = kosten(e, inhalt.leitend(e)); uhr += k.zeigen; m.eintraege++; neu.push(e); nimm(k.zeigen + k.uebung + k.erste, 3, e.id, inhalt.leitend(e)); }
-    else if (w) { const k = kosten(w.eintrag, w.faehigkeit); uhr += k.uebung; fragen++; m.faehigkeiten++; neueFaehigkeiten.push(w); nimm(k.uebung + k.erste, 2, w.eintrag.id, w.faehigkeit); }
+    if (e && (!w || eintragZuerst(m))) { const k = kosten(e, inhalt.leitend(e)); uhr += k.zeigen; m.eintraege++; neu.push(e); nimm(k.zeigen + k.uebung + k.erste, 2 + k.r, e.id, inhalt.leitend(e)); }
+    else if (w) { const k = kosten(w.eintrag, w.faehigkeit); uhr += k.uebung; fragen++; m.faehigkeiten++; neueFaehigkeiten.push(w); nimm(k.uebung + k.erste, 1 + k.r, w.eintrag.id, w.faehigkeit); }
     else break;
   }
   const paare = p.paare.filter((x) => {
@@ -87,9 +93,9 @@ export function heute(l: Lage): Rest {
   return {
     ...p, faellig, neu, neueFaehigkeiten, paare, aufgaben, je, minuten,
     paareBleiben: p.paareBleiben + p.paare.length - paare.length,
-    bleiben: p.pause ? 0 : Math.max(0, faellige(l).length - faellig.length),
+    bleiben: Math.max(0, p.alleFaelligen - faellig.length),
     neuesBleibt: p.neuesBleibt + p.neu.length - neu.length + p.neueFaehigkeiten.length - neueFaehigkeiten.length,
-    grenze: uhr < r.bis && fragen >= r.fragenBis ? 'fragen' : 'zeit',
+    grenze: p.pause && !p.zeitVorbei && faellig.length === p.faellig.length ? 'pause' : uhr < r.bis && fragen >= r.fragenBis ? 'fragen' : 'zeit',
   };
 }
 export const restminuten = (l: Lage): number => heute(l).minuten;

@@ -3,7 +3,7 @@ import { ausschnitt, baueGraph, einstieg, type Filter, ganzer, linienUm, suche, 
 import { kranz } from '../core/kranz.ts';
 import { neueEintraege } from '../core/sitzung.ts';
 import { sicht } from '../core/bereiche.ts';
-import { darstellungFuer } from '../subjects/darstellungen.ts';
+import { darstellungFuer, einheitVon } from '../subjects/darstellungen.ts';
 import { Eintragsseite, ZUSTANDSNAMEN } from './Eintragsseite.tsx';
 import { Graphbild, type Knotenangabe } from './graphbild.ts';
 import type { Lager } from './lager.ts';
@@ -67,7 +67,7 @@ export function Graph({ lager, dunkel, start, zurueck }: { lager: Lager; dunkel:
   const angaben = (): Knotenangabe[] => sichtbar.knoten.map((id) => {
     const k = d.kurz(id, lage), r = inhalt.rolle(id);
     const gebiet = inhalt.beziehungenVon(id).find((b) => b.von === id && inhalt.rolle(b.nach) === 'gruppe')?.nach;
-    return { id, gebiet: r === 'gruppe' ? { id, name: k.titel } : gebiet && !filter.gruppe ? { id: gebiet, name: inhalt.eintrag(gebiet)?.titel ?? '' } : undefined, klasse: k.klasse, titel: k.titel, text: k.text, lang: k.lang, zustand: zustaende.get(id), kranz: kraenze.get(id), form: r === 'gruppe' ? 'gruppe' : r === 'kontext' ? 'kontext' : r ? 'zeichen' : 'eintrag' };
+    return { id, gebiet: r === 'gruppe' ? { id, name: k.titel } : gebiet && !filter.gruppe ? { id: gebiet, name: inhalt.eintrag(gebiet)?.titel ?? '' } : undefined, sorte: d.arten[inhalt.eintrag(id)?.art ?? ''], klasse: k.klasse, titel: k.titel, text: k.text, lang: k.lang, zustand: zustaende.get(id), kranz: kraenze.get(id), form: r === 'gruppe' ? 'gruppe' : r === 'kontext' ? 'kontext' : r ? 'zeichen' : 'eintrag' };
   });
 
   useLayoutEffect(() => {
@@ -224,7 +224,7 @@ export function Graph({ lager, dunkel, start, zurueck }: { lager: Lager; dunkel:
         {auf && !klein ? linienliste(true) : seite ? <Eintragsseite lager={lager} graph={graph} id={gewaehlt!} oeffne={(id) => oeffne(id)} schliesse={() => { if (mitte) setTafel(false); else oeffne(undefined); }} imLernen={!!zurueck} /> : (
           <div class="guebersicht">
             {gewaehlt && !tafel && <button type="button" class="link" onClick={() => setTafel(true)}>Zurück zu {inhalt.eintrag(gewaehlt)?.titel}</button>}
-            <h2>Lernstand<span>alle {blick.inhalt.reihe.length} {(blick.inhalt.bereich?.einheit ?? d.einheit)[1]}</span></h2>
+            <h2>Lernstand<span>alle {blick.inhalt.reihe.length} {einheitVon(blick.inhalt)[1]}</span></h2>
             <div class="gliste">
               {ZUSTAENDE.filter((z) => zahl.get(z) || z !== 'ausgesetzt').map((z) => <button key={z} type="button" aria-pressed={filter.zustand === z} disabled={!zahl.get(z)} onClick={() => setzeFilter({ zustand: filter.zustand === z ? undefined : z })}><ZustandZeichen z={z} /><span>{ZUSTANDSNAMEN[z]}</span><b>{zahl.get(z) ?? 0}</b></button>)}
             </div>
@@ -233,7 +233,7 @@ export function Graph({ lager, dunkel, start, zurueck }: { lager: Lager; dunkel:
             <h2>So liest du einen Knoten</h2>
             <div class="glegende"><Knotenbild klasse="a-wort" teile={MUSTER} z="gekonnt" g={92} /><div>
               <p><b>Farbe</b> ist die Art{d.klassen ? <>: {Object.entries(d.klassen).map(([k, name]) => <span key={k} class={`garten ${k}`}><i class="punktfarbe" />{name}</span>)}</> : '.'}</p>
-              <p><b>Punkte</b> zeigen, wie fest es sitzt, vier je Richtung: {(arten[0]?.faehigkeiten ?? []).map((x) => d.faehigkeiten[x.id] ?? x.id).join(', ')}.</p>
+              <p><b>Punkte</b> zeigen, wie fest es sitzt, vier je Richtung: {[...new Set(arten.filter((a) => blick.inhalt.reihe.some((e) => e.art === a.art)).map((a) => a.faehigkeiten.map((x) => d.faehigkeiten[x.id] ?? x.id).join(', ')))].join('; ')}.</p>
               <p class="gstufen"><span class="z-arbeit"><i />angefangen</span><span class="z-gekonnt"><i />gekonnt</span><span class="z-gefestigt"><i />gefestigt</span></p>
               <p><b>Ring</b> doppelt: gefestigt, „{((f) => d.faehigkeiten[f] ?? f)(arten[0]?.faehigkeiten[0]?.id ?? '')}“ hält mindestens {inhalt.start.gefestigtAbS} Tage. Gestrichelt: wackelt wieder.</p>
               <p><ZustandZeichen z="gefestigt" teils /> <b>Halb gefüllt</b> („teils“): Eine andere begonnene Richtung ist noch nicht gekonnt.</p>

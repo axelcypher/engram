@@ -11,9 +11,10 @@ import { fokussiere, mehrzahl, sperre, TonKnopf } from './teile.tsx';
 import { spiele } from './ton.ts';
 
 /** Im Satz ist oft eine gebeugte Form gefragt, in der Liste steht die Grundform. */
-export function gesuchteForm({ inhalt }: Lage, a: Pick<AntwortDaten, 'eintrag' | 'faehigkeit' | 'grundart' | 'kontext'>): string | undefined {
-  const e = inhalt.eintrag(a.eintrag), kontext = inhalt.eintrag(a.kontext ?? ''), luecke = a.grundart === 'luecke';
+export function gesuchteForm(l: Lage, a: Pick<AntwortDaten, 'eintrag' | 'faehigkeit' | 'grundart' | 'kontext'>): string | undefined {
+  const { inhalt } = l, e = inhalt.eintrag(a.eintrag), kontext = inhalt.eintrag(a.kontext ?? ''), luecke = a.grundart === 'luecke';
   const teil = kontext?.teile?.find((t) => t.eintrag === a.eintrag && (luecke ? t.luecke : t.haupt));
+  if (e && kontext && !teil) return darstellungFuer(inhalt.fach.id).gesucht?.(a, l);
   if (!e || !kontext || !teil || (!luecke && a.faehigkeit === inhalt.leitend(e))) return undefined;
   return luecke ? teil.text : inhalt.soll(e, a.faehigkeit, () => 0, { eintrag: kontext, teil, luecke }).akzeptiert[0];
 }
@@ -22,7 +23,7 @@ export function gesuchteForm({ inhalt }: Lage, a: Pick<AntwortDaten, 'eintrag' |
 export function Rueckblickzeile({ l, id, antwort, gesucht }: { l: Lage; id: string; antwort?: string; gesucht?: string }) {
   const k = darstellungFuer(l.inhalt.fach.id).kurz(id, l);
   return (
-    <div class="reihe">
+    <div class={`reihe${k.lang ? '' : ' lang'}`}>
       <span class={k.klasse}><span class="bq klein" lang={k.lang}>{k.titel}</span>{k.neben && <small lang={k.lang}>{k.neben}</small>}</span>
       <span>{k.text}{antwort !== undefined && <small>{antwort ? `Deine Antwort: ${antwort}` : 'Nicht gewusst'}{gesucht && gesucht !== k.titel && gesucht !== k.neben && <>, gesucht war <span lang={k.lang}>{gesucht}</span></>}</small>}</span>
       {k.ton ? <TonKnopf spiele={() => void spiele(l.inhalt.tonVon(k.ton!)?.sha256)} name={`${k.titel} anhören`} /> : <span />}
@@ -37,8 +38,9 @@ export function Abschluss({ lager, heim, lernen, zumEintrag }: { lager: Lager; z
   const antworten = schritte.flatMap((s) => (s.typ === 'antwort' ? [s.daten] : []));
   // Gezählt wird je Fähigkeit die erste freie Antwort, Übung nicht.
   const erste = new Map<string, boolean>();
-  for (const a of antworten) if ((a.modus === 'lernen' || a.modus === 'pruefung') && istFrei(a.grundart) && a.ergebnis !== 'andere') { const k = kartenId(a.eintrag, a.faehigkeit); if (!erste.has(k)) erste.set(k, a.ergebnis === 'richtig'); }
-  const richtig = [...erste.values()].filter(Boolean).length;
+  // Eine Runde zählt einmal, mit ihrer Bewertung.
+  for (const a of antworten) if (a.runde) { if (a.bewertung) erste.set(kartenId(a.eintrag, a.faehigkeit), a.bewertung > 1); } else if ((a.modus === 'lernen' || a.modus === 'pruefung') && istFrei(a.grundart) && a.ergebnis !== 'andere') { const k = kartenId(a.eintrag, a.faehigkeit); if (!erste.has(k)) erste.set(k, a.ergebnis === 'richtig'); }
+  const runden = antworten.some((a) => a.runde), richtig = [...erste.values()].filter(Boolean).length;
   const minuten = Math.max(1, Math.round(schritte.reduce((n, s) => n + gezaehlteDauer(s), 0) / 60_000));
   const gewusst = new Set(antworten.filter((a) => a.modus === 'pruefung' && a.ergebnis === 'richtig').map((a) => a.eintrag));
   const neu = [...stand.eingefuehrt].filter(([id, t]) => t === lerntag && !gewusst.has(id) && inhalt.eintrag(id) && inhalt.regel(inhalt.eintrag(id)!, inhalt.leitend(inhalt.eintrag(id)!))).map(([id]) => id);
@@ -53,10 +55,10 @@ export function Abschluss({ lager, heim, lernen, zumEintrag }: { lager: Lager; z
   return (
     <div class="seite" onClickCapture={abSperre}>
       {b && <p class="datum">{b.name}</p>}
-      <h1>{plan.aufgaben > 0 ? 'Bisher heute' : !uebrig ? 'Für heute fertig' : plan.grenze === 'fragen' ? 'Genug Fragen für heute' : 'Zeitziel erreicht'}</h1>
+      <h1>{plan.aufgaben > 0 ? 'Bisher heute' : !uebrig ? 'Für heute fertig' : { fragen: 'Genug Fragen für heute', zeit: 'Zeitziel erreicht', pause: 'Genug für heute' }[plan.grenze]}</h1>
       {uebrig && <p class="leiste">{uebrig}</p>}
       <div class="zahlen">
-        <p><b>{richtig}</b> <span>von {erste.size} beim ersten Versuch richtig</span></p>
+        <p><b>{richtig}</b> <span>von {erste.size} {runden ? 'gewusst' : 'beim ersten Versuch richtig'}</span></p>
         <p><b>{neu.length}</b> <span>neu gelernt</span></p>
         <p><b>{minuten}</b> Min. gelernt</p>
       </div>

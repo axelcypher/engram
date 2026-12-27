@@ -149,7 +149,7 @@ export interface Paket {
 // --- Lernregeln eines Fachs -------------------------------------------------
 
 export type Grundart = 'einfuehrung' | 'auswahl' | 'kacheln' | 'tippen' | 'luecke' | 'aufdecken';
-export type Bedarf = 'ton' | 'kontext' | 'kacheln' | 'falscheTexte';
+export type Bedarf = 'ton' | 'kontext' | 'kacheln' | 'falscheTexte' | 'form';
 
 export interface Aufgabentyp {
   id: string;
@@ -157,6 +157,10 @@ export interface Aufgabentyp {
   /** Was der Typ braucht. Fehlt es, kommt der Ersatztyp. */
   braucht?: Bedarf[];
   ersatz?: string;
+  /** Der Kontext steht mit Lücke da. Bei der Grundart `luecke` immer. */
+  luecke?: boolean;
+  /** Mitgelieferte falsche Antworten: Feld unter `fachdaten` des Kontexts statt `falscheAntworten` am Eintrag. */
+  falscheAus?: string;
   /** Typ für „Ohne Tippen“. */
   ohneTippen?: string;
   /** Startwert für die geschätzte Dauer in Sekunden. */
@@ -173,6 +177,8 @@ export interface Faehigkeitsregel {
   neu: { einfuehrung?: string; uebung: string[]; erste: string };
   /** Typen je Stufe. Mehrfach genannte Typen kommen entsprechend öfter. */
   stufen: { unterS?: number; typen: string[] }[];
+  /** So viele Fragen gehören zu einer Bewertung. Die Typen der Stufe sind dann die Mischung einer Runde. */
+  runde?: number;
 }
 
 export interface Startwerte {
@@ -211,6 +217,10 @@ export interface Lernregeln {
   hoechstensNeu?: Record<string, number>;
   /** Höchstzahl unbekannter Inhaltswörter, wenn das Ziel selbst noch nicht gekonnt ist. */
   unbekanntVorGekonnt?: number;
+  /** Arten, deren Kontexte beliebig viele unbekannte Wörter haben dürfen. Weniger geht vor, und erklärt wird jedes. */
+  ohneKontextgrenze?: string[];
+  /** Arten von Kontexten, die nur den Eintrag üben, der darin das Ziel ist. Für die anderen Wörter darin zählen sie nicht. */
+  nurFuerZiel?: string[];
 }
 
 // --- Ereignisprotokoll ------------------------------------------------------
@@ -237,6 +247,8 @@ export interface AntwortDaten {
   /** Zahl der Fragen, die zu dieser Paarübung gehören. */
   paarVon?: number;
   hilfe?: string;
+  /** Frage einer Runde mit ihrer eigenen Wertung. `bewertung` für die ganze Runde trägt nur die letzte. */
+  runde?: { nr: number; von: number; wertung?: Bewertung };
   dauerMs: number;
   /** Eintrag, mit dem verwechselt wurde. */
   verwechselt?: string;

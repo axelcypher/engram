@@ -15,6 +15,8 @@ export interface Knotenangabe {
   form: Form;
   /** Überschrift, unter der der Eintrag im ganzen Graphen liegt. */
   gebiet?: { id: string; name: string };
+  /** Name der Art, falls ein Gebiet aus nur einer besteht und selbst keinen Namen hat. */
+  sorte?: string;
 }
 
 interface Knoten extends Knotenangabe {
@@ -46,7 +48,7 @@ interface Band { a: Gebiet; b: Gebiet; zahl: number; ton: number }
 interface Farben { b: string; t: string; e: string; o: string }
 
 const SCHRIFT_JA = '"Noto Sans JP Variable", sans-serif', SCHRIFT = '"Inter Variable", "Noto Sans JP Variable", sans-serif';
-const KLASSEN = ['a-wort', 'a-verb', 'a-adj', 'a-phrase', 'a-satz', 'a-kanji', 'a-thema'];
+const KLASSEN = ['a-wort', 'a-verb', 'a-adj', 'a-phrase', 'a-satz', 'a-kanji', 'a-gram', 'a-thema'];
 /** Ab dieser Vergrößerung haben Knoten Ring und Kern, ab diesem Radius auf dem Bildschirm auch den Kranz. */
 const UEBERSICHT_BIS = 0.24, RING_AB = 0.33, KRANZ_AB = 6.6, UMWEGE_BIS = 14;
 /** Halbmesser von Ring und Kranz, gemessen am Radius des Knotens. */
@@ -321,7 +323,7 @@ export class Graphbild {
         .tick(110);
       const mx = knoten.reduce((a, n) => a + n.x, 0) / knoten.length, my = knoten.reduce((a, n) => a + n.y, 0) / knoten.length;
       for (const n of knoten) { n.x -= mx; n.y -= my; }
-      const name = knoten.find((n) => n.gebiet?.id === id)?.gebiet?.name ?? (teile.size > 1 ? 'Ohne Thema' : ''), rad = Math.max(...knoten.map((n) => Math.hypot(n.x, n.y) + n.r * RING));
+      const name = knoten.find((n) => n.gebiet?.id === id)?.gebiet?.name ?? (teile.size < 2 ? '' : (knoten.every((n) => n.sorte === knoten[0]!.sorte) && knoten[0]!.sorte) || 'Ohne Thema'), rad = Math.max(...knoten.map((n) => Math.hypot(n.x, n.y) + n.r * RING));
       return { id, name, knoten, rad, r: Math.max(rad + (name ? (this.eng ? 85 : 42) : 14), this.eng ? Math.max(...name.split(' ').map((t) => t.length)) * 22 : name.length * 9), x: 0, y: 0 };
     }).sort((a, b) => b.r - a.r);
     if (wolken.length < 2) return;

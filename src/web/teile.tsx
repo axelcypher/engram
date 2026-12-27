@@ -31,6 +31,7 @@ export function Satz({ segmente, zielklasse, zeigeHilfe }: { segmente: Segment[]
       {segmente.map((s, i) => {
         if (s.art === 'text') {
           const weg = i > 0 && segmente[i - 1]!.art !== 'text' ? satzzeichen(i).length : 0;
+          if (s.unter) return <span key={i} class="mitunter"><span><Schrift zeichen={s.zeichen} /></span><small lang="de">{s.unter}</small></span>;
           return <span key={i}><Schrift zeichen={weg ? s.zeichen.map((z, j) => (j ? z : { ...z, text: z.text.slice(weg) })) : s.zeichen} /></span>;
         }
         const inhalt = <Schrift zeichen={s.zeichen} />;

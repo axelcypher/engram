@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { anteil, aufgabentypen, bestand, lernzeit, MINDESTENS, MINDESTENS_TYP, oftFalsch, rat, schluessel, schwierige, trefferquote, type Typwert, verstaendlich, verwechslungen, vorschau, ZEITRAUM, zusammen } from '../core/statistik.ts';
 import { tagPlus, tageZwischen } from '../core/tag.ts';
 import { heute } from '../core/tagesziel.ts';
-import { darstellungFuer } from '../subjects/darstellungen.ts';
+import { darstellungFuer, einheitVon } from '../subjects/darstellungen.ts';
 import { nichtMehrHeute } from './Heute.tsx';
 import { kranz } from '../core/kranz.ts';
 import { zustand } from '../core/graph.ts';
@@ -68,11 +68,11 @@ export function Statistik({ lager, zumEintrag: oeffneEintrag, einstellungen: zuE
   const alle = lager.bereiche(), b0 = alle.find((x) => x.id === lager.blick);
   const kopf = <h1 ref={titel} tabIndex={-1}>Statistik</h1>, b = bestand(l), aktiv = lager.aktive;
   const wahl = <>{aktiv.length > 1 && <div class="faecher" role="group" aria-label="Fach">{aktiv.map((f) => <button key={f.id} type="button" aria-pressed={f.id === lager.fach} onClick={() => lager.waehle(f.id)}>{modulname(f)}</button>)}</div>}{alle.length > 0 && <Bereichswahl bereiche={alle} wert={lager.blick} nimm={(x) => lager.waehleBlick(x)} />}</>;
-  if (!b.verlauf.length) return <div class="seite stat">{kopf}{wahl}<p class="leiste">Hier siehst du, wie du vorankommst, sobald du die ersten {d.einheit[1]} gelernt hast.</p></div>;
+  if (!b.verlauf.length) return <div class="seite stat">{kopf}{wahl}<p class="leiste">Hier siehst du, wie du vorankommst, sobald du die ersten {einheitVon(inhalt)[1]} gelernt hast.</p></div>;
 
   const rest = b0 || !alle.length ? heute(l) : undefined, p = rest ?? { ...lager.rest(), faellig: [] }, getan = stand.tag(lerntag).schritte.length, v = vorschau(l), summe = v.rueckstand + v.tage.reduce((n, t) => n + t.anzahl, 0), minuten = Math.max(1, Math.round(p.minuten)), uebrig = rest ? nichtMehrHeute(rest) : '';
   const pausiert = (aktiv.length > 1 && !!lager.fachwert<boolean>(lager.fach, 'pausiert')) || (!!b0 && !!lager.bereichswert<boolean>(lager.fach, b0, 'pausiert')), faellig = p.faellig.length, ziel = Math.round(lager.zeitziel(undefined, lager.blick)), zeiten = lernzeit(stand), quoten = trefferquote(l), r = rest && rat(l, { ziel, pausiert }, v, quoten, zeiten);
-  const menge = <button type="button" class="link" data-von="menge" onClick={einstellungen}>Menge ändern</button>, genug = [...quoten.values()].some((q) => q.gesamt >= MINDESTENS);
+  const menge = <button type="button" class="link" data-von="menge" onClick={einstellungen}>Menge ändern</button>, genug = zusammen(quoten.values()).gesamt >= MINDESTENS;
   const letzter = b.verlauf.at(-1)!, jetzt = [...zeiten].filter(([t]) => tageZwischen(t, lerntag) < ZEITRAUM), paare = verwechslungen(l), schwer = schwierige(l).length, saetze = d.verstaendlich ? verstaendlich(inhalt, stand)[0] : undefined, typ = schwaechster(aufgabentypen(l));
   const tiefer: [Teil, Bildname, string][] = [
     ['schwierig', 'berg', schwer ? zahl(schwer) : 'keine'],
@@ -106,8 +106,8 @@ export function Statistik({ lager, zumEintrag: oeffneEintrag, einstellungen: zuE
             {b.verlauf.length > 2
               ? <Verlauf name="Bestand über die Zeit" tage={b.verlauf.map((x) => x.tag)} reihen={[{ name: 'kennengelernt', werte: b.verlauf.map((x) => x.eingefuehrt) }, { name: 'sitzen', werte: b.verlauf.map((x) => x.gekonnt) }, { name: 'davon gefestigt', werte: b.verlauf.map((x) => x.gefestigt) }]} />
               : <p class="dlies"><span class="dlegende"><span class="wann">Heute</span>{([['kennengelernt', letzter.eingefuehrt], ['sitzen', letzter.gekonnt], ['davon gefestigt', letzter.gefestigt]] as const).map(([name, n], j) => <span key={name}><i class={`d${j + 1}`} /><b>{zahl(n)}</b> {name}</span>)}</span></p>}
-            <p class="satzung">„Sitzen“ heißt, du hast es schon einmal etwa {gekonntAb} Tage lang behalten, „gefestigt“ hält zurzeit mindestens {festAb}. {letzter.eingefuehrt >= b.gesamt ? `Alle ${zahl(b.gesamt)} ${d.einheit[1]} hast du kennengelernt.` : b.tage < 7 ? `Insgesamt sind es ${zahl(b.gesamt)} ${d.einheit[1]}. Nach einer Woche steht hier, wie schnell du vorankommst.` : <>
-              {b.tempo > 0 ? `${b.tage < ZEITRAUM ? 'Bisher' : `In den letzten ${ZEITRAUM} Tagen`} kamen im Schnitt ${zahl(b.tempo, 1)} neue ${d.einheit[1]} am Tag dazu.` : `In den letzten ${ZEITRAUM} Tagen kam nichts Neues dazu.`}
+            <p class="satzung">„Sitzen“ heißt, du hast es schon einmal etwa {gekonntAb} Tage lang behalten, „gefestigt“ hält zurzeit mindestens {festAb}. {letzter.eingefuehrt >= b.gesamt ? `Alle ${zahl(b.gesamt)} ${einheitVon(inhalt)[1]} hast du kennengelernt.` : b.tage < 7 ? `Insgesamt sind es ${zahl(b.gesamt)} ${einheitVon(inhalt)[1]}. Nach einer Woche steht hier, wie schnell du vorankommst.` : <>
+              {b.tempo > 0 ? `${b.tage < ZEITRAUM ? 'Bisher' : `In den letzten ${ZEITRAUM} Tagen`} kamen im Schnitt ${zahl(b.tempo, 1)} neue ${einheitVon(inhalt)[1]} am Tag dazu.` : `In den letzten ${ZEITRAUM} Tagen kam nichts Neues dazu.`}
               {b.durch && (b0 || !lager.bereiche().length) && (tageZwischen(lerntag, b.durch) > 3650 ? ` So dauert es länger als zehn Jahre, bis du alle ${zahl(b.gesamt)} kennst.` : ` So kennst du alle ${zahl(b.gesamt)} etwa ${tageZwischen(lerntag, b.durch) < 45 ? `am ${datum(b.durch, { day: 'numeric', month: 'long' })}` : `im ${datum(b.durch, { month: 'long', year: 'numeric' })}`}.`)}
             </>}</p>
           </section>

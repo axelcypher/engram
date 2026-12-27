@@ -184,13 +184,13 @@ export function aufgabentypen({ stand, lerntag }: Blick): Typwert[] {
     const da = new Set<string>();
     for (const s of schritte) {
       if (s.typ !== 'antwort' || s.daten.ergebnis === 'andere') continue;
-      const a = s.daten, id = `${kartenId(a.eintrag, a.faehigkeit)}|${a.typ}`;
+      const a = s.daten, id = `${kartenId(a.eintrag, a.faehigkeit)}|${a.typ}|${a.runde?.nr ?? ''}`, bewertung = a.runde ? a.runde.wertung : a.bewertung;
       if (da.has(id)) continue;
       da.add(id);
       const t = je.get(a.typ) ?? { richtig: 0, gesamt: 0, dauern: [] };
       je.set(a.typ, t);
       t.gesamt++;
-      if (istFrei(a.grundart) && a.bewertung ? a.bewertung > 1 : a.ergebnis === 'richtig') t.richtig++;
+      if (istFrei(a.grundart) && bewertung ? bewertung > 1 : a.ergebnis === 'richtig') t.richtig++;
       t.dauern.push(gezaehlteDauer(s));
     }
   }
@@ -231,7 +231,7 @@ const unbekanntes = (k: Eintrag, stand: Lernstand): Set<string> => new Set((k.te
 export function schluessel(inhalt: Inhalt, stand: Lernstand, hoechstens = 6): { id: string; beispiele: number }[] {
   const je = new Map<string, number>();
   for (const k of inhalt.eintraege.values()) {
-    if (k.entfallen || k.eigen || inhalt.rolle(k.id) !== 'kontext' || !k.teile) continue;
+    if (k.entfallen || k.eigen || inhalt.rolle(k.id) !== 'kontext' || !k.teile || inhalt.regeln.nurFuerZiel?.includes(k.art)) continue;
     const [id, noch] = unbekanntes(k, stand);
     if (id && !noch && inhalt.eintrag(id) && !inhalt.eintrag(id)!.entfallen) je.set(id, (je.get(id) ?? 0) + 1);
   }
@@ -242,7 +242,7 @@ export function schluessel(inhalt: Inhalt, stand: Lernstand, hoechstens = 6): { 
 export function verstaendlich(inhalt: Inhalt, stand: Lernstand): Verstaendlich[] {
   const alle: Verstaendlich = { gesamt: 0, ganz: 0, fast: 0 }, je = new Map<string, Verstaendlich>();
   for (const k of inhalt.eintraege.values()) {
-    if (k.entfallen || k.eigen || inhalt.rolle(k.id) !== 'kontext' || !k.teile) continue;
+    if (k.entfallen || k.eigen || inhalt.rolle(k.id) !== 'kontext' || !k.teile || inhalt.regeln.nurFuerZiel?.includes(k.art)) continue;
     const unbekannt = unbekanntes(k, stand).size;
     const gruppen = new Set(k.teile.filter((t) => t.haupt && t.eintrag).flatMap((t) => inhalt.beziehungenVon(t.eintrag!).filter((b) => b.von === t.eintrag && inhalt.rolle(b.nach) === 'gruppe').map((b) => b.nach)));
     const ziele = [alle];

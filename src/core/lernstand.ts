@@ -1,6 +1,7 @@
 import { FSRS, generatorParameters } from 'ts-fsrs';
 import type { Inhalt, Ueberlagerung } from './inhalt.ts';
 import { WERT } from './eigen.ts';
+import { rundenstand } from './pruefung.ts';
 import { tageZwischen, tagPlus } from './tag.ts';
 import type { AntwortDaten, Bewertung, Eintrag, Ereignis, Grundart } from './types.ts';
 
@@ -154,6 +155,8 @@ export class Lernstand {
   /** Zählt mit jedem Ereignis weiter, daran erkennen Sichten, dass sie veraltet sind. */
   version = 0;
   readonly kontexte = new Map<string, string>();
+  /** Die letzten Kontexte freier Antworten je Fähigkeit, Neuestes zuletzt. */
+  readonly kontextfolge = new Map<string, { kontext: string; richtig: boolean }[]>();
   readonly paare = new Map<string, Paar>();
   readonly tage = new Map<string, Tagesdaten>();
   readonly einstellungen = new Map<string, Record<string, unknown>>();
@@ -214,7 +217,14 @@ export class Lernstand {
       const richtig = wirkung.daten.ergebnis === 'richtig', a = e.daten;
       // Falsch bei „Kenne ich schon“ führt zur normalen Einführung, ohne Bewertung.
       const bewertung = a.modus === 'pruefung' ? (richtig ? 4 : undefined) : a.modus === 'lernen' && istFrei(a.grundart) ? (richtig ? 3 : 1) : undefined;
-      schritt = { ...e, daten: { ...a, ergebnis: wirkung.daten.ergebnis, verwechselt: richtig ? undefined : a.verwechselt, bewertung } };
+      schritt = { ...e, daten: { ...a, ergebnis: wirkung.daten.ergebnis, verwechselt: richtig ? undefined : a.verwechselt, bewertung, ...(a.runde && { runde: { ...a.runde, wertung: bewertung } }) } };
+    }
+    // Berichtigt wird die einzelne Frage, die Bewertung der Runde folgt daraus.
+    if (schritt.typ === 'antwort' && schritt.daten.runde) schritt = { ...schritt, daten: { ...schritt.daten, bewertung: this.runde(schritt.daten, e.lerntag) } };
+    // Solange die Runde offen ist, zählt keine einzelne Antwort an ihrer Stelle.
+    else if (schritt.typ === 'antwort' && schritt.daten.modus === 'lernen' && schritt.daten.bewertung) {
+      const bisher = this.rundenfragen(schritt.daten, e.lerntag);
+      if (bisher.length && !rundenstand(bisher).bewertung) schritt = { ...schritt, daten: { ...schritt.daten, bewertung: undefined } };
     }
     this.oeffne(e.lerntag).schritte.push(schritt);
     if (schritt.typ === 'einfuehrung') {
@@ -227,12 +237,22 @@ export class Lernstand {
     this.antwort(schritt.daten, e.lerntag);
   }
 
+  /** Bewertet wird mit der Antwort, die eine Runde vollständig macht. Sie zählt nur, wenn alle am selben Lerntag beantwortet sind. */
+  private runde(a: AntwortDaten, tag: string): Bewertung | undefined {
+    const bisher = this.rundenfragen(a, tag);
+    return rundenstand(bisher).bewertung ? undefined : rundenstand([...bisher, a.runde!]).bewertung;
+  }
+  private rundenfragen({ eintrag, faehigkeit }: AntwortDaten, tag: string) {
+    return this.tag(tag).schritte.flatMap((s) => (s.typ === 'antwort' && s.daten.runde && s.daten.eintrag === eintrag && s.daten.faehigkeit === faehigkeit ? [s.daten.runde] : []));
+  }
+
   private antwort(a: AntwortDaten, tag: string): void {
     const liste = this.dauern.get(a.typ) ?? [];
     liste.push(Math.min(a.dauerMs, DAUER_HOECHSTENS));
     if (liste.length > 50) liste.shift();
     this.dauern.set(a.typ, liste);
     if (a.kontext) this.kontexte.set(a.kontext, tag);
+    if (a.kontext && a.modus === 'lernen' && istFrei(a.grundart) && a.ergebnis !== 'andere') { const id = kartenId(a.eintrag, a.faehigkeit); this.kontextfolge.set(id, [...(this.kontextfolge.get(id) ?? []), { kontext: a.kontext, richtig: a.ergebnis === 'richtig' }].slice(-20)); }
     if (a.modus === 'paar') {
       if (a.paar) this.paarantwort(a.paar, tag);
       return;

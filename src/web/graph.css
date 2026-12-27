@@ -743,6 +743,10 @@
 .everw .zustand {
   margin-left: auto;
 }
+.baum .chip.allein {
+  flex: 0 1 auto;
+  max-width: none;
+}
 .chip {
   flex: none;
   max-width: 62%;
@@ -1136,6 +1140,10 @@ button:hover > .chip {
   margin: 0;
   padding: 0;
 }
+.lrollt .labschnitt h2 {
+  margin: 22px 0 6px;
+  font-size: 15px;
+}
 .lrollt li button {
   width: 100%;
   min-height: 46px;
@@ -1172,6 +1180,11 @@ button:hover > .chip {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   align-items: center;
+}
+.lricht > .eigene {
+  flex-direction: column;
+  align-items: flex-start;
+  color: var(--mute);
 }
 .lricht > span {
   display: flex;
@@ -1368,6 +1381,11 @@ button:hover > .chip {
   }
   .lneu span {
     display: none;
+  }
+  .lzahl {
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    white-space: nowrap;
   }
   .lwahl:not(.auf) .wahlfeld {
     display: none;

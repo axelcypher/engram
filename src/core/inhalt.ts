@@ -1,6 +1,6 @@
 import { deutsch } from './deutsch.ts';
 import { baueBeispiel, formFuer, themenart, type Werte } from './eigen.ts';
-import type { Fachmodul } from './modul.ts';
+import type { Fachmodul, Formfrage } from './modul.ts';
 import type { Fund, Pruefregel, Soll } from './pruefung.ts';
 import { STARTWERTE } from './startwerte.ts';
 import {
@@ -127,7 +127,8 @@ export class Inhalt {
     for (const e of this.eintraege.values()) {
       if (e.entfallen) continue;
       if (this.rolle(e.id) === 'kontext') {
-        for (const id of new Set((e.teile ?? []).map((t) => t.eintrag))) if (id) haenge(this.kontextIndex, id, e);
+        const nurZiel = this.regeln.nurFuerZiel?.includes(e.art);
+        for (const id of new Set((e.teile ?? []).filter((t) => !nurZiel || t.haupt).map((t) => t.eintrag))) if (id) haenge(this.kontextIndex, id, e);
         continue;
       }
       const a = this.arten.get(e.art);
@@ -265,7 +266,7 @@ export class Inhalt {
    * Prüfvorgabe für eine Aufgabe. `luecke`: gefragt sind Text und Lesung des Teils;
    * sonst ist ein Kontext nur Umgebung, und es gilt die dort gemeinte Bedeutung.
    */
-  soll(e: Eintrag, faehigkeit: string, rang: (id: string) => number, kontext?: { eintrag: Eintrag; teil: Teil; luecke: boolean }): Soll {
+  soll(e: Eintrag, faehigkeit: string, rang: (id: string) => number, kontext?: { eintrag: Eintrag; teil: Teil; luecke: boolean }, formfrage?: Formfrage): Soll {
     const d = this.deklaration(e, faehigkeit)!;
     const muttersprache = d.antwortsprache === this.fach.ausgangssprache;
     const formen = this.modul.formen?.(e) ?? [];
@@ -284,7 +285,7 @@ export class Inhalt {
     }
     const sinne = teil?.sinn !== undefined && muttersprache ? this.loesung(e, faehigkeit).filter((t) => !akzeptiert.includes(t)) : [];
     const index = this.antwortIndex.get(faehigkeit);
-    return {
+    const soll: Soll = {
       eintrag: e.id,
       faehigkeit,
       akzeptiert,
@@ -307,6 +308,7 @@ export class Inhalt {
         return !!o && this.akzeptiert(o, faehigkeit).some((t) => x.has(norm(t)));
       },
     };
+    return this.modul.soll?.(soll, { inhalt: this, eintrag: e, kontext: kontext?.eintrag, teil: kontext?.teil, form: formfrage }) ?? soll;
   }
 
   /** Beim Lesen zählt nur, was die Fähigkeit als Antwort zulässt: steht „titel“ in der Frage, ist die Schreibung keine Antwort. */

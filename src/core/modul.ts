@@ -1,9 +1,17 @@
 import type { Eigenform } from './eigen.ts';
 import type { Linienregel } from './graph.ts';
-import type { Pruefregel } from './pruefung.ts';
-import type { Eintrag, Lernregeln, Teil } from './types.ts';
+import type { Inhalt } from './inhalt.ts';
+import type { Pruefregel, Soll } from './pruefung.ts';
+import type { Eintrag, Lernregeln, Paket, Teil } from './types.ts';
 
 /** Was ein Fach an Code mitbringt. Alles ist freiwillig, der Kern hat für jeden Punkt einen Standard. */
+/** Eine Form, die aus einem anderen Eintrag gebildet wird, zum Beispiel die て-Form eines Verbs. */
+export interface Formfrage {
+  /** Der Eintrag, dessen Form gefragt ist. Er behält seinen Termin. */
+  wort: string;
+  loesungen: string[];
+}
+
 export interface Fachmodul {
   id: string;
   regeln?: Lernregeln;
@@ -15,12 +23,20 @@ export interface Fachmodul {
   formen?: (eintrag: Eintrag) => { form: string; texte: string[] }[];
   /** Teile für die Kacheln-Aufgabe; null, wenn sie nicht geht. */
   kacheln?: (eintrag: Eintrag, faehigkeit: string, rnd: () => number) => { loesung: string[]; angebot: string[] } | null;
+  /** Frage für einen Typ, der `form` braucht. `bisher`: womit dieselbe Fähigkeit schon geübt wurde, Neuestes zuletzt. */
+  form?: (eintrag: Eintrag, l: { inhalt: Inhalt; gekonnt: (id: string) => boolean; bisher: readonly { kontext: string; richtig: boolean }[] }, rnd: () => number) => Formfrage | null;
+  /** Ergänzt die Prüfvorgabe des Kerns. */
+  soll?: (soll: Soll, a: { inhalt: Inhalt; eintrag: Eintrag; kontext?: Eintrag; teil?: Teil; form?: Formfrage }) => Soll;
   /** Hinweistext zu `ungenau` je Fähigkeit. */
   ungenauHinweis?: Record<string, string>;
   /** Ähnlichkeit zweier Antworten von 0 bis 1, für falsche Antworten. */
   aehnlichkeit?: (a: Eintrag, b: Eintrag, faehigkeit: string) => number;
   /** Eigene Rangfolge falscher Antworten je Fähigkeit statt der Merkmale aus der Deklaration. Unter 0: ungeeignet. */
   rangfolge?: Record<string, (ziel: Eintrag, anderer: Eintrag) => number>;
+  /** Kontexte, die in der Einführung schon zu lesen sind. */
+  inEinfuehrung?: (eintrag: Eintrag, inhalt: Inhalt) => ReadonlySet<string>;
+  /** Prüft beim Einspielen, was nur das Fach kennt. Der Aufbau des Pakets stimmt da schon. */
+  pruefe?: (paket: Paket) => string[];
   /** Zusätzliche Texte für die Suche. */
   suchtexte?: (eintrag: Eintrag) => string[];
   /** Dieselbe Suche in anderer Schrift, zum Beispiel Rōmaji als Kana. Trifft nur Wortanfänge. */

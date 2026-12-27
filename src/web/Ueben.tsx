@@ -2,15 +2,15 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { sicht } from '../core/bereiche.ts';
 import { zustand } from '../core/graph.ts';
 import { kranz } from '../core/kranz.ts';
-import type { Listenfilter } from '../core/liste.ts';
+import { type Listenfilter, themen } from '../core/liste.ts';
 import type { Lernaufgabe } from '../core/sitzung.ts';
 import type { Ergebnis } from '../core/types.ts';
 import { entpacke, type Merkfrage, nochmal, uebungsart, uebungsarten, uebungsrunde, uebungsstoff, type Uebungswahl, verpacke } from '../core/ueben.ts';
-import { darstellungFuer } from '../subjects/darstellungen.ts';
+import { darstellungFuer, einheitVon } from '../subjects/darstellungen.ts';
 import { gesuchteForm, Rueckblickzeile } from './Abschluss.tsx';
 import type { Lager } from './lager.ts';
 import { Karte } from './Lernen.tsx';
-import { Bereichswahl, Bildchen, fokussiere, Knotenbild, mehrzahl, sperre, Wahlfeld } from './teile.tsx';
+import { Bereichswahl, Bildchen, fokussiere, Knotenbild, mehrzahl, Satz, sperre, Wahlfeld } from './teile.tsx';
 import { halt } from './ton.ts';
 
 type Quelle = 'alles' | 'schwierig' | 'thema' | 'liste';
@@ -74,17 +74,18 @@ export function Ueben({ lager, dunkel, setInRunde, heim, zumEintrag }: { lager: 
   const weiter = () => { halt(); setRunde((r) => r && { ...r, nr: nr + 1 }); setZug((n) => n + 1); };
   const beenden = () => { halt(); if (runde.antworten.length) setRunde({ ...runde, fertig: true }); else zurAuswahl(); };
   const notiere = (ereignis: string, ergebnis: Ergebnis, eingabe: string) => setRunde((r) => r && { ...r, antworten: [...r.antworten.filter((x) => x.frage !== nr), { frage: nr, ereignis, ergebnis, eingabe }] });
-  return <Karte key={`${zug}|${nr}`} lager={lager} dunkel={dunkel} a={fragen[nr]!} weiter={weiter} zurueck={zurueck} beenden={beenden} beruehre={() => {}} runde={{ nr: nr + 1, von: fragen.length, notiere }} />;
+  const orte = new Set(fragen.map((a) => a && inhalt.bereichVon(a.eintrag, a.faehigkeit))), wo = orte.size === 1 ? lager.bereiche().find((b) => orte.has(b.id))?.name : undefined;
+  return <Karte key={`${zug}|${nr}`} lager={lager} dunkel={dunkel} a={fragen[nr]!} weiter={weiter} zurueck={zurueck} beenden={beenden} beruehre={() => {}} runde={{ nr: nr + 1, von: fragen.length, wo, notiere }} />;
 }
 
 function Auswahl({ lager, filter, beginne, weiter }: { lager: Lager; filter?: Listenfilter; beginne: (a: Lernaufgabe[]) => void; weiter?: { nr: number; von: number; los: () => void } }) {
   const l = lager.lage(), { inhalt, stand, lerntag } = l, fach = inhalt.fach.id, d = darstellungFuer(fach), bereiche = lager.bereiche();
-  const [bereich, setBereich] = useState<string | undefined>(filter?.bereich), teil = sicht(l, bereich).inhalt, arten = useMemo(() => uebungsarten(teil), [teil]);
+  const [bereich, setBereich] = useState<string | undefined>(filter ? filter.bereich : bereiche.find((b) => b.haupt)?.id), teil = sicht(l, bereich).inhalt, arten = useMemo(() => uebungsarten(teil), [teil]);
   const alt = useMemo(() => lies(fach), []), ausListe = filter && gesetzt(filter) ? filter : undefined;
   const [quelle, setQuelle] = useState<Quelle>(!ausListe ? 'alles' : nur(ausListe, 'thema') ? 'thema' : nur(ausListe, 'schwierig') ? 'schwierig' : 'liste');
   const eigeneListe = ausListe && !nur(ausListe, 'thema') && !nur(ausListe, 'schwierig');
-  const gruppen = useMemo(() => [...inhalt.eintraege.values()].filter((e) => !e.entfallen && inhalt.rolle(e.id) === 'gruppe').sort((a, b) => (a.titel ?? '').localeCompare(b.titel ?? '', 'de')), [inhalt]);
-  const [thema, setThema] = useState<string | undefined>(ausListe?.gruppe);
+  const gruppen = useMemo(() => themen(teil, Object.keys(d.nachschlagen ?? {})), [teil]);
+  const [gewaehlt, setThema] = useState<string | undefined>(ausListe?.gruppe), thema = gruppen.some((x) => x.id === gewaehlt) ? gewaehlt : undefined;
   // Was am Lernplan vorbei dazukommt, gilt nur für diesen Besuch
   const [mitHeute, setMitHeute] = useState(false), [mitNeu, setMitNeu] = useState(false);
   const [g, setG] = useState<Gemerkt>(alt), [saat, setSaat] = useState(() => crypto.randomUUID());
@@ -98,7 +99,7 @@ function Auswahl({ lager, filter, beginne, weiter }: { lager: Lager; filter?: Li
   const runde = useMemo(() => (bereit ? uebungsrunde(l, wahl(quelle), jetzt.eintraege, anzahl, saat) : []), [inhalt, stand, lager.schalter, saat, quelle, thema, bereich, anzahl, mitHeute, mitNeu, JSON.stringify(g), jetzt.eintraege.length]);
   const go = useRef<HTMLButtonElement>(null);
   useEffect(() => { fokussiere(go.current); }, []);
-  const [e1, eN] = teil.bereich?.einheit ?? d.einheit, menge = (n: number) => `${n} ${mehrzahl(n, [e1, eN])}`;
+  const [e1, eN] = einheitVon(teil), menge = (n: number) => `${n} ${mehrzahl(n, [e1, eN])}`;
   const quellen: [Quelle, string, string][] = [
     ['alles', 'Alles, was du gelernt hast', ''], ['schwierig', 'Was dir schwerfällt', 'in letzter Zeit mehrmals nicht gewusst'],
     ...(gruppen.length ? [['thema', 'Ein Thema', ''] as [Quelle, string, string]] : []), ...(eigeneListe ? [['liste', 'Deine Auswahl aus der Liste', ''] as [Quelle, string, string]] : []),
@@ -199,7 +200,8 @@ function Ergebnisseite({ lager, fragen, antworten, beginne, neu, zurueck, heim, 
         return (
           <div key={id} class="uruck">
             <Rueckblickzeile l={l} id={id} />
-            <p>{xs.map(({ a, frage, eingabe }) => { const form = gesuchteForm(l, { eintrag: id, faehigkeit: a.faehigkeit, grundart: a.typ.art, kontext: a.kontext?.eintrag.id }); return <span key={frage}><b>{eingabe ? `Deine Antwort: ${eingabe}` : 'Nicht gewusst'}</b>{form && form !== k.titel && form !== k.neben && <>, gesucht war <span lang={k.lang}>{form}</span></>}{' '}<small>{d.typen[a.typ.id] ?? a.typ.id}</small></span>; })}<button type="button" class="link" onClick={() => zumEintrag(id)}>Zum Eintrag</button></p>
+            {xs.map(({ a, frage }) => { const s = a.kontext && d.kontext?.(a.kontext.eintrag, id, l); return s && <p key={frage} class="usatz"><span class="satz2 rb" lang={s.lang}><Satz segmente={s.segmente} zielklasse={k.klasse} /></span>{s.text && <span>{s.text}</span>}</p>; })}
+            <p>{xs.map(({ a, frage, eingabe }) => { const form = gesuchteForm(l, { eintrag: id, faehigkeit: a.faehigkeit, grundart: a.typ.art, kontext: a.kontext?.eintrag.id ?? a.form?.wort }); return <span key={frage}><b>{eingabe ? `Deine Antwort: ${eingabe}` : 'Nicht gewusst'}</b>{form && form !== k.titel && form !== k.neben && <>, gesucht war <span lang={k.lang}>{form}</span></>}{' '}<small>{d.typen[a.typ.id] ?? a.typ.id}</small></span>; })}<button type="button" class="link" onClick={() => zumEintrag(id)}>Zum Eintrag</button></p>
           </div>
         );
       })}</>}

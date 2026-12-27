@@ -16,6 +16,9 @@ Der Code benutzt diese deutschen Wörter.
 - **Karte**: Gedächtnisstand einer Fähigkeit eines Eintrags. S ist die Stabilität in Tagen.
 - **gekonnt**: Der Eintrag war in seiner leitenden Fähigkeit erstmals bei S ≥ 7. Das öffnet die übrigen Fähigkeiten.
 - **Aufgabentyp**: wie gefragt wird. Seine *Grundart* ist Einführung, Auswahl, Kacheln, Tippen, Lücke oder Aufdecken. Nur die freien (die letzten drei) werden bewertet.
+- **Runde**: mehrere Fragen zu einer Fähigkeit, die zusammen eine Bewertung geben. Zwischen ihnen kommen andere Aufgaben.
+- **Vorgabe**: was neben einer Lücke oder Grundform steht und sagt, welche Form gesucht ist.
+- **Lektion**: Erklärung eines Themas mit Aufbau, Formen und Beispielen. Sie führt es ein und lässt sich nachschlagen.
 - **Paar**: zwei Einträge, die verwechselt wurden und deshalb nebeneinander geübt werden.
 - **Nachsprechen**: die eigene Aussprache aufnehmen und nach Gehör mit der Vorlage vergleichen. Die Aufnahme bleibt auf dem Gerät.
 - **Freies Üben**: eine Runde Fragen nach eigener Wahl. Die Antworten stehen im Protokoll, ändern aber den Lernstand nicht; nur ihre Dauer wird gezählt.
