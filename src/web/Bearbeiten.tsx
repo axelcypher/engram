@@ -5,6 +5,7 @@ import { paarbar } from '../core/sitzung.ts';
 import type { Eintrag } from '../core/types.ts';
 import { darstellungFuer } from '../subjects/darstellungen.ts';
 import type { Lager } from './lager.ts';
+import { Bildchen } from './teile.tsx';
 
 /** Angefangene Notizen überstehen das Blättern zu einem anderen Eintrag. */
 const entwuerfe = new Map<string, string>();
@@ -36,9 +37,9 @@ export function Bearbeiten({ lager, e, melde }: { lager: Lager; e: Eintrag; meld
       {eigene.length > 0 && <ul>{eigene.map(({ f, t }) => <li key={`${f.id}|${t}`}><span>{t}<small>{name(f)}, gilt auch als richtig</small></span><button type="button" class="link" onClick={() => void lager.schreibe('akzeptiert', { eintrag: e.id, faehigkeit: f.id, text: t, weg: true })}>Entfernen</button></li>)}</ul>}
       {!offen && (
         <div class="etun">
-          <button type="button" class="link" onClick={() => oeffne('notiz')}>{e.notiz ? 'Notiz ändern' : 'Notiz schreiben'}</button>
-          {getippt.length > 0 && <button type="button" class="link" onClick={() => oeffne('antwort')}>Antwort ergänzen</button>}
-          <button type="button" class="link" onClick={() => oeffne('verwechselt')}>Verwechsle ich mit …</button>
+          <button type="button" class="kn" onClick={() => oeffne('notiz')}><Bildchen n="stift" g={15} />{e.notiz ? 'Notiz ändern' : 'Notiz schreiben'}</button>
+          {getippt.length > 0 && <button type="button" class="kn" onClick={() => oeffne('antwort')}><Bildchen n="plus" g={15} />Antwort ergänzen</button>}
+          <button type="button" class="kn" onClick={() => oeffne('verwechselt')}><Bildchen n="paar" g={15} />Verwechsle ich mit …</button>
         </div>
       )}
       {offen === 'notiz' && (

@@ -1,11 +1,15 @@
-import { useEffect, useRef } from 'preact/hooks';
-import { kartenId } from '../core/lernstand.ts';
-import { neueEintraege } from '../core/sitzung.ts';
+import { useEffect, useMemo, useRef } from 'preact/hooks';
+import { ZUSTAENDE, type Zustand, zustand } from '../core/graph.ts';
+import { kranz } from '../core/kranz.ts';
+import { gezaehlteDauer, kartenId } from '../core/lernstand.ts';
+import { type Lage, neueEintraege } from '../core/sitzung.ts';
+import { tagPlus } from '../core/tag.ts';
 import { heute, type Rest } from '../core/tagesziel.ts';
 import type { Eintrag } from '../core/types.ts';
 import { darstellungFuer } from '../subjects/darstellungen.ts';
+import { ZUSTANDSNAMEN } from './Eintragsseite.tsx';
 import type { Lager } from './lager.ts';
-import { fokussiere, mehrzahl } from './teile.tsx';
+import { Bildchen, fokussiere, Knotenbild, mehrzahl, ZustandZeichen } from './teile.tsx';
 
 /** Was heute nicht mehr drankommt, und warum. */
 export function nichtMehrHeute({ bleiben, paareBleiben, neuesBleibt, grenze }: Rest): string {
@@ -13,6 +17,48 @@ export function nichtMehrHeute({ bleiben, paareBleiben, neuesBleibt, grenze }: R
   if (!n) return neuesBleibt ? `Für mehr Neues reicht ${grenze === 'fragen' ? 'die Höchstzahl an Fragen' : 'dein Zeitziel'} heute nicht.` : '';
   const was = [bleiben && `${bleiben} ${mehrzahl(bleiben, ['Wiederholung', 'Wiederholungen'])}`, paareBleiben && `${paareBleiben} ${mehrzahl(paareBleiben, ['Verwechslungspaar', 'Verwechslungspaare'])}`].filter(Boolean).join(' und ');
   return `${was} ${mehrzahl(n, ['passt', 'passen'])} nicht mehr in ${wo} und ${mehrzahl(n, ['kommt', 'kommen'])} an den nächsten Tagen dran.${neuesBleibt ? ' Neues wartet so lange.' : ''}`;
+}
+
+const minutenAm = (l: Lage, tag: string) => l.stand.tag(tag).schritte.reduce((n, s) => n + gezaehlteDauer(s), 0) / 60_000;
+const alsDatum = (tag: string) => new Date(`${tag}T12:00:00`);
+
+/** Bogen von oben bis `bis`, als Anteil des Kreises. */
+const Bogen = ({ r, bis, breit, farbe, blass }: { r: number; bis: number; breit: number; farbe: string; blass?: boolean }) =>
+  bis <= 0 ? null : <circle r={r} fill="none" stroke={farbe} stroke-width={breit} stroke-linecap="round" pathLength="100" stroke-dasharray={`${Math.min(100, bis * 100)} 100`} transform="rotate(-90)" opacity={blass ? 0.35 : 1} />;
+
+/** Neben dem Tagesplan: die letzten sieben Tage, der Lernstand und wie weit jede Art ist. */
+function Stand({ l }: { l: Lage }) {
+  const { inhalt, stand, lerntag } = l, d = darstellungFuer(inhalt.fach.id);
+  const { je, klassen } = useMemo(() => {
+    const je = new Map<Zustand, number>(), klassen = new Map<string, { alle: number; neu: number; gekonnt: number }>();
+    for (const e of inhalt.reihe) {
+      const z = zustand(inhalt, stand, e, lerntag)!, k = d.klassen ? d.kurz(e.id, l).klasse : 'a-wort', x = klassen.get(k) ?? { alle: 0, neu: 0, gekonnt: 0 };
+      je.set(z, (je.get(z) ?? 0) + 1);
+      x.alle++;
+      if (stand.eingefuehrt.has(e.id)) x.neu++;
+      if (stand.gekonnt.has(e.id)) x.gekonnt++;
+      klassen.set(k, x);
+    }
+    return { je, klassen };
+  }, [inhalt, stand, stand.tag(lerntag).schritte.length]);
+  const woche = Array.from({ length: 7 }, (_, i) => tagPlus(lerntag, i - 6)).map((t) => ({ t, m: minutenAm(l, t) })), hoch = Math.max(l.minuten, ...woche.map((w) => w.m)), summe = Math.round(woche.reduce((n, w) => n + w.m, 0));
+  const namen = Object.entries(d.klassen ?? { 'a-wort': d.einheit[1] }).filter(([k]) => klassen.has(k));
+  return (
+    <aside class="neben2" aria-label="Stand">
+      <h2>Letzte sieben Tage<span>{summe} Min.</span></h2>
+      <ul class="woche">{woche.map(({ t, m }) => <li key={t} class={t === lerntag ? 'jetzt' : ''} title={`${alsDatum(t).toLocaleDateString('de-DE', { weekday: 'long' })}: ${Math.round(m)} Min.`} style={{ '--h': m ? `${Math.max(5, (m / hoch) * 100)}%` : '0' }}><i data-min={m ? Math.max(1, Math.round(m)) : ''} />{alsDatum(t).toLocaleDateString('de-DE', { weekday: 'short' })}</li>)}</ul>
+      <h2>Lernstand<span>{inhalt.reihe.length} {d.einheit[1]}</span></h2>
+      <div class="bestand" aria-hidden="true">{(['gefestigt', 'gekonnt', 'wackelt', 'arbeit', 'neu'] as const).map((z) => je.get(z) ? <i key={z} class={`z-${z}`} style={{ '--n': je.get(z) }} /> : null)}</div>
+      <ul class="zlegende">{ZUSTAENDE.filter((z) => je.get(z)).map((z) => <li key={z}><ZustandZeichen z={z} /><span>{ZUSTANDSNAMEN[z]}</span><b>{je.get(z)}</b></li>)}</ul>
+      <h2>Nach Art</h2>
+      <ul class="klassen">{namen.map(([k, name]) => { const x = klassen.get(k)!; return (
+        <li key={k} class={k}>
+          <svg width="46" height="46" viewBox="-23 -23 46 46" aria-hidden="true"><circle r="19.5" fill="none" stroke="var(--line)" stroke-width="3.6" /><Bogen r={19.5} bis={x.neu / x.alle} breit={3.6} farbe="var(--e)" blass /><Bogen r={19.5} bis={x.gekonnt / x.alle} breit={3.6} farbe="var(--e)" /><text y="3.8" text-anchor="middle">{Math.round((x.gekonnt / x.alle) * 100)}%</text></svg>
+          <p><b>{name}</b><small><b>{x.gekonnt}</b> von {x.alle} sitzen</small><small>{x.neu} kennengelernt</small></p>
+        </li>
+      ); })}</ul>
+    </aside>
+  );
 }
 
 export function Heute({ lager, lernen, abschluss, einstellungen }: { lager: Lager; lernen: () => void; abschluss: () => void; einstellungen: () => void }) {
@@ -31,53 +77,89 @@ export function Heute({ lager, lernen, abschluss, einstellungen }: { lager: Lage
   }
   const l = lager.lage(), { inhalt, stand, lerntag } = l, d = darstellungFuer(inhalt.fach.id), p = heute(l), tag = stand.tag(lerntag);
   const n = p.aufgaben, minuten = Math.max(1, Math.round(p.minuten)), begonnen = tag.schritte.length > 0, aktiv = lager.aktive;
+  // Ausgesetztes und Verschobenes hat heute keine Aufgaben mehr.
+  const faeden = p.faeden.filter((f) => p.je.karten.has(kartenId(f.eintrag, f.faehigkeit)));
   // Was heute eingeführt wurde und noch eine Antwort braucht, zählt weiter als neu.
-  const heuteNeu = p.faeden.map((f) => inhalt.eintrag(f.eintrag)!).filter((e) => stand.eingefuehrt.get(e.id) === lerntag && !stand.karten.has(kartenId(e.id, inhalt.leitend(e))));
+  const heuteNeu = faeden.map((f) => inhalt.eintrag(f.eintrag)!).filter((e) => stand.eingefuehrt.get(e.id) === lerntag && !stand.karten.has(kartenId(e.id, inhalt.leitend(e))));
   const neu = [...new Set([...heuteNeu, ...p.neu])];
-  const angefangen = p.faeden.filter((f) => !neu.some((e) => e.id === f.eintrag));
+  const angefangen = faeden.filter((f) => !neu.some((e) => e.id === f.eintrag));
   const erst = new Map<string, Eintrag[]>();
   const dazu = (f: string, e: Eintrag) => { const x = erst.get(f) ?? []; if (!x.includes(e)) x.push(e); erst.set(f, x); };
   for (const f of angefangen) { const e = inhalt.eintrag(f.eintrag)!; if (f.faehigkeit !== inhalt.leitend(e) && !stand.karten.has(kartenId(f.eintrag, f.faehigkeit))) dazu(f.faehigkeit, e); }
   for (const x of p.neueFaehigkeiten) dazu(x.faehigkeit, x.eintrag);
-  const wieder = new Set([...p.faellig.map((k) => k.eintrag), ...p.nachholen.map((x) => x.eintrag.id), ...angefangen.filter((f) => stand.karten.has(kartenId(f.eintrag, f.faehigkeit))).map((f) => f.eintrag)]).size;
-  const marken = (liste: Eintrag[]) => liste.map((e) => { const k = d.kurz(e.id, l); return <span key={e.id} class={`tag ${k.klasse}`} lang={k.lang}>{k.titel}</span>; });
+  /** Schon einmal beantwortet, oder an einem früheren Tag kennengelernt und noch zu prüfen. */
+  const nochmal = angefangen.filter((f) => stand.karten.has(kartenId(f.eintrag, f.faehigkeit)) || f.faehigkeit === inhalt.leitend(inhalt.eintrag(f.eintrag)!));
+  const wieder = new Set([...p.faellig.map((k) => k.eintrag), ...p.nachholen.map((x) => x.eintrag.id), ...nochmal.map((f) => f.eintrag)]).size;
+  const woerter = (liste: Eintrag[]) => (
+    <ul class="woerter">{liste.map((e) => { const k = d.kurz(e.id, l); return <li key={e.id}><Knotenbild klasse={k.klasse} teile={kranz(inhalt, stand, e)} z={zustand(inhalt, stand, e, lerntag)} g={32} /><p><span class="wort1" lang={k.lang}>{k.titel}{k.neben && <small>{k.neben}</small>}</span><span class="wort2">{k.text}</span></p></li>; })}</ul>
+  );
+  /** Wiederholungen je Fähigkeit; was am selben Eintrag hängt, zählt hier einzeln. */
+  const jeRichtung = new Map<string, number>();
+  for (const id of new Set([...p.faellig.map((k) => kartenId(k.eintrag, k.faehigkeit)), ...p.nachholen.map((x) => kartenId(x.eintrag.id, x.faehigkeit)), ...nochmal.map((x) => kartenId(x.eintrag, x.faehigkeit))])) { const f = id.slice(id.lastIndexOf('|') + 1), z = p.je.karten.get(id); if (z) jeRichtung.set(f, (jeRichtung.get(f) ?? 0) + z); }
+  const zuTun = [...jeRichtung.values()].reduce((n, z) => n + z, 0);
+  const mit = (liste: Eintrag[], f?: string) => liste.reduce((n, e) => n + (p.je.karten.get(kartenId(e.id, f ?? inhalt.leitend(e)!)) ?? 0), 0);
+  /** Zahl neben der Überschrift: Alle zusammen ergeben die Aufgaben von oben. */
+  const zahl = (n: number, wofuer: string) => <span class="zahlchen">{n} {mehrzahl(n, ['Aufgabe', 'Aufgaben'])}<span class="breit"> für {wofuer}</span></span>;
+  /** Woraus der Plan besteht; der Ring zeigt es in denselben Farben wie die Zeichen vor den Abschnitten. */
+  const anteile = [['wieder', zuTun], ['neu', mit(neu)], ...[...erst].map(([f, x], i): [string, number] => [i % 2 ? 'erst2' : 'erst', mit(x, f)]), ['paar', p.je.paare]].filter(([, z]) => z) as [string, number][], ganz = anteile.reduce((s, [, z]) => s + z, 0);
+  const bogen = anteile.map(([was, z], i) => ({ was, lang: Math.max(1.6, (z / ganz) * 100 - (anteile.length > 1 ? 1.4 : 0)), ab: -90 + (360 * anteile.slice(0, i).reduce((s, [, x]) => s + x, 0)) / ganz }));
+  /** Vor jedem Abschnitt derselbe Ring in klein, mit nur seinem Stück: So erklärt sich der große. */
+  const stueck = (was: string, zeichen: 'wiederholen' | 'neu' | 'richtung' | 'stift' | 'paar') => { const b = bogen.find((x) => x.was === was); return <svg class="teilring" width="28" height="28" viewBox="-14 -14 28 28" fill="none" aria-hidden="true"><circle r="12.4" stroke="var(--line)" stroke-width="2.2" />{b && <circle r="12.4" stroke="currentColor" stroke-width="2.6" pathLength="100" stroke-dasharray={`${Math.max(3, b.lang)} 100`} transform={`rotate(${b.ab})`} />}<g transform="translate(-7 -7)"><Bildchen n={zeichen} g={14} /></g></svg>; };
+  const verschieden = new Set([...p.faellig.map((k) => k.eintrag), ...p.nachholen.map((x) => x.eintrag.id), ...faeden.map((f) => f.eintrag), ...neu.map((e) => e.id), ...p.neueFaehigkeiten.map((x) => x.eintrag.id), ...p.paare.flatMap((x) => [x.a, x.b])]).size;
+  const zuWie = verschieden > 0 && verschieden < n ? ` für ${verschieden} ${mehrzahl(verschieden, d.einheit)}` : '';
+  const getan = tag.schritte.length, anteil = getan + n ? getan / (getan + n) : 1, gelernt = Math.round(minutenAm(l, lerntag));
 
   const uebrig = nichtMehrHeute(p), bleiben = uebrig && ` ${uebrig}`;
-  const rest = n === 0 ? (uebrig ? 'Dein Tagesziel ist erreicht.' : begonnen ? 'Alles erledigt. Morgen geht es weiter.' : 'Heute steht nichts an.') : begonnen ? `Noch ${n} ${mehrzahl(n, ['Aufgabe', 'Aufgaben'])}, etwa ${minuten} ${mehrzahl(minuten, ['Minute', 'Minuten'])}.` : `${n} ${mehrzahl(n, ['Aufgabe', 'Aufgaben'])}, etwa ${minuten} ${mehrzahl(minuten, ['Minute', 'Minuten'])}.`;
+  const rest = n === 0 ? (uebrig ? 'Dein Tagesziel ist erreicht.' : begonnen ? 'Alles erledigt. Morgen geht es weiter.' : 'Heute steht nichts an.') : begonnen ? `Noch ${n} ${mehrzahl(n, ['Aufgabe', 'Aufgaben'])}${zuWie}, etwa ${minuten} ${mehrzahl(minuten, ['Minute', 'Minuten'])}.` : `${n} ${mehrzahl(n, ['Aufgabe', 'Aufgaben'])}${zuWie}, etwa ${minuten} ${mehrzahl(minuten, ['Minute', 'Minuten'])}.`;
   const jeFach = aktiv.length > 1 ? aktiv.map((f) => { const x = heute(lager.lage(f.id)); return { f, pausiert: !!lager.fachwert<boolean>(f.id, 'pausiert'), minuten: x.aufgaben ? Math.max(1, Math.round(x.minuten)) : 0 }; }) : [];
   const mehr = () => { void lager.schreibe('mehr', { fach: inhalt.fach.id }); lernen(); };
   const kannMehr = n === 0 && !uebrig && neueEintraege(l, 1, []).length > 0;
+  const knoepfe = (
+    <div class="knoepfe">
+      {n > 0 && <button type="button" class="go" ref={go} onClick={lernen}><Bildchen n="spiel" g={16} />{begonnen ? 'Weiterlernen' : 'Lernen beginnen'}</button>}
+      {n === 0 && begonnen && <button type="button" class="go" ref={go} onClick={abschluss}>Tagesabschluss ansehen</button>}
+      {n === 0 && uebrig && <button type="button" class="link" onClick={mehr}>Trotzdem weiterlernen</button>}
+      {kannMehr && <button type="button" class={begonnen ? 'link' : 'go'} ref={begonnen ? undefined : go} onClick={mehr}>{inhalt.start.mehrEintraege} {begonnen ? 'weitere' : 'neue'} {d.einheit[1]} lernen</button>}
+    </div>
+  );
   return (
-    <div class="seite">
-      <h1>Heute</h1>
-      {aktiv.length > 1 && (
-        <div class="faecher" role="group" aria-label="Fach">
-          {jeFach.map(({ f, pausiert, minuten: m }) => <button key={f.id} type="button" aria-pressed={f.id === lager.fach} onClick={() => lager.waehle(f.id)}>{f.name}<small>{pausiert ? 'pausiert' : m ? `${m} Min.` : 'erledigt'}</small></button>)}
-          <span>zusammen {jeFach.reduce((s, x) => s + (x.pausiert ? 0 : x.minuten), 0)} Min.</span>
+    <div class="seite heute">
+      <div>
+        <div class="hkopf">
+          <div class="tagring">
+            <svg width="124" height="124" viewBox="-62 -62 124 124" aria-hidden="true"><circle r="55" fill="none" stroke="var(--line)" stroke-width="5" />{n > 0 ? bogen.map((b, i) => <circle key={i} class={`p-${b.was}`} r="55" fill="none" stroke="currentColor" stroke-width="5" pathLength="100" stroke-dasharray={`${b.lang} 100`} transform={`rotate(${b.ab})`} />) : <Bogen r={55} bis={1} breit={5} farbe="var(--acc)" />}{Array.from({ length: 48 }, (_, i) => { const w = (i * Math.PI) / 24; return <circle key={i} cx={(46.5 * Math.sin(w)).toFixed(2)} cy={(-46.5 * Math.cos(w)).toFixed(2)} r="1.1" fill={i / 48 < anteil ? 'var(--acc)' : 'var(--kante)'} />; })}</svg>
+            <p>{n > 0 ? <><b>{minuten}</b>Min. {begonnen ? 'übrig' : 'geplant'}</> : <><b>{gelernt}</b>Min. gelernt</>}</p>
+          </div>
+          <div>
+            <p class="datum">{alsDatum(lerntag).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+            <h1>Heute</h1>
+            {!lager.online && <p class="leiste ohnenetz">Keine Verbindung. Du kannst trotzdem lernen, übertragen wird später.</p>}
+            <p class="leiste">{rest}{bleiben}{p.pause && n > 0 && <><br />Nach der Pause kommen zuerst nur Wiederholungen.</>}</p>
+            {knoepfe}
+            {n > 0 && (
+              <div class="schalter">
+                <label><input type="checkbox" checked={!!lager.schalter.ohneTippen} onChange={(e) => lager.setzeSchalter({ ohneTippen: e.currentTarget.checked })} />Ohne Tippen</label>
+                <label><input type="checkbox" checked={!!lager.schalter.ohneTon} onChange={(e) => lager.setzeSchalter({ ohneTon: e.currentTarget.checked })} />Ohne Ton</label>
+              </div>
+            )}
+          </div>
         </div>
-      )}
-      {!lager.online && <p class="leiste ohnenetz">Keine Verbindung. Du kannst trotzdem lernen, übertragen wird später.</p>}
-      <p class="leiste">{rest}{bleiben}{p.pause && n > 0 && <><br />Nach der Pause kommen zuerst nur Wiederholungen.</>}</p>
-      {n > 0 && (
-        <dl class="plan">
-          {wieder > 0 && <div><dt>Wiederholen</dt><dd><b>{wieder}</b> {mehrzahl(wieder, d.einheit)}</dd></div>}
-          {neu.length > 0 && <div><dt>Neu lernen</dt><dd>{marken(neu)}</dd></div>}
-          {[...erst].map(([f, liste]) => <div key={f}><dt>{d.erstmals[f] ?? 'Neue Richtung üben'}</dt><dd>{marken(liste)}</dd></div>)}
-          {p.paare.length > 0 && <div><dt>Leicht zu verwechseln</dt><dd><b>{p.paare.length}</b> {mehrzahl(p.paare.length, ['Paar', 'Paare'])}</dd></div>}
-        </dl>
-      )}
-      <div class="knoepfe">
-        {n > 0 && <button type="button" class="go" ref={go} onClick={lernen}>{begonnen ? 'Weiterlernen' : 'Lernen beginnen'}</button>}
-        {n === 0 && begonnen && <button type="button" class="go" ref={go} onClick={abschluss}>Tagesabschluss ansehen</button>}
-        {n === 0 && uebrig && <button type="button" class="link" onClick={mehr}>Trotzdem weiterlernen</button>}
-        {kannMehr && <button type="button" class={begonnen ? 'link' : 'go'} ref={begonnen ? undefined : go} onClick={mehr}>{inhalt.start.mehrEintraege} {begonnen ? 'weitere' : 'neue'} {d.einheit[1]} lernen</button>}
+        {aktiv.length > 1 && (
+          <div class="faecher" role="group" aria-label="Fach">
+            {jeFach.map(({ f, pausiert, minuten: m }) => <button key={f.id} type="button" aria-pressed={f.id === lager.fach} onClick={() => lager.waehle(f.id)}>{f.name}<small>{pausiert ? 'pausiert' : m ? `${m} Min.` : 'erledigt'}</small></button>)}
+            <span>zusammen {jeFach.reduce((s, x) => s + (x.pausiert ? 0 : x.minuten), 0)} Min.</span>
+          </div>
+        )}
+        {n > 0 && (
+          <div class="plan">
+            {wieder > 0 && <section class="p-wieder"><h2>{stueck('wieder', 'wiederholen')}Wiederholen{zahl(zuTun, `${wieder} ${mehrzahl(wieder, d.einheit)}`)}</h2><ul class="aufteilung">{[...jeRichtung].map(([f, z]) => <li key={f}><b>{z}</b> {d.faehigkeiten[f] ?? f}</li>)}</ul></section>}
+            {neu.length > 0 && <section class="p-neu"><h2>{stueck('neu', 'neu')}Neu lernen{zahl(mit(neu), `${neu.length} ${mehrzahl(neu.length, d.einheit)}`)}</h2>{woerter(neu)}</section>}
+            {[...erst].map(([f, liste], i) => <section key={f} class={i % 2 ? 'p-erst2' : 'p-erst'}><h2>{stueck(i % 2 ? 'erst2' : 'erst', i % 2 ? 'stift' : 'richtung')}{d.erstmals[f] ?? 'Neue Richtung üben'}{zahl(mit(liste, f), `${liste.length} ${mehrzahl(liste.length, d.einheit)}`)}</h2>{woerter(liste)}</section>)}
+            {p.paare.length > 0 && <section class="p-paar"><h2>{stueck('paar', 'paar')}Hast du verwechselt{zahl(p.je.paare, `${p.paare.length} ${mehrzahl(p.paare.length, ['Paar', 'Paare'])}`)}</h2>{p.paare.map((x) => { const [a, b] = [d.kurz(x.a, l), d.kurz(x.b, l)]; return <p key={x.schluessel} class="paarzeile"><span lang={a.lang}>{a.titel}</span> {a.text}<span class="zusammen"><Bildchen n="richtung" g={16} /><span lang={b.lang}>{b.titel}</span></span> {b.text}</p>; })}</section>}
+          </div>
+        )}
       </div>
-      {n > 0 && (
-        <div class="schalter">
-          <label><input type="checkbox" checked={!!lager.schalter.ohneTippen} onChange={(e) => lager.setzeSchalter({ ohneTippen: e.currentTarget.checked })} />Ohne Tippen</label>
-          <label><input type="checkbox" checked={!!lager.schalter.ohneTon} onChange={(e) => lager.setzeSchalter({ ohneTon: e.currentTarget.checked })} />Ohne Ton</label>
-        </div>
-      )}
+      <Stand l={l} />
     </div>
   );
 }

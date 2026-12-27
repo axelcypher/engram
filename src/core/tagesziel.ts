@@ -14,6 +14,8 @@ export function dauer(inhalt: Inhalt, stand: Lernstand, typ: string): number {
 
 export interface Rest extends Plan {
   aufgaben: number;
+  /** Dieselben Aufgaben einzeln: je Karte und zusammen für die Verwechslungspaare. */
+  je: { karten: Map<string, number>; paare: number };
   minuten: number;
   /** Fällige Wiederholungen, für die heute keine Zeit mehr ist. Sie bleiben fällig. */
   bleiben: number;
@@ -31,17 +33,22 @@ export function heute(l: Lage): Rest {
   const p = plane(l), { inhalt, stand, lerntag } = l, r = rahmen(l), tag = stand.tag(lerntag), d = (t: string) => dauer(inhalt, stand, t) / 60;
   const kosten = (e: Eintrag, f: string) => { const n = inhalt.regel(e, f)!.neu; return { zeigen: n.einfuehrung ? d(n.einfuehrung) : 0, uebung: d(n.uebung[0] ?? n.erste), erste: d(n.erste) }; };
   let minuten = 0, aufgaben = 0;
-  const nimm = (m: number, n: number) => { minuten += m; aufgaben += n; };
+  const je: Rest['je'] = { karten: new Map(), paare: 0 };
+  const nimm = (m: number, n: number, eintrag?: string, faehigkeit?: string) => {
+    minuten += m;
+    aufgaben += n;
+    if (eintrag && faehigkeit) { const id = kartenId(eintrag, faehigkeit); je.karten.set(id, (je.karten.get(id) ?? 0) + n); } else je.paare += n;
+  };
 
   // Angefangenes wird immer zu Ende gebracht.
   for (const f of p.faeden) {
     if (stand.ausgesetzt(f.eintrag, f.faehigkeit, lerntag) || stand.verschoben(f.eintrag, lerntag)) continue;
     const k = kosten(inhalt.eintrag(f.eintrag)!, f.faehigkeit);
-    if (f.phase === 'einfuehrung') nimm(k.zeigen + k.uebung + k.erste, 3);
-    else if (f.phase === 'uebung' || f.phase === 'nachfehler') nimm(k.uebung + k.erste, 2);
-    else nimm(k.erste, 1);
+    if (f.phase === 'einfuehrung') nimm(k.zeigen + k.uebung + k.erste, 3, f.eintrag, f.faehigkeit);
+    else if (f.phase === 'uebung' || f.phase === 'nachfehler') nimm(k.uebung + k.erste, 2, f.eintrag, f.faehigkeit);
+    else nimm(k.erste, 1, f.eintrag, f.faehigkeit);
   }
-  for (const w of p.nachholen) nimm(kosten(w.eintrag, w.faehigkeit).erste, 1);
+  for (const w of p.nachholen) nimm(kosten(w.eintrag, w.faehigkeit).erste, 1, w.eintrag.id, w.faehigkeit);
 
   // Fälliges, bis die Zeit um ist
   let uhr = r.minuten, fragen = r.fragen;
@@ -51,7 +58,7 @@ export function heute(l: Lage): Rest {
     const stufen = inhalt.regel(inhalt.eintrag(k.eintrag)!, k.faehigkeit)!.stufen, typen = (stufen.find((x) => x.unterS === undefined || k.s < x.unterS) ?? stufen.at(-1)!).typen;
     const m = typen.reduce((n, t) => n + d(t), 0) / Math.max(1, typen.length);
     uhr += m; fragen++;
-    nimm(m, 1);
+    nimm(m, 1, k.eintrag, k.faehigkeit);
     return true;
   });
   // Neues gemischt, solange noch genug Zeit bleibt. Seine späteren Fragen zählen zum Angefangenen.
@@ -60,8 +67,8 @@ export function heute(l: Lage): Rest {
   const m = { ...p.mischung };
   while (neuPasst()) {
     const e = p.neu[neu.length], w = p.neueFaehigkeiten[neueFaehigkeiten.length];
-    if (e && (!w || eintragZuerst(m))) { const k = kosten(e, inhalt.leitend(e)); uhr += k.zeigen; m.eintraege++; neu.push(e); nimm(k.zeigen + k.uebung + k.erste, 3); }
-    else if (w) { const k = kosten(w.eintrag, w.faehigkeit); uhr += k.uebung; fragen++; m.faehigkeiten++; neueFaehigkeiten.push(w); nimm(k.uebung + k.erste, 2); }
+    if (e && (!w || eintragZuerst(m))) { const k = kosten(e, inhalt.leitend(e)); uhr += k.zeigen; m.eintraege++; neu.push(e); nimm(k.zeigen + k.uebung + k.erste, 3, e.id, inhalt.leitend(e)); }
+    else if (w) { const k = kosten(w.eintrag, w.faehigkeit); uhr += k.uebung; fragen++; m.faehigkeiten++; neueFaehigkeiten.push(w); nimm(k.uebung + k.erste, 2, w.eintrag.id, w.faehigkeit); }
     else break;
   }
   const paare = p.paare.filter((x) => {
@@ -73,7 +80,7 @@ export function heute(l: Lage): Rest {
     return true;
   });
   return {
-    ...p, faellig, neu, neueFaehigkeiten, paare, aufgaben, minuten,
+    ...p, faellig, neu, neueFaehigkeiten, paare, aufgaben, je, minuten,
     paareBleiben: p.paareBleiben + p.paare.length - paare.length,
     bleiben: p.pause ? 0 : Math.max(0, faellige(l).length - faellig.length),
     neuesBleibt: p.neuesBleibt + p.neu.length - neu.length + p.neueFaehigkeiten.length - neueFaehigkeiten.length,

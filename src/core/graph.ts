@@ -6,6 +6,10 @@ import type { Eintrag } from './types.ts';
 export interface Linienregel {
   id: string;
   name: string;
+  /** Überschrift, unter der die Schalter zusammenstehen. */
+  gruppe: string;
+  /** Ein kurzer Satz, was die Linie bedeutet. */
+  erklaerung?: string;
   /** Beziehungsart, oder `verwechslung` für die aktiven Paare des Kontos, oder `kontext` für Beispiele. */
   quelle: string;
   /** Nur Beziehungen, die von einem Eintrag dieser Art ausgehen. */
@@ -47,9 +51,9 @@ export function linienVon(inhalt: Inhalt): Linienregel[] {
   const regeln = inhalt.modul.linien ?? [], genannt = new Set(regeln.map((r) => r.quelle));
   const rest = inhalt.fach.beziehungsarten.filter((b) => !genannt.has(b.art)).map((b): Linienregel => {
     const erste = inhalt.beziehungen.find((x) => x.art === b.art);
-    return { id: b.art, name: gross(b.name), quelle: b.art, ...(b.gerichtet && !(erste && inhalt.rolle(erste.nach)) ? { pfeil: 'vor' as const, namen: [gross(b.name), `${gross(b.name)} (umgekehrt)`] as [string, string] } : {}), an: !regeln.length && b.wirkung === null && !(erste && inhalt.rolle(erste.nach)) };
+    return { id: b.art, name: gross(b.name), gruppe: 'Verbindungen', quelle: b.art, ...(b.gerichtet && !(erste && inhalt.rolle(erste.nach)) ? { pfeil: 'vor' as const, namen: [gross(b.name), `${gross(b.name)} (umgekehrt)`] as [string, string] } : {}), an: !regeln.length && b.wirkung === null && !(erste && inhalt.rolle(erste.nach)) };
   });
-  const paare: Linienregel[] = genannt.has('verwechslung') ? [] : [{ id: 'verwechslung', name: 'Verwechslung', quelle: 'verwechslung', an: true, farbe: 4, muster: 'strich' }];
+  const paare: Linienregel[] = genannt.has('verwechslung') ? [] : [{ id: 'verwechslung', name: 'Verwechslung', gruppe: 'Verbindungen', quelle: 'verwechslung', an: true, farbe: 4, muster: 'strich' }];
   return [...regeln, ...rest, ...paare];
 }
 
@@ -128,24 +132,33 @@ export function ganzer(g: Graph, inhalt: Inhalt, f: Filter, zustaende: ReadonlyM
   return { knoten: [...dabei].filter((id) => alle || verbunden.has(id)), kanten };
 }
 
-/** Linien für die Umgebung: die eingeschalteten; hinge damit nichts am Eintrag, alle, die an ihm hängen, außer Beispielen. */
-export function linienUm(g: Graph, mitte: string, linien: ReadonlySet<string>): ReadonlySet<string> {
-  const je = g.je.get(mitte) ?? [];
-  return je.some((k) => linien.has(k.art.id)) ? linien : new Set([...linien, ...je.filter((k) => k.art.quelle !== 'kontext').map((k) => k.art.id)]);
+const NACHBARN = 6;
+/**
+ * Linien für die Umgebung: die eingeschalteten und, solange nur wenig am Eintrag hängt, der Reihe nach weitere,
+ * außer Beispielen. `weg` nennt Linien, die hier ausdrücklich nicht dazukommen sollen.
+ */
+export function linienUm(g: Graph, mitte: string, linien: ReadonlySet<string>, weg?: ReadonlySet<string>): ReadonlySet<string> {
+  const je = g.je.get(mitte) ?? [], aus = new Set(linien);
+  const nachbarn = () => new Set(je.filter((k) => aus.has(k.art.id)).map((k) => andere(k, mitte))).size;
+  for (const l of g.linien) {
+    if (nachbarn() >= NACHBARN) break;
+    if (l.quelle !== 'kontext' && !weg?.has(l.id) && je.some((k) => k.art === l)) { aus.add(l.id); if (l.mit) aus.add(l.mit); }
+  }
+  return aus.size === linien.size ? linien : aus;
 }
 
 const JE_KNOTEN = 10, HOECHSTENS = 70;
 /**
  * Ausschnitt um einen Eintrag: alles, was direkt daran hängt, und dessen Nachbarn. Über Themen und andere
- * Sammelknoten geht es nicht weiter, sonst käme ein ganzes Thema mit.
+ * Sammelknoten geht es nicht weiter, sonst käme ein ganzes Thema mit. Ab `ziel` Knoten kommen keine Nachbarn der Nachbarn mehr dazu.
  */
-export function ausschnitt(g: Graph, inhalt: Inhalt, mitte: string, linien: ReadonlySet<string>): Sichtbar {
+export function ausschnitt(g: Graph, inhalt: Inhalt, mitte: string, linien: ReadonlySet<string>, ziel = HOECHSTENS): Sichtbar {
   const dabei = new Set([mitte]), von = (id: string) => (g.je.get(id) ?? []).filter((k) => linien.has(k.art.id));
   const erste = von(mitte).map((k) => andere(k, mitte));
   for (const id of erste.slice(0, HOECHSTENS)) dabei.add(id);
   for (const id of new Set(erste)) {
     if (inhalt.rolle(id) === 'gruppe' || inhalt.rolle(id) === 'kontext') continue;
-    for (const k of von(id).slice(0, JE_KNOTEN)) { if (dabei.size >= HOECHSTENS) break; if (inhalt.rolle(andere(k, id)) !== 'kontext') dabei.add(andere(k, id)); }
+    for (const k of von(id).slice(0, JE_KNOTEN)) { if (dabei.size >= ziel) break; if (inhalt.rolle(andere(k, id)) !== 'kontext') dabei.add(andere(k, id)); }
   }
   const kanten = [...new Set([...dabei].flatMap(von))].filter((k) => dabei.has(k.a) && dabei.has(k.b));
   return { knoten: [...dabei], kanten };

@@ -1,5 +1,16 @@
 # Änderungen
 
+## 0.5.0
+
+Ein neues, feineres Aussehen für die ganze App, dunkel und hell.
+
+- **Knoten:** Jeder Eintrag hat ein eigenes Zeichen. Die Farbe zeigt die Art, vier Punkte je Richtung zeigen, wie fest es sitzt, der Ring den Lernstand. Es ist im Graph, in der Liste, auf „Heute“ und auf der Seite des Eintrags dasselbe.
+- **Graph:** Die Einträge liegen nach Themen geordnet. Linien unterscheiden sich nach Farbe und Muster, weichen anderen Knoten aus und lassen sich in einer Liste mit Erklärung ein- und ausschalten. Am Handy beginnt er mit einer Übersicht der Themen, ein Tipp öffnet eines davon.
+- **Heute:** Ein Ring zeigt, woraus der Tag besteht, jeder Abschnitt nennt seine Aufgaben. Daneben stehen die letzten sieben Tage, der Lernstand und wie weit jede Art ist.
+- **Lernen:** Die Frage bleibt nach dem Prüfen an ihrem Platz, am Handy steht die eigene Antwort direkt unter der Lösung.
+- **Liste:** Spalten für jede Richtung, „teils gefestigt“ für Einträge, bei denen eine begonnene Richtung noch nicht sitzt.
+- **Seite eines Eintrags:** Was aufeinander aufbaut, steht als Baum, dazu die Richtungen mit Termin und geschätzter Haltbarkeit.
+
 ## 0.4.1
 
 Ziehen im Graph bricht nicht mehr ab, wenn auf der Seite Text markiert ist. Ein Doppelklick auf den Graphen markiert keinen Text mehr.

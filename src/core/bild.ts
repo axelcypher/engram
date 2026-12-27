@@ -95,8 +95,12 @@ export interface Darstellung {
   kurz: (id: string, l: Lage) => { klasse: string; titel: string; lang?: string; neben?: string; text: string; ton?: string };
   /** Namen der Fähigkeiten auf der Seite eines Eintrags. */
   faehigkeiten: Record<string, string>;
+  /** Kürzere Namen für Spaltenköpfe. */
+  faehigkeitenKurz?: Record<string, string>;
   /** Mehrzahl der Arten, für den Filter im Graphen. */
   arten: Record<string, string>;
+  /** Farbklassen aus `kurz`, nach denen „Heute“ den Bestand aufteilt, mit Namen. */
+  klassen?: Record<string, string>;
   /** Angaben auf der Seite eines Eintrags. */
   angaben: (id: string, l: Lage) => { marken: string[]; erlaeuterungen: { label: string; text: string; lang?: string }[] };
   /** Ein Beispiel, in dem der Eintrag vorkommt. */

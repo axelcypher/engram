@@ -3,12 +3,13 @@ import { antwortDaten } from '../core/antwort.ts';
 import { abschluss, type Pruefung } from '../core/pruefung.ts';
 import { type Aufgabe, faeden } from '../core/sitzung.ts';
 import { istFrei, kartenId } from '../core/lernstand.ts';
+import { festigkeit } from '../core/kranz.ts';
 import { heute } from '../core/tagesziel.ts';
 import type { Ergebnis } from '../core/types.ts';
 import { darstellungFuer } from '../subjects/darstellungen.ts';
 import { Graph } from './Graph.tsx';
 import type { Lager } from './lager.ts';
-import { Abschnitt, fokussiere, Haken, Kreuz, MitKern, Satz, Schrift, sperre, SPERRE_MS, TonKnopf, TonZeichen } from './teile.tsx';
+import { Abschnitt, Bildchen, fokussiere, Haken, Kreuz, MitKern, Satz, Schrift, sperre, SPERRE_MS, Stufe, STUFENTEXT, TonKnopf, TonZeichen } from './teile.tsx';
 import { halt, spiele } from './ton.ts';
 
 type Lernaufgabe = Extract<Aufgabe, { art: 'lernen' }>;
@@ -50,10 +51,10 @@ function Kopf({ lager, beenden, zurueck, erledigt, tasteZ }: { lager: Lager; bee
   const breite = Math.round((getan / Math.max(1, getan + rest)) * 100);
   return (
     <div class="kopf">
-      <button type="button" class="leise" onClick={beenden}>Beenden</button>
+      <button type="button" class="leise" onClick={beenden}><Bildchen n="zu" g={15} />Beenden</button>
       <div class="bahn" aria-hidden="true"><i style={{ width: `${breite}%` }} /></div>
       <span class="stand">{!lager.online && <span class="offline">offline</span>}{rest === 0 ? (bleiben ? 'Ziel erreicht' : 'geschafft') : rest === 1 && !erledigt ? 'letzte Aufgabe' : `noch ${rest}`}</span>
-      {zurueck && <button type="button" class="leise" onClick={zurueck}>Rückgängig<kbd>{tasteZ}</kbd></button>}
+      {zurueck && <button type="button" class="leise" onClick={zurueck} aria-label="Rückgängig"><Bildchen n="zurueck" g={16} /><span>Rückgängig</span><kbd>{tasteZ}</kbd></button>}
     </div>
   );
 }
@@ -267,6 +268,9 @@ function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre }: Rahmen 
     return () => document.removeEventListener('keydown', f);
   }, []);
 
+  // Nach der Antwort zeigt die Stufe schon den neuen Stand.
+  const stand = (phase === 'fertig' ? lager.lage() : lage).stand;
+  const sitzt = festigkeit(inhalt, stand.karten.get(kartenId(a.eintrag.id, a.faehigkeit)));
   // Was nach der Antwort folgt, sagt der neue Stand.
   let folge = '', letzte = false;
   if (phase === 'fertig' && res) {
@@ -291,7 +295,7 @@ function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre }: Rahmen 
       <Kopf lager={lager} beenden={beenden} zurueck={nimmZurueck} erledigt={phase === 'fertig' && !einf} tasteZ={tippen && phase === 'frage' ? 'Alt+Z' : 'Z'} />
       <div class="body" ref={flaeche} tabIndex={-1}>
         <div class="mitte">
-          <p class="lab">{nochmal && <b>{nochmal}: </b>}{bild.label}</p>
+          <div class="labzeile"><p class="lab">{nochmal && <b>{nochmal}: </b>}{bild.label}</p>{!einf && !a.paar && <span class="festigkeit">{d.faehigkeiten[a.faehigkeit]}<Stufe n={sitzt} /><small>{STUFENTEXT[sitzt]}</small></span>}</div>
           <div class="zeile">
             <div class="bq">
               {bild.frage.art === 'hoeren' && <button type="button" class="hoer" onClick={() => { ton(bild.tonFrage); feld.current?.focus(); }}><TonZeichen /><span>Anhören</span></button>}
@@ -310,7 +314,7 @@ function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre }: Rahmen 
 
           {tippen && phase === 'frage' && bild.eingabe && (
             <div class="eingabe">
-              <input ref={feld} value={text.wert} onInput={tippe} onCompositionEnd={nachIme} aria-label={bild.eingabe.name} lang={bild.eingabe.lang} autocomplete="off" autocapitalize="off" spellcheck={false} enterkeyhint="done" />
+              <input ref={feld} value={text.wert} style={{ '--breit': Math.max(1, text.wert.length * (bild.eingabe.lang === 'ja' ? 1.02 : 0.56)) }} onInput={tippe} onCompositionEnd={nachIme} aria-label={bild.eingabe.name} lang={bild.eingabe.lang} autocomplete="off" autocapitalize="off" spellcheck={false} enterkeyhint="done" />
               <p class="erwartet">Eingabe {bild.eingabe.vor} <u>{bild.eingabe.was}</u>{bild.eingabe.nach}</p>
             </div>
           )}
@@ -338,7 +342,7 @@ function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre }: Rahmen 
             </div>
           )}
 
-          {loesungOffen && !raten && !auswahl && bild.schildNachher && <div class="abschnitt"><div class="kan" ref={kan} lang={bild.schildNachher.lang}>{bild.schildNachher.text}</div></div>}
+          {loesungOffen && !raten && !auswahl && bild.schildNachher && <Abschnitt label="Schreibung"><div class="kan" ref={kan} lang={bild.schildNachher.lang}>{bild.schildNachher.text}</div></Abschnitt>}
           {loesungOffen && !raten && bild.beispiel && (
             <Abschnitt label={bild.beispiel.label}>
               <div class="klammer"><span lang={bild.beispiel.lang} class="satz2 rb"><Satz segmente={bild.beispiel.segmente} zielklasse={bild.zielklasse} /></span>{bild.beispiel.text && <p class="de klein">{bild.beispiel.text}</p>}</div>
@@ -355,6 +359,7 @@ function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre }: Rahmen 
 
           {res && (tippen || kacheln) && (
             <div class="erg" role="status">
+              <hr class="oben" />
               <p class="lab">Deine Antwort</p>
               <div class="marken">
                 <span class={res.ergebnis === 'leer' || res.ergebnis === 'andere' ? 'm-grau' : istRichtig ? 'm-ja' : 'm-nein'} lang={res.ergebnis === 'leer' ? undefined : bild.eingabe?.lang}>
@@ -371,7 +376,8 @@ function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre }: Rahmen 
           {loesungOffen && bild.verwandt.length > 0 && !raten && (
             <div class="tags">{bild.verwandt.map((v) => <span key={v.id} class={`rand ${v.klasse}`}><i>{v.art}</i><span lang={v.lang}>{v.titel}</span> {v.text}</span>)}</div>
           )}
-          <div class={`tags ${bild.zielklasse}`}>{bild.marken.map((m) => <span key={m} class="tag">{m}</span>)}{offen && <button type="button" class="link imgraph" onClick={zeigeGraph}>{verbunden ? 'Verwandte und Notiz' : 'Notiz und mehr'}<kbd>G</kbd></button>}</div>
+          {!loesungOffen && <hr class="frage" />}
+          <div class={`tags ${bild.zielklasse}`}>{bild.marken.map((m) => <span key={m} class="tag">{m}</span>)}{offen && <button type="button" class="kn imgraph" onClick={zeigeGraph}><Bildchen n="graph" g={16} />{verbunden ? 'Verwandte und Notiz' : 'Notiz und mehr'}<kbd>G</kbd></button>}</div>
         </div>
       </div>
       {graph && <div class="ueberlage" ref={lagen} tabIndex={-1}><Graph lager={lager} dunkel={dunkel} start={graph} zurueck={() => history.back()} /></div>}
@@ -389,9 +395,9 @@ function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre }: Rahmen 
             </>
           )}
           {offen && <button type="button" class="go" ref={haupt} onClick={vor}>{letzte ? 'Zum Tagesabschluss' : 'Weiter'}<kbd>Enter</kbd></button>}
-          {phase === 'frage' && (tippen || kacheln) && <button type="button" class="link" onClick={weissNicht}>Weiß nicht<kbd>{tippen ? 'Enter ohne Eingabe' : '0'}</kbd></button>}
-          {einf && <button type="button" class="link" onClick={() => void fuehreEin('kenne')}>Kenne ich schon<kbd>K</kbd></button>}
-          {korrigierbar && phase === 'fertig' && <button type="button" class="link" onClick={korrigiere}>{istRichtig ? 'War falsch' : 'Meine Antwort war richtig'}<kbd>K</kbd></button>}
+          {phase === 'frage' && (tippen || kacheln) && <button type="button" class="go zweit" onClick={weissNicht}>Weiß nicht<kbd>{tippen ? 'Enter ohne Eingabe' : '0'}</kbd></button>}
+          {einf && <button type="button" class="go zweit" onClick={() => void fuehreEin('kenne')}>Kenne ich schon<kbd>K</kbd></button>}
+          {korrigierbar && phase === 'fertig' && <button type="button" class="go zweit" onClick={korrigiere}>{istRichtig ? 'War falsch' : 'Meine Antwort war richtig'}<kbd>K</kbd></button>}
         </div></div>
       )}
     </section>
