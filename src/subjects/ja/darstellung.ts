@@ -4,6 +4,7 @@ import { kartenId, type Lernstand } from '../../core/lernstand.ts';
 import { beispiel, type Kontextstelle, type Lage } from '../../core/sitzung.ts';
 import type { Eintrag, Teil } from '../../core/types.ts';
 import { type Ruby, teilLesung } from './index.ts';
+import { angleichen, langeVokale } from './kana.ts';
 
 const NAMEN: Record<string, string> = {
   nomen: 'Nomen', verb: 'Verb', adjektiv: 'Adjektiv', adverb: 'Adverb', pronomen: 'Pronomen', fragewort: 'Fragewort', zahl: 'Zahl', zaehlwort: 'Zählwort',
@@ -49,6 +50,15 @@ function verwandte(e: Eintrag, inhalt: Inhalt): Verwandt[] {
     aus.push({ id: o.id, klasse: klasse(o), art: name.charAt(0).toUpperCase() + name.slice(1), titel: o.titel ?? '', lang: 'ja', text: bedeutung(o) });
   }
   return aus.slice(0, 5);
+}
+
+/** Nur was in diesem Wort vorkommt: lange Vokale, kleines っ, Tonhöhe. */
+export function aussprache(e: Eintrag): string {
+  const l = angleichen(e.art === 'satz' ? (e.teile ?? []).map(teilLesung).join('') : lesung(e)), worauf: string[] = [];
+  // Das う am Ende eines Verbs ist eine eigene Silbe, kein langer Vokal
+  if (langeVokale(fd(e).wortart === 'verb' ? l.replace(/う$/, '') : l).includes('ー')) worauf.push('den langen Vokal');
+  if (l.includes('っ')) worauf.push('die kleine Pause beim っ');
+  return `Hör ${worauf.length ? `auf ${worauf.join(', auf ')} und ` : ''}darauf, ob und wo die Stimme sinkt.`;
 }
 
 const gross = (text: string): Bild['frage'] => ({ art: 'text', zeichen: [{ text }], lang: 'ja' });
@@ -146,6 +156,7 @@ export const darstellung: Darstellung = {
     'TIPP-DE': 'Bedeutung tippen', 'HOER-DE': 'Nur gehört, Bedeutung tippen', 'SATZ-DE': 'Bedeutung im Satz tippen', LUECKE: 'Lücke im Satz füllen', 'TIPP-JP': 'Auf Japanisch tippen',
     'TIPP-LES': 'Lesung tippen', 'TIPP-LES-SATZ': 'Lesung im Satz tippen', AUFDECKEN: 'Selbst beurteilen',
   },
+  aussprache,
   verstaendlich: 'Verständliche Sätze',
   arten: { wort: 'Wörter', phrase: 'Phrasen' },
   klassen: { 'a-wort': 'Nomen und andere', 'a-verb': 'Verben', 'a-adj': 'Adjektive', 'a-phrase': 'Phrasen' },

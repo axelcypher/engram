@@ -14,8 +14,12 @@ async function hole(sha: string): Promise<Response | null> {
 // Ein einziges Element: Nach dem ersten Antippen darf es auf dem Handy auch von selbst spielen.
 let spieler: HTMLAudioElement | undefined, url = '', lauf = 0;
 
+/** Wer sonst gerade Ton benutzt: Er hört auf, oder er meldet, dass jetzt nichts anderes spielen darf. */
+export const stoere = new Set<() => boolean>();
+
 export async function spiele(sha: string | undefined): Promise<void> {
   if (!sha) return;
+  if ([...stoere].some((f) => f())) return;
   const n = ++lauf;
   spieler ??= new Audio();
   spieler.pause();
@@ -26,6 +30,9 @@ export async function spiele(sha: string | undefined): Promise<void> {
   spieler.src = url;
   await spieler.play().catch(() => {});
 }
+
+/** Ton als Daten, zum Vergleichen mit der eigenen Aufnahme. */
+export const tonDaten = async (sha: string): Promise<ArrayBuffer | undefined> => (await hole(sha))?.arrayBuffer();
 
 export function halt(): void { lauf++; spieler?.pause(); }
 

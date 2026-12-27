@@ -8,6 +8,7 @@ import type { Neu } from '../core/eigen.ts';
 import type { Ereignis, Ereignistyp, Medium, Paket } from '../core/types.ts';
 import { modulFuer } from '../subjects/index.ts';
 import { type Fachinfo, Speicher } from './speicher.ts';
+import { loescheAufnahmen } from './aufnahmen.ts';
 import { leereTon } from './ton.ts';
 
 export interface Konto {
@@ -359,6 +360,9 @@ export class Lager {
     if (zeichen.size) await document.fonts.load('20px "Noto Sans JP Variable"', [...zeichen].join('')).catch(() => []);
   }
 
+  /** Ein anderes Fenster kann das Konto inzwischen abgemeldet haben. */
+  angemeldet(): boolean { return !!this.konto && !!erinnere(KONTO)?.includes(this.konto.id); }
+
   /** Nicht übertragene Antworten bleiben beim Konto auf dem Gerät liegen, bis es sich wieder anmeldet. */
   async abmelden(): Promise<void> {
     await this.gleicheAb();
@@ -368,6 +372,7 @@ export class Lager {
     merke(KONTO, null);
     s?.schliesse();
     this.speicher = undefined;
+    await loescheAufnahmen(id);
     if (!offen && !this.offene.size) await Speicher.loesche(id);
     await leereTon();
     location.assign(ziel);

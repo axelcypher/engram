@@ -7,6 +7,7 @@ import { festigkeit } from '../core/kranz.ts';
 import { heute } from '../core/tagesziel.ts';
 import type { Ergebnis } from '../core/types.ts';
 import { darstellungFuer } from '../subjects/darstellungen.ts';
+import { Aussprache } from './Aussprache.tsx';
 import { Graph } from './Graph.tsx';
 import type { Lager } from './lager.ts';
 import { Abschnitt, Bildchen, fokussiere, Haken, Kreuz, MitKern, Satz, Schrift, sperre, SPERRE_MS, Stufe, STUFENTEXT, TonKnopf, TonZeichen } from './teile.tsx';
@@ -89,6 +90,9 @@ export function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre, ru
   const [korrektur, setKorrektur] = useState<'richtig' | 'falsch' | null>(null);
   const feld = useRef<HTMLInputElement>(null), haupt = useRef<HTMLButtonElement>(null), flaeche = useRef<HTMLDivElement>(null), hinweis = useRef<HTMLParagraphElement>(null), kan = useRef<HTMLDivElement>(null);
   const beginn = useRef(Date.now()), seit = useRef(Date.now()), cursor = useRef(0), arbeitet = useRef(false), erschwert = useRef(false);
+  // Nachsprechen ist Zugabe: Seine Zeit zählt nicht zur Antwort, sonst käme deswegen weniger Neues
+  const nebenher = useRef({ ms: 0, seit: 0 }), dauer = () => Date.now() - beginn.current - nebenher.current.ms - (nebenher.current.seit && Date.now() - nebenher.current.seit);
+  const spricht = (an: boolean) => { const n = nebenher.current; if (an) { beruehre(); n.seit = Date.now(); } else { n.ms += Date.now() - n.seit; n.seit = 0; } };
 
   const unterschied = versuche[0]?.ergebnis === 'andere';
   let bild = d.bild(a, { lage, phase, hilfen, unterschied });
@@ -166,7 +170,7 @@ export function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre, ru
     arbeitet.current = true;
     beruehre();
     setEingaben(alle);
-    const daten = antwortDaten(fach, a, { eingaben: alle, ergebnis: r.ergebnis, bewertung: r.bewertung, anderer: r.anderer, hilfe: [...hilfen].join(',') || undefined, dauerMs: Date.now() - beginn.current });
+    const daten = antwortDaten(fach, a, { eingaben: alle, ergebnis: r.ergebnis, bewertung: r.bewertung, anderer: r.anderer, hilfe: [...hilfen].join(',') || undefined, dauerMs: dauer() });
     const e = lager.schreibe('antwort', daten);
     const nach = d.bild(a, { lage, phase: 'fertig', hilfen, unterschied });
     if (!aufdecken) ton(nach.ton[0]?.zu);
@@ -212,7 +216,7 @@ export function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre, ru
   const fuehreEin = async (wahl: 'weiter' | 'kenne') => {
     if (arbeitet.current) return;
     arbeitet.current = true;
-    const daten = { fach, eintrag: a.eintrag.id, wahl, dauerMs: Date.now() - beginn.current, ...(a.kontext ? { kontext: a.kontext.eintrag.id } : {}) };
+    const daten = { fach, eintrag: a.eintrag.id, wahl, dauerMs: dauer(), ...(a.kontext ? { kontext: a.kontext.eintrag.id } : {}) };
     await lager.schreibe('einfuehrung', daten);
     weiter();
   };
@@ -255,6 +259,7 @@ export function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre, ru
     return () => { for (const x of unten) x.inert = false; vorher?.focus(); };
   }, [graph]);
 
+  const vorlage = inhalt.tonVon(a.eintrag.id)?.sha256;
   const taste = useRef<(e: KeyboardEvent) => void>(() => {});
   taste.current = (e) => {
     if (graph) return;
@@ -372,6 +377,7 @@ export function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre, ru
           {loesungOffen && !raten && bild.ton.length > 0 && (
             <Abschnitt label="Aussprache">
               <div class="spielen">{bild.ton.map((t, i) => <button key={t.zu} type="button" onClick={() => void spiele(inhalt.tonVon(t.zu)?.sha256)}><TonZeichen />{t.name}{i === 0 && <kbd>T</kbd>}</button>)}</div>
+              {vorlage && !graph && <Aussprache lager={lager} eintrag={a.eintrag.id} vorlage={vorlage} hilfe={d.aussprache?.(a.eintrag)} name={bild.ton.find((t) => t.zu === a.eintrag.id)?.name} aktiv={spricht} taste />}
               <hr />
             </Abschnitt>
           )}

@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.9.0
+
+Nachsprechen: die Vorlage hören, selbst sprechen und beides direkt nacheinander vergleichen.
+
+- **Wo:** nach der Antwort und auf der Seite eines Eintrags, überall wo es eine Vorlage gibt. Ohne Mikrofon fehlt der Knopf.
+- **Vergleich:** Beide Aufnahmen beginnen beim ersten Laut und sind gleich laut, darunter steht, worauf man achten kann. Eine Note gibt es nicht, und der Lernplan bleibt, wie er ist.
+- **Nur auf dem Gerät:** Gespeichert wird je Eintrag nur die letzte Aufnahme. Sie geht nie an den Server und wird beim Abmelden gelöscht.
+
 ## 0.8.0
 
 Freies Üben: Fragen für zwischendurch, ohne dass sich am Lernplan etwas ändert.
