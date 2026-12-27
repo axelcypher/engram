@@ -12,6 +12,7 @@ Der Code benutzt diese deutschen Wörter.
 - **Linie**: Art von Verbindung im Graph, mit Name, Farbe und Muster. Sie kommt aus einer Beziehungsart, den eigenen Verwechslungen oder den Beispielen.
 - **Umgebung**: Ausschnitt des Graphen um einen Eintrag.
 - **Fähigkeit**: was man mit einem Eintrag kann, zum Beispiel verstehen oder abrufen. Jede hat einen eigenen Gedächtnisstand. Die *leitende* kommt zuerst.
+- **Lernbereich**: Teil eines Fachs mit eigenem Einstieg, eigener Zeit und eigener Menge an Neuem, zum Beispiel nur die Phrasen. Er umfasst Fähigkeiten von Arten. Der *Hauptbereich* bekommt die übrige Zeit.
 - **Karte**: Gedächtnisstand einer Fähigkeit eines Eintrags. S ist die Stabilität in Tagen.
 - **gekonnt**: Der Eintrag war in seiner leitenden Fähigkeit erstmals bei S ≥ 7. Das öffnet die übrigen Fähigkeiten.
 - **Aufgabentyp**: wie gefragt wird. Seine *Grundart* ist Einführung, Auswahl, Kacheln, Tippen, Lücke oder Aufdecken. Nur die freien (die letzten drei) werden bewertet.

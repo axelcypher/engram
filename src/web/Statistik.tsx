@@ -11,7 +11,7 @@ import { Anteil, Anteilsring, datum, Kalender, Tagessaeulen, Verlauf, zahl } fro
 import type { Listenfilter } from '../core/liste.ts';
 import type { Lager } from './lager.ts';
 import { modulname } from './speicher.ts';
-import { Bildchen, type Bildname, Knotenbild, mehrzahl } from './teile.tsx';
+import { Bildchen, type Bildname, Bereichswahl, Knotenbild, mehrzahl } from './teile.tsx';
 
 const TEILE = { schwierig: 'Schwierige Einträge', verwechslungen: 'Verwechslungen', typen: 'Aufgabentypen', zeit: 'Lernzeit', saetze: '' } as const;
 type Teil = keyof typeof TEILE;
@@ -37,7 +37,7 @@ interface Wege {
 
 /** Vier Auswertungen auf der ersten Seite, die übrigen eine Ebene tiefer. */
 export function Statistik({ lager, zumEintrag: oeffneEintrag, einstellungen: zuEinstellungen, ueben: zumUeben }: Wege) {
-  const l = lager.lage(), { inhalt, stand, lerntag } = l, d = darstellungFuer(inhalt.fach.id);
+  const l = lager.lage(undefined, lager.blick), { inhalt, stand, lerntag } = l, d = darstellungFuer(inhalt.fach.id);
   const [teil, setTeil] = useState<Teil | undefined>(ausUrl), titel = useRef<HTMLHeadingElement>(null), erstes = useRef(true);
   const rollt = () => titel.current?.closest('.main');
   useEffect(() => { const p = () => { if (location.pathname === '/statistik') setTeil(ausUrl()); }; addEventListener('popstate', p); return () => removeEventListener('popstate', p); }, []);
@@ -65,12 +65,13 @@ export function Statistik({ lager, zumEintrag: oeffneEintrag, einstellungen: zuE
       </div>
     );
   }
+  const alle = lager.bereiche(), b0 = alle.find((x) => x.id === lager.blick);
   const kopf = <h1 ref={titel} tabIndex={-1}>Statistik</h1>, b = bestand(l), aktiv = lager.aktive;
-  const wahl = aktiv.length > 1 && <div class="faecher" role="group" aria-label="Fach">{aktiv.map((f) => <button key={f.id} type="button" aria-pressed={f.id === lager.fach} onClick={() => lager.waehle(f.id)}>{modulname(f)}</button>)}</div>;
+  const wahl = <>{aktiv.length > 1 && <div class="faecher" role="group" aria-label="Fach">{aktiv.map((f) => <button key={f.id} type="button" aria-pressed={f.id === lager.fach} onClick={() => lager.waehle(f.id)}>{modulname(f)}</button>)}</div>}{alle.length > 0 && <Bereichswahl bereiche={alle} wert={lager.blick} nimm={(x) => lager.waehleBlick(x)} />}</>;
   if (!b.verlauf.length) return <div class="seite stat">{kopf}{wahl}<p class="leiste">Hier siehst du, wie du vorankommst, sobald du die ersten {d.einheit[1]} gelernt hast.</p></div>;
 
-  const p = heute(l), getan = stand.tag(lerntag).schritte.length, v = vorschau(l), summe = v.rueckstand + v.tage.reduce((n, t) => n + t.anzahl, 0), minuten = Math.max(1, Math.round(p.minuten)), uebrig = nichtMehrHeute(p);
-  const pausiert = aktiv.length > 1 && !!lager.fachwert<boolean>(lager.fach, 'pausiert'), faellig = p.faellig.length, ziel = Math.round(lager.zeitziel()), zeiten = lernzeit(stand), quoten = trefferquote(l), r = rat(l, { ziel, pausiert }, v, quoten, zeiten);
+  const rest = b0 || !alle.length ? heute(l) : undefined, p = rest ?? { ...lager.rest(), faellig: [] }, getan = stand.tag(lerntag).schritte.length, v = vorschau(l), summe = v.rueckstand + v.tage.reduce((n, t) => n + t.anzahl, 0), minuten = Math.max(1, Math.round(p.minuten)), uebrig = rest ? nichtMehrHeute(rest) : '';
+  const pausiert = (aktiv.length > 1 && !!lager.fachwert<boolean>(lager.fach, 'pausiert')) || (!!b0 && !!lager.bereichswert<boolean>(lager.fach, b0, 'pausiert')), faellig = p.faellig.length, ziel = Math.round(lager.zeitziel(undefined, lager.blick)), zeiten = lernzeit(stand), quoten = trefferquote(l), r = rest && rat(l, { ziel, pausiert }, v, quoten, zeiten);
   const menge = <button type="button" class="link" data-von="menge" onClick={einstellungen}>Menge ändern</button>, genug = [...quoten.values()].some((q) => q.gesamt >= MINDESTENS);
   const letzter = b.verlauf.at(-1)!, jetzt = [...zeiten].filter(([t]) => tageZwischen(t, lerntag) < ZEITRAUM), paare = verwechslungen(l), schwer = schwierige(l).length, saetze = d.verstaendlich ? verstaendlich(inhalt, stand)[0] : undefined, typ = schwaechster(aufgabentypen(l));
   const tiefer: [Teil, Bildname, string][] = [
@@ -98,7 +99,7 @@ export function Statistik({ lager, zumEintrag: oeffneEintrag, einstellungen: zuE
           <section>
             <h2>Die nächsten 14 Tage</h2>
             {summe > 0 ? <Tagessaeulen name="Wiederholungen je Tag" tage={v.tage} rueckstand={v.rueckstand} einheit={['Wiederholung', 'Wiederholungen']} ruhe={<><b>{zahl(summe)}</b> {mehrzahl(summe, ['Wiederholung', 'Wiederholungen'])} <span>aus dem, was du bisher gelernt hast{v.rueckstand > 0 && `, davon ${zahl(v.rueckstand)} von früheren Tagen`}</span></>} /> : <p class="satzung">In den nächsten 14 Tagen steht noch keine Wiederholung an.</p>}
-            {summe > 0 && <p class="satzung">{pausiert ? 'Sobald du das Fach fortsetzt, brauchst' : 'In den nächsten 7 Tagen brauchst'} du dafür etwa {minutenText(v.minuten)} am Tag{pausiert ? '.' : `, dazu kommt Neues. Dein Ziel: ${zahl(ziel)} Minuten.`} {r?.was === 'mehr' ? <>Wenn du magst, ist noch Platz für mehr Neues. {menge}</> : r && !r.schwach.length ? <>Mit weniger Neuem wird es leichter. {menge}</> : ''}</p>}
+            {summe > 0 && <p class="satzung">{pausiert ? b0 ? 'Sobald du hier fortsetzt, brauchst' : 'Sobald du das Fach fortsetzt, brauchst' : 'In den nächsten 7 Tagen brauchst'} du dafür {v.minuten < 1 ? '' : 'etwa '}{minutenText(v.minuten)} am Tag{pausiert ? '.' : `, dazu kommt Neues. Dein Ziel: ${zahl(ziel)} Minuten.`} {r?.was === 'mehr' ? <>Wenn du magst, ist noch Platz für mehr Neues. {menge}</> : r && !r.schwach.length ? <>Mit weniger Neuem wird es leichter. {menge}</> : ''}</p>}
           </section>
           <section>
             <h2>Bestand</h2>
@@ -107,7 +108,7 @@ export function Statistik({ lager, zumEintrag: oeffneEintrag, einstellungen: zuE
               : <p class="dlies"><span class="dlegende"><span class="wann">Heute</span>{([['kennengelernt', letzter.eingefuehrt], ['sitzen', letzter.gekonnt], ['davon gefestigt', letzter.gefestigt]] as const).map(([name, n], j) => <span key={name}><i class={`d${j + 1}`} /><b>{zahl(n)}</b> {name}</span>)}</span></p>}
             <p class="satzung">„Sitzen“ heißt, du hast es schon einmal etwa {gekonntAb} Tage lang behalten, „gefestigt“ hält zurzeit mindestens {festAb}. {letzter.eingefuehrt >= b.gesamt ? `Alle ${zahl(b.gesamt)} ${d.einheit[1]} hast du kennengelernt.` : b.tage < 7 ? `Insgesamt sind es ${zahl(b.gesamt)} ${d.einheit[1]}. Nach einer Woche steht hier, wie schnell du vorankommst.` : <>
               {b.tempo > 0 ? `${b.tage < ZEITRAUM ? 'Bisher' : `In den letzten ${ZEITRAUM} Tagen`} kamen im Schnitt ${zahl(b.tempo, 1)} neue ${d.einheit[1]} am Tag dazu.` : `In den letzten ${ZEITRAUM} Tagen kam nichts Neues dazu.`}
-              {b.durch && (tageZwischen(lerntag, b.durch) > 3650 ? ` So dauert es länger als zehn Jahre, bis du alle ${zahl(b.gesamt)} kennst.` : ` So kennst du alle ${zahl(b.gesamt)} etwa ${tageZwischen(lerntag, b.durch) < 45 ? `am ${datum(b.durch, { day: 'numeric', month: 'long' })}` : `im ${datum(b.durch, { month: 'long', year: 'numeric' })}`}.`)}
+              {b.durch && (b0 || !lager.bereiche().length) && (tageZwischen(lerntag, b.durch) > 3650 ? ` So dauert es länger als zehn Jahre, bis du alle ${zahl(b.gesamt)} kennst.` : ` So kennst du alle ${zahl(b.gesamt)} etwa ${tageZwischen(lerntag, b.durch) < 45 ? `am ${datum(b.durch, { day: 'numeric', month: 'long' })}` : `im ${datum(b.durch, { month: 'long', year: 'numeric' })}`}.`)}
             </>}</p>
           </section>
         </div>
@@ -141,23 +142,23 @@ function Balken({ zeilen, ziel }: { zeilen: { name: string; wert?: number; text:
 
 /** Ein Eintrag als Zeile, die zu seiner Seite führt. */
 function Eintragszeile({ lager, id, zumEintrag, children }: { lager: Lager; id: string; zumEintrag: (id: string) => void; children?: ComponentChildren }) {
-  const l = lager.lage(), k = darstellungFuer(l.inhalt.fach.id).kurz(id, l), e = l.inhalt.eintrag(id)!;
+  const l = lager.lage(undefined, lager.blick), k = darstellungFuer(l.inhalt.fach.id).kurz(id, l), e = l.inhalt.eintrag(id)!;
   return <button type="button" data-von={id} onClick={() => zumEintrag(id)}><Knotenbild klasse={k.klasse} teile={kranz(l.inhalt, l.stand, e)} z={zustand(l.inhalt, l.stand, e, l.lerntag)} g={34} /><span class="swas"><span class="wort1" lang={k.lang}>{k.titel}{k.neben && <small>{k.neben}</small>}</span><span class="wort2">{k.text}</span></span>{children && <small>{children}</small>}<Bildchen n="weiter" g={14} /></button>;
 }
 
 function Schwierig({ lager, zumEintrag, ueben }: Pick<Wege, 'lager' | 'zumEintrag' | 'ueben'>) {
-  const l = lager.lage(), d = darstellungFuer(l.inhalt.fach.id), liste = schwierige(l), s = l.inhalt.start;
+  const l = lager.lage(undefined, lager.blick), d = darstellungFuer(l.inhalt.fach.id), liste = schwierige(l), s = l.inhalt.start;
   if (!liste.length) return <p class="leiste">Zurzeit nichts. Hier steht {ZEITRAUM} Tage lang, was du schon konntest und dann {s.schwierigAb}-mal nicht gewusst hast.</p>;
   return (
     <>
-      <p class="leiste">Hier hilft oft eine Eselsbrücke. Auf der Seite eines Eintrags kannst du sie notieren, angeben, womit du ihn verwechselst, oder ihn für 30 Tage aussetzen. <button type="button" class="link" data-von="ueben" onClick={() => ueben({ besonders: 'schwierig' })}>Frei üben</button></p>
+      <p class="leiste">Hier hilft oft eine Eselsbrücke. Auf der Seite eines Eintrags kannst du sie notieren, angeben, womit du ihn verwechselst, oder ihn für 30 Tage aussetzen. <button type="button" class="link" data-von="ueben" onClick={() => ueben({ bereich: lager.blick, besonders: 'schwierig' })}>Frei üben</button></p>
       {([['Zuletzt falsch', false], ['Zuletzt richtig', true]] as const).map(([name, richtig]) => { const x = liste.filter((y) => y.zuletztRichtig === richtig); return x.length > 0 && <section key={name}><h2>{name}</h2><div class="szeilen">{x.map((y) => <Eintragszeile key={y.eintrag.id} lager={lager} id={y.eintrag.id} zumEintrag={zumEintrag}>{zahl(y.fehler)} von {zahl(y.antworten)} Mal nicht gewusst<span class="trenn"> · </span><br />{y.faehigkeiten.map((f) => d.faehigkeiten[f] ?? f).join(', ')}</Eintragszeile>)}</div></section>; })}
     </>
   );
 }
 
 function Verwechselt({ lager, zumEintrag }: Pick<Wege, 'lager' | 'zumEintrag'>) {
-  const l = lager.lage(), { aktiv, geschafft } = verwechslungen(l), tage = l.inhalt.start.verwechslungGeschaffteTage;
+  const l = lager.lage(undefined, lager.blick), { aktiv, geschafft } = verwechslungen(l), tage = l.inhalt.start.verwechslungGeschaffteTage;
   const paar = (p: (typeof aktiv)[number], dazu: string) => <div key={p.schluessel} class="spaar"><p>{dazu}</p><div class="szeilen"><Eintragszeile lager={lager} id={p.a} zumEintrag={zumEintrag} /><Eintragszeile lager={lager} id={p.b} zumEintrag={zumEintrag} /></div></div>;
   return (
     <>
@@ -169,7 +170,7 @@ function Verwechselt({ lager, zumEintrag }: Pick<Wege, 'lager' | 'zumEintrag'>) 
 }
 
 function Typen({ lager, zumEintrag }: Pick<Wege, 'lager' | 'zumEintrag'>) {
-  const l = lager.lage(), d = darstellungFuer(l.inhalt.fach.id), liste = aufgabentypen(l);
+  const l = lager.lage(undefined, lager.blick), d = darstellungFuer(l.inhalt.fach.id), liste = aufgabentypen(l);
   const schwach = schwaechster(liste), oft = schwach ? oftFalsch(l, schwach.typ) : [];
   if (!liste.length) return <p class="leiste">In den letzten {ZEITRAUM} Tagen gab es noch keine Aufgaben.</p>;
   return (
@@ -182,8 +183,8 @@ function Typen({ lager, zumEintrag }: Pick<Wege, 'lager' | 'zumEintrag'>) {
 }
 
 function Zeit({ lager, einstellungen }: Pick<Wege, 'lager' | 'einstellungen'>) {
-  const l = lager.lage(), zeiten = lernzeit(l.stand), seit = tagPlus(l.lerntag, 1 - ZEITRAUM), jetzt = [...zeiten].filter(([t]) => t >= seit && t <= l.lerntag).map(([, m]) => m), summe = jetzt.reduce((a, b) => a + b, 0), alle = [...zeiten.values()].reduce((a, b) => a + b, 0);
-  const ziel = Math.max(2, Math.round(lager.zeitziel())), wer = lager.aktive.length > 1 ? ` in ${l.inhalt.fach.name}` : '';
+  const l = lager.lage(undefined, lager.blick), zeiten = lernzeit(l.stand), seit = tagPlus(l.lerntag, 1 - ZEITRAUM), jetzt = [...zeiten].filter(([t]) => t >= seit && t <= l.lerntag).map(([, m]) => m), summe = jetzt.reduce((a, b) => a + b, 0), alle = [...zeiten.values()].reduce((a, b) => a + b, 0);
+  const ziel = Math.max(2, Math.round(lager.zeitziel(undefined, lager.blick))), wer = lager.aktive.length > 1 ? ` in ${l.inhalt.fach.name}` : '';
   const montag = tagPlus(l.lerntag, -((new Date(`${l.lerntag}T12:00:00`).getDay() + 6) % 7)), erster = [...zeiten.keys()].sort()[0] ?? l.lerntag;
   const wochen = Array.from({ length: 6 }, (_, i) => tagPlus(montag, -7 * i)).filter((t) => tagPlus(t, 6) >= erster).map((t, i) => {
     const m = Array.from({ length: 7 }, (_, k) => zeiten.get(tagPlus(t, k)) ?? 0);
@@ -207,7 +208,7 @@ function Zeit({ lager, einstellungen }: Pick<Wege, 'lager' | 'einstellungen'>) {
 const ERSTE = 5;
 
 function Saetze({ lager, zumEintrag }: Pick<Wege, 'lager' | 'zumEintrag'>) {
-  const { inhalt, stand } = lager.lage(), [alle, ...je] = verstaendlich(inhalt, stand), [ganz, setGanz] = useState(false), fehlt = alle ? alle.fast - alle.ganz : 0, naechste = schluessel(inhalt, stand), liste = useRef<HTMLDivElement>(null);
+  const { inhalt, stand } = lager.lage(undefined, lager.blick), [alle, ...je] = verstaendlich(inhalt, stand), [ganz, setGanz] = useState(false), fehlt = alle ? alle.fast - alle.ganz : 0, naechste = schluessel(inhalt, stand), liste = useRef<HTMLDivElement>(null);
   useEffect(() => { if (ganz) liste.current?.querySelector<HTMLElement>(`li:nth-child(${ERSTE + 1})`)?.focus({ preventScroll: true }); }, [ganz]);
   if (!alle?.gesamt) return <p class="leiste">Der Kartensatz enthält keine Beispiele.</p>;
   return (

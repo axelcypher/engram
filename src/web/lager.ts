@@ -1,11 +1,12 @@
+import { bereicheVon, bereichsfeld, sicht } from '../core/bereiche.ts';
 import { Inhalt } from '../core/inhalt.ts';
 import { kartenId, Lernstand, ordne, ueberlagerungAus } from '../core/lernstand.ts';
 import { type Aufgabe, type Lage, mengen, naechsteAufgabe, neueEintraege, type Schalter } from '../core/sitzung.ts';
 import { STARTWERTE } from '../core/startwerte.ts';
 import { lerntagVon, tagPlus } from '../core/tag.ts';
-import { fragenFuer, restminuten, teileAuf } from '../core/tagesziel.ts';
+import { type Bereichsziel, fragenFuer, heute, restminuten, teileAuf, teileBereiche } from '../core/tagesziel.ts';
 import type { Neu } from '../core/eigen.ts';
-import type { Ereignis, Ereignistyp, Medium, Paket } from '../core/types.ts';
+import type { BereichDeklaration, Ereignis, Ereignistyp, Medium, Paket } from '../core/types.ts';
 import { modulFuer } from '../subjects/index.ts';
 import { type Fachinfo, Speicher } from './speicher.ts';
 import { loescheAufnahmen } from './aufnahmen.ts';
@@ -24,7 +25,7 @@ interface Fachstand {
   ueber: string;
 }
 
-const KONTO = 'engram-konto', SENDEN_HOECHSTENS = 500;
+const KONTO = 'engram-konto', BEREICH = 'engram-bereich', SENDEN_HOECHSTENS = 500;
 /** Ereignisse, die auf frühere zurückwirken: Danach wird neu gerechnet statt angehängt. */
 const WIRKT_ZURUECK = new Set<Ereignistyp>(['korrektur', 'rueckgaengig', 'akzeptiert', 'setze']);
 
@@ -173,30 +174,67 @@ export class Lager {
   fachwert<T>(fach: string, feld: string): T | undefined { return this.je.get(fach)?.stand.einstellung<T>('fach', fach, feld); }
   get minutenTag(): number { return this.kontowert<number>('minutenTag') ?? STARTWERTE.minutenTag; }
 
-  /** Alles, was der Kern für die nächste Aufgabe braucht. */
-  /** Eingestellte Minuten am Tag für ein Fach, unabhängig davon, wie viel heute ansteht. */
-  zeitziel(fach = this.fach): number {
+  /** Lernbereiche eines Fachs; leer, wenn es als Ganzes gelernt wird. */
+  bereiche = (fach = this.fach): BereichDeklaration[] => { const f = this.je.get(fach); return f ? bereicheVon(f.inhalt) : []; };
+  bereichswert<T>(fach: string, b: BereichDeklaration, feld: string): T | undefined { return this.fachwert<T>(fach, bereichsfeld(b, feld)); }
+
+  /** Pausiert, im Ganzen oder in jedem einzelnen Bereich. */
+  ruht(fach = this.fach): boolean {
+    const alle = this.bereiche(fach);
+    return !!this.fachwert<boolean>(fach, 'pausiert') || (alle.length > 0 && alle.every((b) => this.bereichswert<boolean>(fach, b, 'pausiert')));
+  }
+
+  /** Eingestellte Minuten am Tag für ein Fach oder einen Bereich, unabhängig davon, wie viel heute ansteht. */
+  zeitziel(fach = this.fach, bereich?: string): number {
+    if (bereich) return teileBereiche(this.zeitziel(fach), 0, this.bereichsziele(fach)).get(bereich)?.minuten ?? 0;
     const haupt = this.kontowert<string>('hauptfach') ?? this.erstesFach();
     const neben = [...this.je].filter(([id]) => id !== haupt && !this.fachwert<boolean>(id, 'pausiert')).map(([id, f]): [string, number] => [id, this.fachwert<number>(id, 'minuten') ?? f.inhalt.start.minutenNebenfach]);
     if (this.je.size === 1) return this.minutenTag;
     if (fach !== haupt) return this.fachwert<number>(fach, 'minuten') ?? this.je.get(fach)!.inhalt.start.minutenNebenfach;
     return Math.max(this.minutenTag * STARTWERTE.hauptfachMindestens, this.minutenTag - neben.reduce((n, [, m]) => n + m, 0));
   }
-  lage(fach = this.fach): Lage {
+  private bereichsziele(fach: string, lerntag?: string): Bereichsziel[] {
+    const start = this.je.get(fach)!.inhalt.start;
+    return this.bereiche(fach).map((b) => ({ bereich: b.id, haupt: b.haupt, geschaetzt: lerntag && !b.haupt ? this.schaetze(fach, lerntag, b.id) : Infinity, ziel: this.bereichswert<number>(fach, b, 'minuten') ?? b.minuten ?? start.minutenBereich, pausiert: this.bereichswert<boolean>(fach, b, 'pausiert') }));
+  }
+
+  /** Alles, was der Kern für die nächste Aufgabe braucht. Mit `bereich` nur, was dort gelernt wird. */
+  lage(fach = this.fach, bereich?: string): Lage {
     const { inhalt, stand } = this.je.get(fach)!, lerntag = this.lerntag, tagesziel = this.minutenTag, fragen = fragenFuer(tagesziel);
     const basis = { inhalt, stand, lerntag, schalter: this.schalter };
-    if (this.je.size === 1) return { ...basis, minuten: tagesziel, fragen };
-    const hauptfach = this.kontowert<string>('hauptfach') ?? this.erstesFach();
-    const ziele = [...this.je].map(([id, f]) => ({ fach: id, geschaetzt: this.schaetze(id, lerntag), ziel: this.fachwert<number>(id, 'minuten') ?? f.inhalt.start.minutenNebenfach, pausiert: this.fachwert<boolean>(id, 'pausiert') }));
-    const teil = teileAuf(tagesziel, fragen, hauptfach, ziele, STARTWERTE.hauptfachMindestens).get(fach);
-    return { ...basis, minuten: teil?.minuten ?? 0, fragen: teil?.fragen ?? 0 };
+    let zeit = { minuten: tagesziel, fragen };
+    if (this.je.size > 1) {
+      const hauptfach = this.kontowert<string>('hauptfach') ?? this.erstesFach();
+      const ziele = [...this.je].map(([id, f]) => ({ fach: id, geschaetzt: this.schaetze(id, lerntag), ziel: this.fachwert<number>(id, 'minuten') ?? f.inhalt.start.minutenNebenfach, pausiert: this.fachwert<boolean>(id, 'pausiert') }));
+      zeit = teileAuf(tagesziel, fragen, hauptfach, ziele, STARTWERTE.hauptfachMindestens).get(fach) ?? { minuten: 0, fragen: 0 };
+    }
+    if (!bereich || !this.bereiche(fach).some((b) => b.id === bereich)) return { ...basis, ...zeit };
+    return { ...sicht(basis, bereich), ...(teileBereiche(zeit.minuten, zeit.fragen, this.bereichsziele(fach, lerntag)).get(bereich) ?? { minuten: 0, fragen: 0 }) };
+  }
+
+  /** In welchem Bereich gerade gelernt wird. Hat das Fach Bereiche, ist es immer einer davon. */
+  get lernbereich(): string | undefined {
+    const alle = this.bereiche(), id = erinnere(`${BEREICH}-${this.fach}`);
+    return alle.length ? (alle.find((b) => b.id === id) ?? alle.find((b) => b.haupt) ?? alle[0])!.id : undefined;
+  }
+  waehleBereich(id: string): void { merke(`${BEREICH}-${this.fach}`, id); this.melde(); }
+  /** Bereich, auf den die Statistik gerade schaut; ohne Angabe alle. */
+  private schaut: { fach: string; bereich?: string } = { fach: '' };
+  get blick(): string | undefined { return this.schaut.fach === this.fach && this.bereiche().some((b) => b.id === this.schaut.bereich) ? this.schaut.bereich : undefined; }
+  waehleBlick(bereich?: string): void { this.schaut = { fach: this.fach, bereich }; this.melde(); }
+  lernlage = (): Lage => this.lage(this.fach, this.lernbereich);
+
+  /** Was in einem Fach heute noch ansteht, über alle seine Bereiche außer den pausierten. */
+  rest(fach = this.fach): { aufgaben: number; minuten: number } {
+    const alle = this.bereiche(fach), lagen = alle.length ? alle.filter((b) => !this.bereichswert<boolean>(fach, b, 'pausiert')).map((b) => this.lage(fach, b.id)) : [this.lage(fach)];
+    return lagen.map(heute).reduce((a, r) => ({ aufgaben: a.aufgaben + r.aufgaben, minuten: a.minuten + r.minuten }), { aufgaben: 0, minuten: 0 });
   }
 
   meldungen = (id: string) => this.ereignisse.flatMap((e) => (e.typ === 'meldung' && e.daten.eintrag === id ? [{ grund: e.daten.grund, tag: e.lerntag }] : []));
   /** Einträge, zu denen dieses Konto einen Fehler gemeldet hat. */
   gemeldet = (): Set<string> => new Set(this.ereignisse.flatMap((e) => (e.typ === 'meldung' ? [e.daten.eintrag] : [])));
 
-  naechste = (): Aufgabe | null => naechsteAufgabe(this.lage());
+  naechste = (): Aufgabe | null => naechsteAufgabe(this.lernlage());
 
   /** Zu Beginn ist das zuerst gestartete Fach das Hauptfach. */
   erstesFach(): string {
@@ -205,15 +243,16 @@ export class Lager {
   }
 
   /** Schätzung vom Beginn des Lerntags, bleibt den Tag über stehen. */
-  private schaetze(fach: string, lerntag: string): number {
-    const k = `${fach}|${lerntag}`;
-    let m = this.schaetzungen.get(k);
-    if (m === undefined) {
-      const { inhalt } = this.je.get(fach)!;
-      m = restminuten({ inhalt, stand: new Lernstand(inhalt, this.ereignisse.filter((e) => e.lerntag < lerntag)), lerntag, minuten: STARTWERTE.minutenTag, fragen: STARTWERTE.fragenTag });
-      this.schaetzungen.set(k, m);
+  private schaetze(fach: string, lerntag: string, bereich?: string): number {
+    const { inhalt } = this.je.get(fach)!, alle = bereicheVon(inhalt), k = (id = '') => `${fach}|${lerntag}|${id}`;
+    if (!this.schaetzungen.has(k(alle[0]?.id))) {
+      const l = { inhalt, stand: new Lernstand(inhalt, this.ereignisse.filter((e) => e.lerntag < lerntag)), lerntag, minuten: STARTWERTE.minutenTag, fragen: STARTWERTE.fragenTag };
+      if (!alle.length) this.schaetzungen.set(k(), restminuten(l));
+      for (const b of alle) this.schaetzungen.set(k(b.id), restminuten(sicht(l, b.id)));
     }
-    return m;
+    if (bereich || !alle.length) return this.schaetzungen.get(k(bereich)) ?? 0;
+    // Ein Fach mit Bereichen braucht so viel wie sie zusammen
+    return this.bereichsziele(fach, lerntag).reduce((n, b) => n + (b.pausiert ? 0 : b.haupt ? this.schaetzungen.get(k(b.bereich))! : Math.min(b.geschaetzt, b.ziel)), 0);
   }
 
   /** Hält ein Ereignis fest und rechnet es ein. Fertig, wenn es auf dem Gerät gespeichert ist. */

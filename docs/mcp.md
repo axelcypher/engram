@@ -48,7 +48,7 @@ Für große Pakete gibt `einspielfreigabe` einen fertigen `curl`-Befehl an `POST
 { "satz": "fach", "id": "hs", "daten": { "name": "Hauptstädte der Welt" } }
 ```
 
-Für sie gilt dasselbe wie für Sätze: Verlauf, Zurücknehmen und das Zusammenführen mit dem nächsten ZIP. Arten, Fähigkeiten, Beziehungsarten und Formen führt es dabei einzeln nach ihrer Kennung zusammen.
+Für sie gilt dasselbe wie für Sätze: Verlauf, Zurücknehmen und das Zusammenführen mit dem nächsten ZIP. Arten, Fähigkeiten, Beziehungsarten, Formen und Lernbereiche führt es dabei einzeln nach ihrer Kennung zusammen. Eine Liste wie `bereiche` wird beim Ändern immer ganz angegeben.
 
 ## Zusammenspiel mit ZIP-Dateien
 

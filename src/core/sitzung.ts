@@ -140,7 +140,8 @@ export function neueEintraege({ inhalt, stand, lerntag }: Pick<Lage, 'inhalt' | 
     const seit = stand.eingefuehrt.get(id);
     return seit && !stand.gekonnt.has(id) && tageZwischen(seit, lerntag) < VERSCHIEBEN_TAGE;
   });
-  const offen = inhalt.reihe.filter((e) => !stand.eingefuehrt.has(e.id) && !stand.ausgesetzt(e.id, undefined, lerntag) && !stand.verschoben(e.id, lerntag));
+  // In einem Lernbereich ohne die leitende Fähigkeit wird nichts eingeführt
+  const offen = inhalt.reihe.filter((e) => !stand.eingefuehrt.has(e.id) && inhalt.regel(e, inhalt.leitend(e)) && !stand.ausgesetzt(e.id, undefined, lerntag) && !stand.verschoben(e.id, lerntag));
   const mit = offen.map((e) => ({ e, v: vorgezogen(e) }));
   const reihe = [...mit.filter((x) => x.v).sort((a, b) => (a.v > b.v ? -1 : a.v < b.v ? 1 : 0)), ...mit.filter((x) => !x.v)].map((x) => x.e);
   const jeArt = new Map<string, number>();
@@ -158,16 +159,37 @@ export function neueEintraege({ inhalt, stand, lerntag }: Pick<Lage, 'inhalt' | 
   return aus;
 }
 
+/** Heute eingeführt. Was schon bekannt war, zählt nicht: Es verbraucht nichts von der Tagesmenge. */
+function heuteEingefuehrt({ inhalt, stand, lerntag }: Lage): { alle: Eintrag[]; neu: Eintrag[] } {
+  const gewusst = new Set(stand.tag(lerntag).schritte.flatMap((x) => (x.typ === 'antwort' && x.daten.modus === 'pruefung' && x.daten.ergebnis === 'richtig' ? [x.daten.eintrag] : [])));
+  const alle = [...stand.eingefuehrt].filter(([, t]) => t === lerntag).map(([id]) => inhalt.eintrag(id)).filter((e): e is Eintrag => !!e && !!inhalt.regel(e, inhalt.leitend(e)));
+  return { alle, neu: alle.filter((e) => !gewusst.has(e.id)) };
+}
+
+/** Gibt es noch Neues, das „mehr lernen“ bringen könnte? */
+export function mehrNeues(l: Lage): boolean {
+  const { inhalt, stand, lerntag } = l;
+  if (neueEintraege(l, 1, heuteEingefuehrt(l).neu).length) return true;
+  if (fuehrtEin(inhalt)) return false;
+  const f = faeden(inhalt, stand.tag(lerntag).schritte);
+  return wartende(l).some((w) => stand.gekonnt.get(w.eintrag.id)!.tag < lerntag && !f.has(kartenId(w.eintrag.id, w.faehigkeit)));
+}
+
+/** Kommt hier etwas zum ersten Mal vor? Ein Lernbereich ohne leitende Fähigkeit setzt nur fort, was ein anderer eingeführt hat. */
+export const fuehrtEin = (inhalt: Inhalt): boolean => !inhalt.bereich || inhalt.reihe.some((e) => inhalt.regel(e, inhalt.leitend(e)));
+
 /** Tagesmengen für Neues, mit Umschaltung bei langer Warteliste und eigenen Einstellungen. */
 export function mengen({ inhalt, stand, lerntag }: Pick<Lage, 'inhalt' | 'stand' | 'lerntag'>, warten: number): { eintraege: number; faehigkeiten: number } {
   const s = inhalt.start, fach = inhalt.fach.id, w = (feld: string) => {
     const heute = stand.einstellung<{ tag: string; wert: number }>('fach', fach, `${feld}.heute`);
     return heute?.tag === lerntag ? heute.wert : stand.einstellung<number>('fach', fach, feld);
   };
-  const lang = warten > s.langeWarteliste.ab;
+  const lang = warten > s.langeWarteliste.ab, mehr = stand.tag(lerntag).mehr * s.mehrEintraege;
+  // Wo nichts eingeführt wird, bringt „mehr lernen“ neue Fähigkeiten
+  const ein = fuehrtEin(inhalt);
   return {
-    eintraege: (w('neueEintraege') ?? (lang ? s.langeWarteliste.neueEintraege : s.neueEintraege)) + stand.tag(lerntag).mehr * s.mehrEintraege,
-    faehigkeiten: w('neueFaehigkeiten') ?? (lang ? s.langeWarteliste.neueFaehigkeiten : s.neueFaehigkeiten),
+    eintraege: (w('neueEintraege') ?? (lang ? s.langeWarteliste.neueEintraege : s.neueEintraege)) + (ein ? mehr : 0),
+    faehigkeiten: (w('neueFaehigkeiten') ?? (lang ? s.langeWarteliste.neueFaehigkeiten : s.neueFaehigkeiten)) + (ein ? 0 : mehr),
   };
 }
 
@@ -234,10 +256,7 @@ export function plane(l: Lage): Plan {
   }
 
   const warten = wartende(l), menge = mengen(l, warten.length);
-  const eingefuehrtHeute = [...stand.eingefuehrt].filter(([, t]) => t === lerntag).map(([id]) => inhalt.eintrag(id)).filter((e): e is Eintrag => !!e);
-  // Was schon bekannt war, verbraucht nichts von der Tagesmenge.
-  const gewusst = new Set(tag.schritte.flatMap((x) => (x.typ === 'antwort' && x.daten.modus === 'pruefung' && x.daten.ergebnis === 'richtig' ? [x.daten.eintrag] : [])));
-  const heuteNeu = eingefuehrtHeute.filter((e) => !gewusst.has(e.id));
+  const { alle: eingefuehrtHeute, neu: heuteNeu } = heuteEingefuehrt(l);
   const heuteOffen = [...f.values()].filter((x) => {
     const e = inhalt.eintrag(x.eintrag)!, k = stand.karten.get(kartenId(x.eintrag, x.faehigkeit));
     return x.faehigkeit !== inhalt.leitend(e) && (!k || (k.bewertungen === 1 && k.letzter === lerntag));
@@ -434,7 +453,7 @@ const paarrichtungen = (inhalt: Inhalt, e: Eintrag, o: Eintrag) => inhalt.faehig
 
 /** Lassen sich die beiden im Vergleich üben? Nicht bei gleicher Antwort, gesperrter Beziehung oder ohne passende Auswahlfrage. */
 export const paarbar = (inhalt: Inhalt, a: Eintrag, b: Eintrag): boolean =>
-  a.id !== b.id && !inhalt.sperrt(a.id, b.id) && paarrichtungen(inhalt, a, b).length > 0 && paarrichtungen(inhalt, b, a).length > 0;
+  a.id !== b.id && inhalt.bereichVon(a, inhalt.leitend(a)) === inhalt.bereichVon(b, inhalt.leitend(b)) && !inhalt.sperrt(a.id, b.id) && paarrichtungen(inhalt, a, b).length > 0 && paarrichtungen(inhalt, b, a).length > 0;
 
 /** Einträge, die heute noch etwas zu tun geben: fällig, nachzuholen oder angefangen. */
 export function heuteDran(l: Pick<Lage, 'inhalt' | 'stand' | 'lerntag'>): Set<string> {

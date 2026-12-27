@@ -60,6 +60,16 @@ export interface Bestand {
 export function bestand({ inhalt, stand, lerntag }: Blick): Bestand {
   const lernbar = new Set(inhalt.reihe.map((e) => e.id)), je = new Map<string, [number, number, number]>();
   const zaehle = (tag: string, i: 0 | 1 | 2, n: number) => { const x = je.get(tag) ?? [0, 0, 0]; x[i] += n; je.set(tag, x); };
+  const weitere = inhalt.reihe.filter((e) => inhalt.gezeigt(e) !== inhalt.leitend(e));
+  const begonnen = (e: Eintrag) => (inhalt.gezeigt(e) === inhalt.leitend(e) ? stand.eingefuehrt.has(e.id) : stand.karten.has(kartenId(e.id, inhalt.gezeigt(e))));
+  for (const e of weitere) {
+    lernbar.delete(e.id);
+    const w = stand.weitere.get(kartenId(e.id, inhalt.gezeigt(e)));
+    if (!w) continue;
+    zaehle(w.seit, 0, 1);
+    if (w.gekonnt) zaehle(w.gekonnt, 1, 1);
+    for (const f of w.fest) zaehle(f.tag, 2, f.fest ? 1 : -1);
+  }
   for (const [id, tag] of stand.eingefuehrt) if (lernbar.has(id)) zaehle(tag, 0, 1);
   for (const [id, g] of stand.gekonnt) if (lernbar.has(id)) zaehle(g.tag, 1, 1);
   for (const f of stand.festVerlauf) if (lernbar.has(f.eintrag)) zaehle(f.tag, 2, f.fest ? 1 : -1);
@@ -72,7 +82,7 @@ export function bestand({ inhalt, stand, lerntag }: Blick): Bestand {
     verlauf.push({ tag, eingefuehrt: a, gekonnt: b, gefestigt: c });
   }
   const tage = Math.min(ZEITRAUM, verlauf.length), tempo = (a - (verlauf[verlauf.length - 1 - tage]?.eingefuehrt ?? 0)) / tage;
-  const offen = inhalt.reihe.filter((e) => !stand.eingefuehrt.has(e.id) && !stand.ausgesetzt(e.id, undefined, lerntag)).length;
+  const offen = inhalt.reihe.filter((e) => !begonnen(e) && !stand.ausgesetzt(e.id, undefined, lerntag)).length;
   return { verlauf, gesamt, tempo, tage, durch: tempo > 0 && offen ? tagPlus(lerntag, Math.ceil(offen / tempo)) : undefined };
 }
 
@@ -92,7 +102,8 @@ const imZeitraum = (tag: string, lerntag: string) => { const n = tageZwischen(ta
  */
 export function trefferquote({ inhalt, stand, lerntag }: Blick): Map<string, Quote> {
   const m = new Map<string, Quote>(), zuletzt = new Map<string, string>();
-  for (const f of inhalt.fach.arten.flatMap((a) => a.faehigkeiten)) if (!m.has(f.id)) m.set(f.id, { richtig: 0, gesamt: 0 });
+  const hier = new Set(inhalt.regeln.faehigkeiten.map((r) => r.faehigkeit));
+  for (const f of inhalt.fach.arten.flatMap((a) => a.faehigkeiten)) if (!m.has(f.id) && hier.has(f.id)) m.set(f.id, { richtig: 0, gesamt: 0 });
   for (const tag of [...stand.tage.keys()].sort()) {
     for (const s of stand.tage.get(tag)!.schritte) {
       if (s.typ !== 'antwort' || !s.daten.bewertung) continue;

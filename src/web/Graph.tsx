@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { ausschnitt, baueGraph, einstieg, type Filter, ganzer, linienUm, suche, ZUSTAENDE, type Zustand, zustand } from '../core/graph.ts';
 import { kranz } from '../core/kranz.ts';
 import { neueEintraege } from '../core/sitzung.ts';
+import { sicht } from '../core/bereiche.ts';
 import { darstellungFuer } from '../subjects/darstellungen.ts';
 import { Eintragsseite, ZUSTANDSNAMEN } from './Eintragsseite.tsx';
 import { Graphbild, type Knotenangabe } from './graphbild.ts';
@@ -34,6 +35,8 @@ export function Graph({ lager, dunkel, start, zurueck }: { lager: Lager; dunkel:
   const [gewaehlt, setGewaehlt] = useState<string | undefined>(erster);
   const [mitte, setMitte] = useState<string | undefined>(erster);
   const [tafel, setTafel] = useState(true);
+  /** Nur Einträge dieses Lernbereichs, mit dem Lernstand dort. */
+  const [bereich, setBereich] = useState<string>();
   const [filter, setFilter] = useState<Omit<Filter, 'linien'>>({});
   const [text, setText] = useState('');
   /** Am Handy klappt ein Knopf die Schalter der Linien aus. */
@@ -48,15 +51,16 @@ export function Graph({ lager, dunkel, start, zurueck }: { lager: Lager; dunkel:
   /** Im ganzen Graphen zeigt das gewählte Wort alles, was an ihm hängt, auch wenn die Linienart sonst aus ist. */
   const dazu = (id?: string) => (id && !mitte ? (graph.je.get(id) ?? []).filter((k) => k.art.quelle !== 'kontext' && !linien.has(k.art.id) && !weg.has(k.art.id)) : []);
 
+  const bereiche = lager.bereiche(), blick = sicht(lage, bereich);
   const zustaende = new Map<string, Zustand>();
-  for (const e of inhalt.reihe) zustaende.set(e.id, zustand(inhalt, stand, e, lerntag)!);
+  for (const e of blick.inhalt.reihe) zustaende.set(e.id, zustand(blick.inhalt, blick.stand, e, lerntag)!);
   const zahl = new Map<Zustand, number>();
   for (const z of zustaende.values()) zahl.set(z, (zahl.get(z) ?? 0) + 1);
-  const kraenze = useMemo(() => new Map(inhalt.reihe.map((e) => [e.id, kranz(inhalt, stand, e)])), [inhalt, stand]);
+  const kraenze = useMemo(() => new Map(blick.inhalt.reihe.map((e) => [e.id, kranz(blick.inhalt, blick.stand, e)])), [blick.inhalt, blick.stand]);
   const standText = [...zustaende.values()].map((z) => z[1] + z[2]!).join('') + [...kraenze.values()].map((k) => k.map((t) => t.stufe).join('')).join();
-  const f: Filter = { ...filter, linien }, gefiltert = !!(filter.art || filter.gruppe || filter.zustand);
+  const f: Filter = { ...filter, linien, einzelne: filter.einzelne || !!bereich }, gefiltert = !!(bereich || filter.art || filter.gruppe || filter.zustand);
   const umgebung = useMemo(() => (mitte ? linienUm(graph, mitte, linien, weg) : linien), [graph, mitte, linien, weg]);
-  const sichtbar = useMemo(() => (mitte ? ausschnitt(graph, inhalt, mitte, umgebung, klein ? (innerWidth < 360 ? 7 : KLEINER_SCHIRM) : undefined) : ganzer(graph, inhalt, f, zustaende)), [graph, mitte, umgebung, filter, mitte || !filter.zustand ? '' : standText]);
+  const sichtbar = useMemo(() => (mitte ? ausschnitt(graph, inhalt, mitte, umgebung, klein ? (innerWidth < 360 ? 7 : KLEINER_SCHIRM) : undefined) : ganzer(graph, blick.inhalt, f, zustaende)), [graph, mitte, umgebung, filter, bereich, mitte || !filter.zustand ? '' : standText]);
   /** Lernbare Einträge im Bild, ohne Kanji, Themen und Sätze. */
   const zuordenbar = sichtbar.knoten.filter((id) => zustaende.has(id)).length;
 
@@ -189,6 +193,7 @@ export function Graph({ lager, dunkel, start, zurueck }: { lager: Lager; dunkel:
             </div>
           )}
         </div>
+        {bereiche.length > 0 && <Wahlfeld name="Alle Bereiche" wert={bereich} werte={bereiche.map((b) => [b.id, b.name])} nimm={(b) => { setBereich(b); setMitte(undefined); }} />}
         {themen.length > 0 && <Wahlfeld name="Alle Themen" wert={filter.gruppe} werte={themen.map((t) => [t.id, t.titel ?? ''])} nimm={(gruppe) => setzeFilter({ gruppe })} />}
         {arten.length > 1 && <Wahlfeld name="Alle Arten" wert={filter.art} werte={arten.map((a) => [a.art, d.arten[a.art] ?? a.art.charAt(0).toUpperCase() + a.art.slice(1)])} nimm={(art) => setzeFilter({ art })} />}
         <div class="gauf">
@@ -219,12 +224,12 @@ export function Graph({ lager, dunkel, start, zurueck }: { lager: Lager; dunkel:
         {auf && !klein ? linienliste(true) : seite ? <Eintragsseite lager={lager} graph={graph} id={gewaehlt!} oeffne={(id) => oeffne(id)} schliesse={() => { if (mitte) setTafel(false); else oeffne(undefined); }} imLernen={!!zurueck} /> : (
           <div class="guebersicht">
             {gewaehlt && !tafel && <button type="button" class="link" onClick={() => setTafel(true)}>Zurück zu {inhalt.eintrag(gewaehlt)?.titel}</button>}
-            <h2>Lernstand<span>alle {inhalt.reihe.length} {d.einheit[1]}</span></h2>
+            <h2>Lernstand<span>alle {blick.inhalt.reihe.length} {(blick.inhalt.bereich?.einheit ?? d.einheit)[1]}</span></h2>
             <div class="gliste">
               {ZUSTAENDE.filter((z) => zahl.get(z) || z !== 'ausgesetzt').map((z) => <button key={z} type="button" aria-pressed={filter.zustand === z} disabled={!zahl.get(z)} onClick={() => setzeFilter({ zustand: filter.zustand === z ? undefined : z })}><ZustandZeichen z={z} /><span>{ZUSTANDSNAMEN[z]}</span><b>{zahl.get(z) ?? 0}</b></button>)}
             </div>
             {!gefiltert && <div class="gliste"><label><input type="checkbox" checked={!!filter.einzelne} onChange={(e) => setzeFilter({ einzelne: e.currentTarget.checked })} /><span>Auch {d.einheit[1]} ohne Verbindung zeigen</span>{!filter.einzelne && zuordenbar < inhalt.reihe.length && <b>{inhalt.reihe.length - zuordenbar}</b>}</label></div>}
-            {gefiltert && <button type="button" class="link" onClick={() => setFilter({})}>Auswahl aufheben</button>}
+            {gefiltert && <button type="button" class="link" onClick={() => { setFilter({}); setBereich(undefined); }}>Auswahl aufheben</button>}
             <h2>So liest du einen Knoten</h2>
             <div class="glegende"><Knotenbild klasse="a-wort" teile={MUSTER} z="gekonnt" g={92} /><div>
               <p><b>Farbe</b> ist die Art{d.klassen ? <>: {Object.entries(d.klassen).map(([k, name]) => <span key={k} class={`garten ${k}`}><i class="punktfarbe" />{name}</span>)}</> : '.'}</p>

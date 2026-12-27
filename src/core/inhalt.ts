@@ -4,7 +4,7 @@ import type { Fachmodul } from './modul.ts';
 import type { Fund, Pruefregel, Soll } from './pruefung.ts';
 import { STARTWERTE } from './startwerte.ts';
 import {
-  EIGENE_FORM, ZUORDNUNG, type ArtDeklaration, Aufgabentyp, Beziehung, Eintrag, FachDeklaration, FaehigkeitDeklaration, Faehigkeitsregel, Lernregeln, Manifest, Medium, Paket, Startwerte, Teil,
+  EIGENE_FORM, ZUORDNUNG, type ArtDeklaration, Aufgabentyp, BereichDeklaration, Beziehung, Eintrag, FachDeklaration, FaehigkeitDeklaration, Faehigkeitsregel, Lernregeln, Manifest, Medium, Paket, Startwerte, Teil,
 } from './types.ts';
 
 const MAX_ANGEBOT = 3;
@@ -64,6 +64,8 @@ export class Inhalt {
   private readonly medienIndex = new Map<string, Medium[]>();
   private readonly antwortIndex = new Map<string, Map<string, Fund[]>>();
   private readonly pruefregeln: Record<string, Pruefregel>;
+  /** Nur bei der Sicht auf einen Lernbereich, siehe bereiche.ts. */
+  readonly bereich?: BereichDeklaration;
 
   readonly paket: Paket;
   readonly ueber: Ueberlagerung;
@@ -204,6 +206,10 @@ export class Inhalt {
 
   /** Fähigkeiten dieses Eintrags ohne die abgewählten. */
   faehigkeiten = (e: Eintrag): FaehigkeitDeklaration[] => (this.art(e)?.faehigkeiten ?? []).filter((f) => !e.ohne?.includes(f.id));
+  /** Lernbereich eines Paares aus Art und Fähigkeit. */
+  bereichVon = (e: Eintrag, faehigkeit: string): string | undefined => this.fach.bereiche?.find((b) => b.umfasst.some((u) => u.art === e.art && u.faehigkeiten.includes(faehigkeit)))?.id;
+  /** Fähigkeit, an der die Anzeige den Lernstand abliest. In einem Bereich ohne die leitende ist es dessen erste. */
+  gezeigt = (e: Eintrag): string => this.leitend(e);
   leitend = (e: Eintrag): string => {
     const f = this.art(e)?.faehigkeiten ?? [];
     return (f.find((x) => x.leitend) ?? f[0])?.id ?? '';

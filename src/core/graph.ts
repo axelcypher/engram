@@ -89,6 +89,11 @@ export function zustand(inhalt: Inhalt, stand: Lernstand, e: Eintrag, lerntag: s
   const leit = inhalt.leitend(e);
   if (!leit) return undefined;
   if (stand.ausgesetzt(e.id, undefined, lerntag)) return 'ausgesetzt';
+  const f = inhalt.gezeigt(e);
+  if (f !== leit) {
+    const k = stand.karten.get(kartenId(e.id, f));
+    return !k ? 'neu' : !stand.weitere.get(kartenId(e.id, f))?.gekonnt ? 'arbeit' : k.s >= inhalt.start.gefestigtAbS ? 'gefestigt' : k.s < inhalt.start.gekonntAbS ? 'wackelt' : 'gekonnt';
+  }
   if (!stand.eingefuehrt.has(e.id)) return 'neu';
   if (!stand.gekonnt.has(e.id)) return 'arbeit';
   const s = stand.karten.get(kartenId(e.id, leit))?.s ?? 0;

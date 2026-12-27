@@ -1,3 +1,4 @@
+import { sicht } from './bereiche.ts';
 import { warSchwierig } from './statistik.ts';
 import { suche, type Zustand, zustand } from './graph.ts';
 import type { Inhalt } from './inhalt.ts';
@@ -10,6 +11,8 @@ export type Besonders = 'schwierig' | 'gemeldet' | 'geaendert' | 'eigen';
 export interface Listenfilter {
   text?: string;
   art?: string;
+  /** Lernbereich: Dann zählt nur, was dort gelernt wird. */
+  bereich?: string;
   /** Eintrag mit der Rolle „Gruppe“. */
   gruppe?: string;
   zustand?: Zustand;
@@ -34,7 +37,8 @@ export function termin(inhalt: Inhalt, stand: Lernstand, e: Eintrag, lerntag: st
 }
 
 /** Lernbare Einträge nach Suche und Auswahl. */
-export function liste(inhalt: Inhalt, stand: Lernstand, lerntag: string, f: Listenfilter, gemeldet: ReadonlySet<string> = new Set()): Zeile[] {
+export function liste(ganz: Inhalt, ganzerStand: Lernstand, lerntag: string, f: Listenfilter, gemeldet: ReadonlySet<string> = new Set()): Zeile[] {
+  const { inhalt, stand } = sicht({ inhalt: ganz, stand: ganzerStand }, f.bereich);
   const lernbar = new Set(inhalt.reihe), basis = f.text?.trim() ? suche(inhalt, f.text, Infinity).filter((e) => lernbar.has(e)) : inhalt.reihe;
   const mitglieder = f.gruppe ? new Set(inhalt.beziehungenVon(f.gruppe).filter((b) => b.nach === f.gruppe).map((b) => b.von)) : undefined;
   const passt: Record<Besonders, (e: Eintrag) => boolean> = {

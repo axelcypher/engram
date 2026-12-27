@@ -1,5 +1,16 @@
 # Änderungen
 
+## 0.11.0
+
+Getrennte Einstiege: Ein Modul kann in Lernbereiche geteilt sein, die jeder für sich gelernt werden.
+
+- **Heute:** Jeder Bereich steht in einer eigenen Zeile, mit eigenem Knopf, Zeitring und dem, was drankommt. Eine Sitzung bleibt in ihrem Bereich.
+- **Nichts vorweg:** Vor dem Abfragen nennt „Heute“ nur noch bei Neuem das Wort. Was abgefragt wird, steht als Anzahl da.
+- **Nebenfächer** dürfen ihr Zeitziel ausschöpfen, wenn es länger dauert als geschätzt. Bisher konnte Fälliges liegen bleiben.
+- **Einstellungen:** Zeit und Menge an Neuem je Bereich. Jeder lässt sich einzeln pausieren.
+- **Liste, Graph, Statistik und freies Üben** lassen sich auf einen Bereich eingrenzen.
+- **Für Kartensätze:** Die Bereiche stehen in der Deklaration des Fachs unter `bereiche` und lassen sich über MCP setzen. Ohne die Angabe bleibt alles wie bisher.
+
 ## 0.10.0
 
 - **Lernmodule wechseln:** Der Name des Moduls oben auf jeder Seite öffnet jetzt die Auswahl, mit dem, was heute in jedem noch ansteht. Sie ist auch da, wenn es erst ein Modul gibt, und zeigt dann, für welche die Inhalte noch fehlen.
