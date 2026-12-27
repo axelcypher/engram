@@ -15,7 +15,7 @@ export interface Ausgang {
 
 /** Protokolleintrag zu einer beantworteten Aufgabe. */
 export function antwortDaten(fach: string, a: Extract<Aufgabe, { art: 'lernen' }>, r: Ausgang): AntwortDaten {
-  const modus = a.paar ? 'paar' : a.zweck === 'pruefung' ? 'pruefung' : a.zweck === 'frei' ? 'frei' : 'lernen';
+  const modus = a.paar ? 'paar' : a.zweck === 'pruefung' ? 'pruefung' : a.zweck === 'frei' ? 'frei' : a.zweck === 'schleife' ? 'schleife' : 'lernen';
   let bewertung = istFrei(a.typ.art) && (modus === 'lernen' || modus === 'pruefung') ? r.bewertung : undefined;
   const runde = a.runde && { ...a.runde, ...(bewertung && { wertung: bewertung }) };
   if (runde) bewertung = undefined;

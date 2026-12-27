@@ -7,6 +7,7 @@ import { wort } from './eigen.ts';
 import * as grammatik from './grammatik.ts';
 import { angleichen, langeVokale, mitFehlendemN, nurKana, romajiZuKana } from './kana.ts';
 import { japanisch } from './pruefung.ts';
+import * as schrift from './schrift.ts';
 
 export interface Ruby {
   text: string;
@@ -43,6 +44,7 @@ export const regeln: Lernregeln = {
     { id: 'TIPP-LES-SATZ', art: 'tippen', sekunden: 10, braucht: ['kontext'], ersatz: 'TIPP-LES', ohneTippen: 'AUFDECKEN' },
     { id: 'AUFDECKEN', art: 'aufdecken', sekunden: 8 },
     ...grammatik.typen,
+    ...schrift.typen,
   ],
   faehigkeiten: [
     {
@@ -71,6 +73,7 @@ export const regeln: Lernregeln = {
       stufen: [{ typen: ['TIPP-JP'] }],
     },
     ...grammatik.faehigkeiten,
+    ...schrift.faehigkeiten,
   ],
   startwerte: {},
   hoechstensNeu: { phrase: 1 },
@@ -78,6 +81,7 @@ export const regeln: Lernregeln = {
   ohneKontextgrenze: ['grammatik'],
   // Vokabeln und Grammatik werden getrennt gelernt
   nurFuerZiel: ['uebung'],
+  schleife: schrift.schleife,
 };
 
 const KLEIN = /[ぁぃぅぇぉゃゅょゎァィゥェォャュョー]/;
@@ -126,14 +130,15 @@ export const ja: Fachmodul = {
   id: 'ja',
   regeln,
   linien,
-  pruefregeln: { ja: japanisch },
+  pruefregeln: { ja: japanisch, romaji: schrift.romaji },
+  schleife: schrift.wortregeln,
   teilAntworten: (t, was) => [...new Set(was.map((w) => (w === 'lesung' ? teilLesung(t) : t.text)))],
   formen: (e) => (daten(e).formen ?? []).map((f) => ({ form: f.form, texte: [f.text, f.lesung] })),
   kacheln,
   form: grammatik.form,
-  soll: grammatik.soll,
+  soll: (s, a) => (a.eintrag.art === 'zeichen' ? schrift.soll : grammatik.soll)(s, a),
   inEinfuehrung: grammatik.inEinfuehrung,
-  pruefe: grammatik.pruefeDaten,
+  pruefe: (p) => [...grammatik.pruefeDaten(p), ...schrift.pruefeDaten(p)],
   eigenformen: [wort],
   ungenauHinweis: { kanji_lesen: 'Diese Lesung gibt es auch, hier ist eine andere gemeint.' },
   aehnlichkeit: (a, b) => {

@@ -163,7 +163,7 @@ export function schwierige({ inhalt, stand, lerntag }: Blick): { eintrag: Eintra
 
 /** Paare, die gerade geübt werden, und solche, die im Zeitraum geschafft wurden. */
 export function verwechslungen(l: Blick): { aktiv: Paar[]; geschafft: Paar[] } {
-  const alle = [...l.stand.paare.values()], da = (p: Paar) => [p.a, p.b].every((id) => { const e = l.inhalt.eintrag(id); return e && !e.entfallen; });
+  const alle = [...l.stand.paare.values()], da = (p: Paar) => [p.a, p.b].every((id) => { const e = l.inhalt.eintrag(id); return e && !e.entfallen && !!l.inhalt.regel(e, l.inhalt.leitend(e)); });
   return {
     aktiv: alle.filter((p) => inUebung(l, p)).sort((a, b) => b.ereignisse.length - a.ereignisse.length),
     geschafft: alle.filter((p) => p.beendet && da(p) && imZeitraum(p.beendet, l.lerntag)).sort((a, b) => (a.beendet! < b.beendet! ? 1 : -1)),

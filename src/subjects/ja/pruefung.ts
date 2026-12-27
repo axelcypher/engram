@@ -6,8 +6,8 @@ import { angleichen, gleicherKlang, langeVokale, lesarten, mitFehlendemN, mitFre
 
 const zaehle = (s: string, z: string) => s.split(z).length - 1;
 
-/** `nurLesung`: Beim Lesen von Kanji zählt nur Kana. */
-function pruefe(eingabe: string, soll: Soll, nurLesung: boolean): Pruefung {
+/** `nurLesung`: Beim Lesen von Kanji zählt nur Kana. `genauLesen`: Ein einzelnes falsches Kana ist kein Tippfehler. */
+function pruefe(eingabe: string, soll: Soll, nurLesung: boolean, genauLesen = false): Pruefung {
   const arten = lesarten(eingabe);
   if (!arten.length) return { ergebnis: 'leer' };
   const akzeptiert = soll.akzeptiert.map((a) => angleichen(a).toLowerCase());
@@ -49,9 +49,13 @@ function pruefe(eingabe: string, soll: Soll, nurLesung: boolean): Pruefung {
   if (striche) return { ergebnis: 'falsch', hinweis: `Achte auf die Striche am Kana (Dakuten): ${striche.zeige}` };
   const kurz = (s: string) => langeVokale(s).replace(/ー/g, ''), lang = nah((a) => kurz(x) === kurz(a));
   if (lang) return { ergebnis: 'falsch', hinweis: `Achte auf die Länge des Vokals: ${lang.zeige}` };
-  if (nah((a) => a.length >= 4 && abstand(x, a) === 1)) return { ergebnis: 'fast', hinweis: 'Kleiner Tippfehler?' };
+  if (!genauLesen && nah((a) => a.length >= 4 && abstand(x, a) === 1)) return { ergebnis: 'fast', hinweis: 'Kleiner Tippfehler?' };
   return { ergebnis: 'falsch' };
 }
+
+/** Lesung eines ganzen Worts, wenn jedes Zeichen darin geübt wird. */
+export const pruefeLesung = (eingabe: string, lesung: string): Pruefung =>
+  pruefe(eingabe, { eintrag: '', faehigkeit: '', akzeptiert: [lesung], eigene: [], ungenau: [], ungenauHinweis: '', andererSinn: [], formen: [], finde: () => [], passtAuch: () => false, rang: () => 0, gemeinsam: () => false }, true, true);
 
 export const japanisch: Pruefregel = {
   schluessel: (t) => [angleichen(t)],

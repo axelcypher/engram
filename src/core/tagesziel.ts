@@ -1,7 +1,8 @@
-import { eintragZuerst, type Lage, mengen, type Plan, plane, rahmen, wartende } from './sitzung.ts';
+import { inSchleife } from './bereiche.ts';
+import { eintragZuerst, faellige, type Lage, mengen, type Plan, plane, rahmen, wartende } from './sitzung.ts';
 import type { Inhalt } from './inhalt.ts';
 import type { Karte, Lernstand } from './lernstand.ts';
-import { kartenId, PAARFRAGEN } from './lernstand.ts';
+import { gezaehlteDauer, kartenId, PAARFRAGEN } from './lernstand.ts';
 import { rundenstand } from './pruefung.ts';
 import { STARTWERTE } from './startwerte.ts';
 import type { Eintrag } from './types.ts';
@@ -38,8 +39,26 @@ export interface Rest extends Plan {
 /** Obergrenze der Fragen: Sie wächst mit, wenn jemand mehr Zeit einplant, und schrumpft bei weniger nicht. */
 export const fragenFuer = (minuten: number): number => Math.max(STARTWERTE.fragenTag, Math.round((STARTWERTE.fragenTag * minuten) / STARTWERTE.minutenTag));
 
+/** In einer Schleife zählt nur Fälliges zum Tag, bis zur eigenen Zeit des Bereichs. Neues ist freiwillig. */
+function heuteInSchleife(l: Lage): Rest {
+  const { inhalt, stand, lerntag } = l, alle = faellige(l), je: Rest['je'] = { karten: new Map(), paare: 0 };
+  let minuten = 0, uhr = stand.tag(lerntag).schritte.reduce((n, s) => n + (s.typ === 'antwort' && s.daten.bewertung ? gezaehlteDauer(s) : 0), 0) / 60_000;
+  const faellig = alle.filter((k) => {
+    if (uhr >= l.minuten) return false;
+    const m = kartenminuten(inhalt, stand, k);
+    uhr += m; minuten += m;
+    je.karten.set(kartenId(k.eintrag, k.faehigkeit), 1);
+    return true;
+  });
+  return {
+    faellig, alleFaelligen: alle.length, nachholen: [], neu: [], neueFaehigkeiten: [], mischung: { eintraege: 0, faehigkeiten: 0, menge: { eintraege: 0, faehigkeiten: 0 } }, paare: [], paareBleiben: 0, neuesBleibt: 0, faeden: [], pause: false, zeitVorbei: false,
+    aufgaben: faellig.length, je, minuten, bleiben: alle.length - faellig.length, grenze: 'zeit',
+  };
+}
+
 /** Was heute noch kommt, wenn alles auf Anhieb stimmt: der Plan, soweit er in die Zeit passt. */
 export function heute(l: Lage): Rest {
+  if (inSchleife(l.inhalt)) return heuteInSchleife(l);
   const p = plane(l), { inhalt, stand, lerntag } = l, r = rahmen(l), tag = stand.tag(lerntag), d = (t: string) => dauer(inhalt, stand, t) / 60;
   const kosten = (e: Eintrag, f: string) => { const n = inhalt.regel(e, f)!.neu, r = fragenJe(inhalt, e.id, f); return { zeigen: n.einfuehrung ? d(n.einfuehrung) : 0, uebung: d(n.uebung[0] ?? n.erste), erste: d(n.erste) * r, r }; };
   let minuten = 0, aufgaben = 0;

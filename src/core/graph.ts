@@ -49,9 +49,11 @@ const gross = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** Linienarten des Fachs. Was das Modul nicht nennt, kommt aus der Deklaration dazu und ist ohne Modul an, wenn es nur beschreibt. */
 export function linienVon(inhalt: Inhalt): Linienregel[] {
   const regeln = inhalt.modul.linien ?? [], genannt = new Set(regeln.map((r) => r.quelle));
-  const rest = inhalt.fach.beziehungsarten.filter((b) => !genannt.has(b.art)).map((b): Linienregel => {
+  const abseits = (id: string) => { const e = inhalt.eintrag(id); return !!e && inhalt.abseits(e); };
+  const rest = inhalt.fach.beziehungsarten.filter((b) => !genannt.has(b.art)).flatMap((b): Linienregel[] => {
     const erste = inhalt.beziehungen.find((x) => x.art === b.art);
-    return { id: b.art, name: gross(b.name), gruppe: 'Verbindungen', quelle: b.art, ...(b.gerichtet && !(erste && inhalt.rolle(erste.nach)) ? { pfeil: 'vor' as const, namen: [gross(b.name), `${gross(b.name)} (umgekehrt)`] as [string, string] } : {}), an: !regeln.length && b.wirkung === null && !(erste && inhalt.rolle(erste.nach)) };
+    if (erste && abseits(erste.von)) return [];
+    return [{ id: b.art, name: gross(b.name), gruppe: 'Verbindungen', quelle: b.art, ...(b.gerichtet && !(erste && inhalt.rolle(erste.nach)) ? { pfeil: 'vor' as const, namen: [gross(b.name), `${gross(b.name)} (umgekehrt)`] as [string, string] } : {}), an: !regeln.length && b.wirkung === null && !(erste && inhalt.rolle(erste.nach)) }];
   });
   const paare: Linienregel[] = genannt.has('verwechslung') ? [] : [{ id: 'verwechslung', name: 'Verwechslung', gruppe: 'Verbindungen', quelle: 'verwechslung', an: true, farbe: 4, muster: 'strich' }];
   return [...regeln, ...rest, ...paare];
@@ -60,7 +62,7 @@ export function linienVon(inhalt: Inhalt): Linienregel[] {
 /** Alle Verbindungen eines Fachs. Was von einem Beispiel ausgeht, gilt nur dort und gehört nicht in den Graphen. */
 export function baueGraph(inhalt: Inhalt, stand: Lernstand): Graph {
   const linien = linienVon(inhalt), kanten: Kante[] = [], je = new Map<string, Kante[]>(), da = new Set<string>();
-  const gibt = (id: string): Eintrag | undefined => { const e = inhalt.eintrag(id); return e && !e.entfallen ? e : undefined; };
+  const gibt = (id: string): Eintrag | undefined => { const e = inhalt.eintrag(id); return e && !e.entfallen && !inhalt.abseits(e) ? e : undefined; };
   const dazu = (art: Linienregel, von: string, nach: string) => {
     if (von === nach || !gibt(von) || !gibt(nach)) return;
     const k = art.pfeil ? `${art.id}|${von}|${nach}` : `${art.id}|${[von, nach].sort().join('|')}`;
@@ -191,7 +193,7 @@ export function verwandtschaft(g: Graph, id: string): Verwandtschaft[] {
 /** Womit der Graph auf einem kleinen Bildschirm beginnt: das zuletzt Eingeführte mit einer Verbindung, sonst das Nächste. */
 export function einstieg(g: Graph, inhalt: Inhalt, stand: Lernstand, linien: ReadonlySet<string>): string | undefined {
   const hat = (id: string) => (g.je.get(id) ?? []).some((k) => linien.has(k.art.id));
-  return [...stand.eingefuehrt.keys()].reverse().find((id) => { const e = inhalt.eintrag(id); return e && !e.entfallen && hat(id); }) ?? inhalt.reihe.find((e) => hat(e.id))?.id ?? inhalt.reihe[0]?.id;
+  return [...stand.eingefuehrt.keys()].reverse().find((id) => { const e = inhalt.eintrag(id); return e && !e.entfallen && !inhalt.abseits(e) && hat(id); }) ?? inhalt.reihe.find((e) => hat(e.id))?.id ?? inhalt.reihe[0]?.id;
 }
 
 const vergleichbar = (s: string) => s.normalize('NFKC').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
@@ -201,7 +203,7 @@ export function suche(inhalt: Inhalt, text: string, grenze = 12): Eintrag[] {
   if (!q) return [];
   const woerter = q.split(/\s+/), q2 = inhalt.modul.suchfrage?.(q) ?? [], treffer: { e: Eintrag; p: number }[] = [];
   for (const e of inhalt.eintraege.values()) {
-    if (e.entfallen || inhalt.rolle(e.id) === 'kontext') continue;
+    if (e.entfallen || inhalt.rolle(e.id) === 'kontext' || inhalt.abseits(e)) continue;
     let p = Infinity;
     const texte = [e.titel ?? '', ...(e.bedeutungen ?? []).flatMap((b) => b.texte), ...(inhalt.modul.suchtexte?.(e) ?? [])].map(vergleichbar);
     for (const v of texte) {
