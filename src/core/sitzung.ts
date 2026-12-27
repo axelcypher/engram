@@ -86,14 +86,16 @@ export function faeden(inhalt: Inhalt, schritte: Schritt[]): Map<string, Faden> 
   return m;
 }
 
+/** Wird diese Fähigkeit an dem Lerntag überhaupt wiederholt, sobald sie fällig ist? */
+export function wirdWiederholt({ inhalt, stand }: Pick<Lage, 'inhalt' | 'stand'>, k: Karte, lerntag: string): boolean {
+  const e = inhalt.eintrag(k.eintrag);
+  return !!e && !e.entfallen && !!inhalt.regel(e, k.faehigkeit) && !e.ohne?.includes(k.faehigkeit) && !stand.ausgesetzt(k.eintrag, k.faehigkeit, lerntag);
+}
+
 /** Fällige, nicht ausgesetzte Fähigkeiten ohne die, die heute schon dran waren. */
 export function faellige({ inhalt, stand, lerntag }: Pick<Lage, 'inhalt' | 'stand' | 'lerntag'>): Karte[] {
   return [...stand.karten.values()]
-    .filter((k) => {
-      const e = inhalt.eintrag(k.eintrag);
-      return k.faellig <= lerntag && k.letzter < lerntag && e && !e.entfallen && inhalt.regel(e, k.faehigkeit) && !e.ohne?.includes(k.faehigkeit)
-        && !stand.ausgesetzt(k.eintrag, k.faehigkeit, lerntag) && !stand.verschoben(k.eintrag, lerntag);
-    })
+    .filter((k) => k.faellig <= lerntag && k.letzter < lerntag && wirdWiederholt({ inhalt, stand }, k, lerntag) && !stand.verschoben(k.eintrag, lerntag))
     .map((k) => ({ k, r: stand.erinnerung(k, lerntag) }))
     .sort((a, b) => b.r - a.r || (a.k.eintrag < b.k.eintrag ? -1 : 1))
     .map((x) => x.k);
@@ -208,6 +210,12 @@ export function rahmen({ stand, lerntag, minuten, fragen }: Pick<Lage, 'stand' |
   return { ...bisher(tag.schritte.length), bis, fragenBis };
 }
 
+/** Wird dieses Verwechslungspaar zurzeit nebeneinander geübt? */
+export function inUebung({ inhalt, stand, lerntag }: Pick<Lage, 'inhalt' | 'stand' | 'lerntag'>, p: Paar): boolean {
+  const uebbar = (id: string) => { const e = inhalt.eintrag(id); return !!e && !e.entfallen && !!inhalt.regel(e, inhalt.leitend(e)) && !stand.ausgesetzt(id, inhalt.leitend(e), lerntag); };
+  return !!p.aktivSeit && !p.beendet && uebbar(p.a) && uebbar(p.b) && (stand.eingefuehrt.has(p.a) || stand.eingefuehrt.has(p.b)) && paarbar(inhalt, inhalt.eintrag(p.a)!, inhalt.eintrag(p.b)!);
+}
+
 /** Was heute noch ansteht. */
 export function plane(l: Lage): Plan {
   const { inhalt, stand, lerntag } = l, s = inhalt.start, tag = stand.tag(lerntag);
@@ -241,9 +249,8 @@ export function plane(l: Lage): Plan {
   const neu = neuErlaubt ? neuDran : [], neueFaehigkeiten = neuErlaubt ? faehigkeitenDran : [];
 
   const begonnen = new Set(tag.schritte.flatMap((x) => (x.typ === 'paarschau' || (x.typ === 'antwort' && x.daten.modus === 'paar') ? [x.daten.paar!] : [])));
-  const uebbar = (id: string) => { const e = inhalt.eintrag(id); return !!e && !e.entfallen && !!inhalt.regel(e, inhalt.leitend(e)) && !stand.ausgesetzt(id, inhalt.leitend(e), lerntag); };
   const paare = [...stand.paare.values()]
-    .filter((p) => p.aktivSeit && !p.beendet && uebbar(p.a) && uebbar(p.b) && (stand.eingefuehrt.has(p.a) || stand.eingefuehrt.has(p.b)) && paarbar(inhalt, inhalt.eintrag(p.a)!, inhalt.eintrag(p.b)!))
+    .filter((p) => inUebung(l, p))
     .filter((p) => { const q = stand.paarfragen(p.schluessel, lerntag); return !begonnen.has(p.schluessel) || q.length < (q[0]?.paarVon ?? PAARFRAGEN); })
     .sort((a, b) => Number(begonnen.has(b.schluessel)) - Number(begonnen.has(a.schluessel)) || (a.aktivSeit! < b.aktivSeit! ? -1 : 1));
   const plaetze = s.paareTag - begonnen.size;

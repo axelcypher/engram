@@ -81,14 +81,16 @@ const BILDER = {
   heute: 'M4.5 5.5h13v12h-13zM4.5 9h13M8 3.5v3.5M14 3.5v3.5M8 13l2 2 4-3.6', woerter: 'M8 5.5h10M8 11h10M8 16.5h10M4 5.5h.01M4 11h.01M4 16.5h.01',
   linien: 'M3.5 5.5h15M3.5 11h2.5M9.7 11h2.6M16 11h2.5M3.5 16.5h.01M8.5 16.5h.01M13.5 16.5h.01M18.5 16.5h.01',
   graph: 'M7.2 7l3 6.8M14.4 7.3l-2.6 6.4M8.3 5.5h5.4M6 7.8a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6zM16 7.8a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6zM11 18.6a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6z',
+  statistik: 'M3.5 18.5h15M6 15.5v-4M11 15.5V4M16 15.5V8', uhr: 'M11 18.5a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM11 6.8V11l3 2', satz: 'M4 5h14v9.5h-7.5L7 18v-3.5H4zM7.5 8.3h7M7.5 11.2h4.5', berg: 'M3.5 17.5l5.2-9 3.3 5.4 2-3 4.5 6.6z', weiter: 'M8.5 5.5L14 11l-5.5 5.5',
   einstellungen: 'M3.5 7h8M16 7h2.5M3.5 15H6M10.5 15h8M13.7 9.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4zM8.2 17.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z',
   suche: 'M9.5 15a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11zM13.6 13.6L18 18', wiederholen: 'M17.5 9A7 7 0 0 0 5 7.2L3.8 8.6M4.5 13A7 7 0 0 0 17 14.8l1.2-1.4M3.8 4.8v3.8h3.8M18.2 17.2v-3.8h-3.8',
   neu: 'M11 3.5l1.9 5.6 5.6 1.9-5.6 1.9L11 18.5l-1.9-5.6L3.5 11l5.6-1.9z', richtung: 'M4 8h13M13.5 4.5L17 8l-3.5 3.5M18 14.5H5M8.5 11L5 14.5 8.5 18', paar: 'M8.5 16a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM13.5 16a5 5 0 1 0 0-10 5 5 0 0 0 0 10z',
   schloss: 'M5.5 10h11v8h-11zM7.8 10V7.4a3.2 3.2 0 0 1 6.4 0V10', auf: 'M6 9l5 5 5-5', stift: 'M4 18l.8-3.6L14.6 4.6l2.8 2.8-9.8 9.8zM12.8 6.4l2.8 2.8', pause: 'M8 5.5v11M14 5.5v11', spiel: 'M7.5 5v12l9-6z', haken: 'M4.5 11.5l4.2 4.2 8.8-9.4',
   morgen: 'M4 11h12M11.5 6.5L16 11l-4.5 4.5M19 5.5v11', plus: 'M11 5v12M5 11h12', minus: 'M5 11h12', zu: 'M5.5 5.5l11 11M16.5 5.5l-11 11', ganz: 'M4 8V4h4M14 4h4v4M18 14v4h-4M8 18H4v-4', fahne: 'M5.5 19V4M5.5 5h10l-2.2 3.5L15.5 12h-10', zurueck: 'M8.5 5L4 9.5 8.5 14M4 9.5h8.5a5 5 0 0 1 0 10H10',
 } as const;
+export type Bildname = keyof typeof BILDER;
 /** Zeichen im Linienstil. Sie stehen immer neben einem Text oder in einem Knopf mit Namen. */
-export const Bildchen = ({ n, g = 18 }: { n: keyof typeof BILDER; g?: number }) => <svg class="bild" width={g} height={g} viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width={g < 16 ? 2 : 1.6} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={BILDER[n]} /></svg>;
+export const Bildchen = ({ n, g = 18 }: { n: Bildname; g?: number }) => <svg class="bild" width={g} height={g} viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width={g < 16 ? 2 : 1.6} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={BILDER[n]} /></svg>;
 
 export const STUFENTEXT = ['noch nie beantwortet', 'gerade angefangen', 'wird fester', 'gekonnt', 'gefestigt'];
 /** Wie fest eine Fähigkeit sitzt, als Punkte. */

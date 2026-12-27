@@ -17,6 +17,8 @@ export interface Karte {
   fehlerNachRichtig: number;
   warRichtig: boolean;
   schwierig: boolean;
+  /** Letzter Lerntag, an dem die Fähigkeit als schwierig galt und wieder falsch war. */
+  schwierigAm?: string;
   letzterFehlertyp?: string;
 }
 
@@ -104,6 +106,8 @@ export class Lernstand {
   readonly ungeprueft = new Map<string, 'pruefung' | 'einfuehrung'>();
   /** Lerntag, an dem der Eintrag erstmals gekonnt war, mit laufender Nummer für die Reihenfolge. */
   readonly gekonnt = new Map<string, { tag: string; nr: number }>();
+  /** Wann ein Eintrag gefestigt war und wann nicht mehr, in Reihenfolge. */
+  readonly festVerlauf: { tag: string; eintrag: string; fest: boolean }[] = [];
   readonly kontexte = new Map<string, string>();
   readonly paare = new Map<string, Paar>();
   readonly tage = new Map<string, Tagesdaten>();
@@ -193,6 +197,8 @@ export class Lernstand {
     this.karten.set(id, this.bewerte(alt, a, tag));
     const e = this.inhalt.eintrag(a.eintrag);
     if (!this.eingefuehrt.has(a.eintrag)) this.eingefuehrt.set(a.eintrag, tag);
+    const ab = this.inhalt.start.gefestigtAbS, fest = this.karten.get(id)!.s >= ab;
+    if (e && a.faehigkeit === this.inhalt.leitend(e) && fest !== (!!alt && alt.s >= ab)) this.festVerlauf.push({ tag, eintrag: e.id, fest });
     if (e && a.faehigkeit === this.inhalt.leitend(e) && !this.gekonnt.has(e.id) && this.karten.get(id)!.s >= this.inhalt.start.gekonntAbS) {
       this.gekonnt.set(e.id, { tag, nr: this.gekonnt.size });
     }
@@ -205,7 +211,7 @@ export class Lernstand {
     const k: Karte = {
       eintrag: a.eintrag, faehigkeit: a.faehigkeit, s: neu.stability, d: neu.difficulty, letzter: tag, faellig: tagPlus(tag, abstand),
       bewertungen: (alt?.bewertungen ?? 0) + 1, typen: [a.typ, ...(alt?.typen ?? [])].slice(0, 6),
-      fehlerNachRichtig: alt?.fehlerNachRichtig ?? 0, warRichtig: (alt?.warRichtig ?? false) || b > 1, schwierig: alt?.schwierig ?? false, letzterFehlertyp: alt?.letzterFehlertyp,
+      fehlerNachRichtig: alt?.fehlerNachRichtig ?? 0, warRichtig: (alt?.warRichtig ?? false) || b > 1, schwierig: alt?.schwierig ?? false, schwierigAm: alt?.schwierigAm, letzterFehlertyp: alt?.letzterFehlertyp,
     };
     if (b === 1) {
       k.letzterFehlertyp = a.typ;
@@ -213,6 +219,7 @@ export class Lernstand {
         k.fehlerNachRichtig++;
         const { schwierigAb, schwierigDanach } = this.inhalt.start, n = k.fehlerNachRichtig - schwierigAb;
         if (n >= 0 && n % schwierigDanach === 0) k.schwierig = true;
+        if (k.schwierig) k.schwierigAm = tag;
       }
     } else k.schwierig = false;
     return k;

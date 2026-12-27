@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { gezaehlteDauer, istFrei, kartenId, paarId } from '../core/lernstand.ts';
 import { type Lage, neueEintraege } from '../core/sitzung.ts';
 import type { AntwortDaten } from '../core/types.ts';
+import { schwierige } from '../core/statistik.ts';
 import { heute } from '../core/tagesziel.ts';
 import { darstellungFuer } from '../subjects/darstellungen.ts';
 import type { Lager } from './lager.ts';
@@ -17,7 +18,7 @@ function gesuchteForm({ inhalt }: Lage, a: AntwortDaten): string | undefined {
   return luecke ? teil.text : inhalt.soll(e, a.faehigkeit, () => 0, { eintrag: kontext, teil, luecke }).akzeptiert[0];
 }
 
-export function Abschluss({ lager, heim, lernen }: { lager: Lager; heim: () => void; lernen: () => void }) {
+export function Abschluss({ lager, heim, lernen, zumEintrag }: { lager: Lager; zumEintrag: (id: string) => void; heim: () => void; lernen: () => void }) {
   const go = useRef<HTMLButtonElement>(null);
   useEffect(() => { fokussiere(go.current); }, []);
   const l = lager.lage(), { inhalt, stand, lerntag } = l, d = darstellungFuer(inhalt.fach.id), schritte = stand.tag(lerntag).schritte;
@@ -33,6 +34,7 @@ export function Abschluss({ lager, heim, lernen }: { lager: Lager; heim: () => v
   for (const a of antworten) if (istFrei(a.grundart) && a.modus !== 'paar' && (a.ergebnis === 'falsch' || a.ergebnis === 'leer') && !fehler.has(a.eintrag)) fehler.set(a.eintrag, [a.eingaben.at(-1) ?? '', gesuchteForm(l, a)]);
   const paare = [...new Set(antworten.filter((a) => a.verwechselt).map((a) => paarId(a.eintrag, a.verwechselt!)))].flatMap((k) => stand.paare.get(k) ?? []);
 
+  const schwer = schwierige(l).filter((x) => x.faehigkeiten.some((f) => stand.karten.get(kartenId(x.eintrag.id, f))?.letzter === lerntag));
   const zeile = (id: string, dazu?: string, gesucht?: string) => {
     const k = d.kurz(id, l);
     return (
@@ -60,6 +62,10 @@ export function Abschluss({ lager, heim, lernen }: { lager: Lager; heim: () => v
           {paare.slice(0, 3).map((p) => <p key={p.schluessel} class="verwechselt">{name(p.a)} und {name(p.b)}. <span>{p.aktivSeit && !p.beendet ? 'Die nächsten Tage übst du beide nebeneinander.' : 'Passiert das noch einmal, übst du beide nebeneinander.'}</span></p>)}
           {paare.length > 3 && <p class="verwechselt"><span>Und {paare.length - 3} {mehrzahl(paare.length - 3, ['weiteres Paar', 'weitere Paare'])}.</span></p>}
         </>
+      )}
+      {schwer.length > 0 && (
+        <><h2>Fällt dir schwer</h2><p class="leiste">Hier hilft oft eine Eselsbrücke, oder du setzt den Eintrag für 30 Tage aus. Beides geht auf seiner Seite.</p>
+          <div class="knoepfe">{schwer.map((x) => { const k = d.kurz(x.eintrag.id, l); return <button key={x.eintrag.id} type="button" class="kn" lang={k.lang} onClick={() => zumEintrag(x.eintrag.id)}>{k.titel}</button>; })}</div></>
       )}
       {neu.length > 0 && <><h2>Neu dazugekommen</h2>{neu.map((id) => zeile(id))}</>}
       <div class="knoepfe">

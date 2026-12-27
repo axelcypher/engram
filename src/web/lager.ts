@@ -172,6 +172,14 @@ export class Lager {
   get minutenTag(): number { return this.kontowert<number>('minutenTag') ?? STARTWERTE.minutenTag; }
 
   /** Alles, was der Kern für die nächste Aufgabe braucht. */
+  /** Eingestellte Minuten am Tag für ein Fach, unabhängig davon, wie viel heute ansteht. */
+  zeitziel(fach = this.fach): number {
+    const haupt = this.kontowert<string>('hauptfach') ?? this.erstesFach();
+    const neben = [...this.je].filter(([id]) => id !== haupt && !this.fachwert<boolean>(id, 'pausiert')).map(([id, f]): [string, number] => [id, this.fachwert<number>(id, 'minuten') ?? f.inhalt.start.minutenNebenfach]);
+    if (this.je.size === 1) return this.minutenTag;
+    if (fach !== haupt) return this.fachwert<number>(fach, 'minuten') ?? this.je.get(fach)!.inhalt.start.minutenNebenfach;
+    return Math.max(this.minutenTag * STARTWERTE.hauptfachMindestens, this.minutenTag - neben.reduce((n, [, m]) => n + m, 0));
+  }
   lage(fach = this.fach): Lage {
     const { inhalt, stand } = this.je.get(fach)!, lerntag = this.lerntag, tagesziel = this.minutenTag, fragen = fragenFuer(tagesziel);
     const basis = { inhalt, stand, lerntag, schalter: this.schalter };

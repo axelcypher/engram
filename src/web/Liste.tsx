@@ -44,15 +44,17 @@ export function Liste({ lager, imGraph }: { lager: Lager; imGraph: (id: string) 
   }, [gewaehlt, viele]);
   const oeffne = (id?: string) => {
     // Der eigene Schritt im Verlauf wird zurückgenommen, sonst führte „Zurück“ später mehrmals ins Leere
-    if (!id && (history.state as { liste?: boolean } | null)?.liste) return history.back();
+    const von = history.state as { liste?: boolean; fokus?: boolean } | null;
+    if (!id && (von?.liste || von?.fokus)) return history.back();
     if (id) fokus.current = id;
     setGewaehlt(id);
     const ziel = id ? `/woerter?eintrag=${encodeURIComponent(id)}` : '/woerter';
     // Von Eintrag zu Eintrag bleibt es ein Schritt, damit „Zurück“ zur Liste führt
-    if (location.pathname + location.search !== ziel) history[id && !gewaehlt ? 'pushState' : 'replaceState'](id && (!gewaehlt || (history.state as { liste?: boolean } | null)?.liste) ? { liste: true } : null, '', ziel);
+    if (location.pathname + location.search !== ziel) history[id && !gewaehlt ? 'pushState' : 'replaceState'](id && (!gewaehlt || von?.liste) ? { liste: true } : id && von?.fokus ? von : null, '', ziel);
   };
   // Mit der Seite geht der Fokus auf, mit dem Schließen zurück in die Zeile
   const fokus = useRef<string>(undefined), seite = useRef<HTMLElement>(null);
+  useEffect(() => { if ((history.state as { fokus?: boolean } | null)?.fokus) seite.current?.focus({ preventScroll: true }); }, []);
   useEffect(() => { if (!fokus.current) return; if (gewaehlt) seite.current?.focus({ preventScroll: true }); else rollt.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(fokus.current)}"]`)?.focus({ preventScroll: true }); }, [!gewaehlt]);
   useEffect(() => {
     const p = () => { if (location.pathname === '/woerter') setGewaehlt(ausUrl()); };

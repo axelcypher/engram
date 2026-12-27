@@ -5,6 +5,7 @@ import { App } from './App.tsx';
 import { Lager } from './lager.ts';
 import './stil.css';
 import './graph.css';
+import './statistik.css';
 
 const lager = new Lager();
 render(<App lager={lager} />, document.getElementById('app')!);

@@ -6,6 +6,7 @@ Engram ist eine Lern-App für den eigenen Server. Sie plant Wiederholungen mit [
 
 - **Fächer als Module:** Ein Kartensatz beschreibt sein Fach selbst. Was darüber hinausgeht, etwa Rōmaji-Eingabe und Furigana, bringt ein kleines Modul mit. Dabei sind Japanisch (`ja`) und Songwriting (`song`); andere Fächer laufen mit den Standardregeln.
 - **Liste:** alle Einträge mit Suche, Auswahl und nächstem Termin, dazu eigene Notizen und eigene Antworten.
+- **Statistik:** Vorschau, Bestand, Trefferquote, schwierige Einträge und Lernzeit, jeweils mit dem, was man daraus machen kann.
 - **Graph:** Verbindungen zwischen den Einträgen, so wie der Kartensatz sie vorgibt, mit dem eigenen Lernstand.
 - **Mehrere Konten:** Anmeldung über OpenID Connect. Kartensätze gelten für alle, der Lernstand gehört zum Konto.
 - **Pflege über MCP:** Agenten können Kartensätze durchsuchen und berichtigen, geprüft und mit Verlauf.

@@ -11,6 +11,7 @@ export const standarddarstellung: Darstellung = {
   einheit: ['Eintrag', 'Einträge'],
   erstmals: {},
   faehigkeiten: {},
+  typen: { WAHL: 'Auswählen', TIPPEN: 'Tippen', AUFDECKEN: 'Selbst beurteilen' },
   arten: {},
   angaben: (id, l) => { const e = l.inhalt.eintrag(id); return { marken: [], erlaeuterungen: e?.merkhilfe ? [{ label: 'Merkhilfe', text: e.merkhilfe }] : [] }; },
   kontext: (k) => ({ segmente: (k.teile ?? []).map((t) => ({ art: 'text', zeichen: [{ text: t.text }] })), text: k.bedeutungen?.[0]?.texte.join(', ') }),

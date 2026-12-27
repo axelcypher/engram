@@ -61,6 +61,10 @@ export const darstellung: Darstellung = {
   einheit: ['Eintrag', 'Einträge'],
   erstmals: { erklaeren: 'Erstmals selbst erklären' },
   faehigkeiten: { benennen: 'Benennen', erklaeren: 'Erklären', anwenden: 'Anwenden' },
+  typen: {
+    'MC-BEGRIFF': 'Begriff auswählen', 'MC-ERKL': 'Erklärung auswählen', 'MC-ANW': 'Anwendung auswählen', 'TIPP-BEGRIFF': 'Begriff tippen',
+    BEISPIEL: 'Im Beispiel erkennen', ERKL: 'Selbst erklären', ANW: 'Selbst anwenden',
+  },
   arten: { begriff: 'Begriffe', anwendung: 'Situationen' },
   angaben: (id, l) => {
     const e = l.inhalt.eintrag(id), d = e ? fd(e) : {};

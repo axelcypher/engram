@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { mengen, wartende } from '../core/sitzung.ts';
 import { STARTWERTE } from '../core/startwerte.ts';
 import type { Lager } from './lager.ts';
 import { nennungen } from './Lizenzen.tsx';
@@ -40,6 +41,13 @@ function Lernziel({ lager }: { lager: Lager }) {
   const aktiv = lager.aktive;
   const setze = (bereich: 'konto' | 'fach', id: string, feld: string, wert: unknown) => void lager.schreibe('setze', { bereich, id, feld, wert: wert ?? null });
   const hauptfach = lager.kontowert<string>('hauptfach') ?? lager.erstesFach();
+  /** Was gerade gilt, solange nichts eingetragen ist. */
+  const vonSelbst = (fach: string, was: 'eintraege' | 'faehigkeiten') => {
+    if (typeof lager.fachwert<number>(fach, was === 'eintraege' ? 'neueEintraege' : 'neueFaehigkeiten') === 'number') return undefined;
+    const l = lager.lage(fach), n = mengen(l, wartende(l).length)[was];
+    // Was heute mit „mehr lernen“ dazukam, gilt nur heute
+    return `zurzeit von selbst ${was === 'eintraege' ? n - l.stand.tag(l.lerntag).mehr * l.inhalt.start.mehrEintraege : n}`;
+  };
   return (
     <>
       <h2>Lernen</h2>
@@ -50,8 +58,8 @@ function Lernziel({ lager }: { lager: Lager }) {
       {aktiv.map((f) => (
         <div class="zeilen" key={f.id}>
           {aktiv.length > 1 && <h3>{f.name}</h3>}
-          <Zahl name="Neue Einträge am Tag" hilfe="leer: passt sich der Warteliste an" leer="von selbst" wert={lager.fachwert<number>(f.id, 'neueEintraege') ?? undefined} von={0} bis={50} setze={(n) => setze('fach', f.id, 'neueEintraege', n)} />
-          <Zahl name="Neue Richtungen am Tag" hilfe="erstmals selbst antworten, zum Beispiel in der Fremdsprache" leer="von selbst" wert={lager.fachwert<number>(f.id, 'neueFaehigkeiten') ?? undefined} von={0} bis={50} setze={(n) => setze('fach', f.id, 'neueFaehigkeiten', n)} />
+          <Zahl name="Neue Einträge am Tag" hilfe={vonSelbst(f.id, 'eintraege') ?? 'leer: passt sich der Warteliste an'} leer="von selbst" wert={lager.fachwert<number>(f.id, 'neueEintraege') ?? undefined} von={0} bis={50} setze={(n) => setze('fach', f.id, 'neueEintraege', n)} />
+          <Zahl name="Neue Richtungen am Tag" hilfe={`erstmals selbst antworten, zum Beispiel in der Fremdsprache${vonSelbst(f.id, 'faehigkeiten') ? `, ${vonSelbst(f.id, 'faehigkeiten')}` : ''}`} leer="von selbst" wert={lager.fachwert<number>(f.id, 'neueFaehigkeiten') ?? undefined} von={0} bis={50} setze={(n) => setze('fach', f.id, 'neueFaehigkeiten', n)} />
           {aktiv.length > 1 && f.id !== hauptfach && <Zahl name="Höchstens Minuten am Tag" leer="von selbst" wert={lager.fachwert<number>(f.id, 'minuten') ?? undefined} von={1} bis={120} setze={(n) => setze('fach', f.id, 'minuten', n)} />}
           {aktiv.length > 1 && <label><span>Pausieren<small>zählt nicht zur Tageszeit</small></span><input type="checkbox" checked={!!lager.fachwert<boolean>(f.id, 'pausiert')} onChange={(e) => setze('fach', f.id, 'pausiert', e.currentTarget.checked)} /></label>}
         </div>

@@ -1,6 +1,6 @@
 import { eintragZuerst, faellige, type Lage, mengen, type Plan, plane, rahmen, wartende } from './sitzung.ts';
 import type { Inhalt } from './inhalt.ts';
-import type { Lernstand } from './lernstand.ts';
+import type { Karte, Lernstand } from './lernstand.ts';
 import { kartenId, PAARFRAGEN } from './lernstand.ts';
 import { STARTWERTE } from './startwerte.ts';
 import type { Eintrag } from './types.ts';
@@ -10,6 +10,12 @@ export function dauer(inhalt: Inhalt, stand: Lernstand, typ: string): number {
   const d = stand.dauern.get(typ);
   if (!d || d.length < 5) return inhalt.typ(typ).sekunden;
   return [...d].sort((a, b) => a - b)[Math.floor(d.length / 2)]! / 1000;
+}
+
+/** Geschätzte Minuten für die nächste Wiederholung einer Fähigkeit. */
+export function kartenminuten(inhalt: Inhalt, stand: Lernstand, k: Karte): number {
+  const stufen = inhalt.regel(inhalt.eintrag(k.eintrag)!, k.faehigkeit)!.stufen, typen = (stufen.find((x) => x.unterS === undefined || k.s < x.unterS) ?? stufen.at(-1)!).typen;
+  return typen.reduce((n, t) => n + dauer(inhalt, stand, t), 0) / Math.max(1, typen.length) / 60;
 }
 
 export interface Rest extends Plan {
@@ -55,8 +61,7 @@ export function heute(l: Lage): Rest {
   const passt = () => uhr < r.bis && fragen < r.fragenBis;
   const faellig = p.faellig.filter((k) => {
     if (!passt()) return false;
-    const stufen = inhalt.regel(inhalt.eintrag(k.eintrag)!, k.faehigkeit)!.stufen, typen = (stufen.find((x) => x.unterS === undefined || k.s < x.unterS) ?? stufen.at(-1)!).typen;
-    const m = typen.reduce((n, t) => n + d(t), 0) / Math.max(1, typen.length);
+    const m = kartenminuten(inhalt, stand, k);
     uhr += m; fragen++;
     nimm(m, 1, k.eintrag, k.faehigkeit);
     return true;

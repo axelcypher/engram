@@ -97,6 +97,10 @@ export interface Darstellung {
   faehigkeiten: Record<string, string>;
   /** Kürzere Namen für Spaltenköpfe. */
   faehigkeitenKurz?: Record<string, string>;
+  /** Namen der Aufgabentypen in der Statistik. */
+  typen: Record<string, string>;
+  /** Überschrift der Auswertung, wie viele Beispiele man schon ganz versteht. Ohne Angabe gibt es sie nicht. */
+  verstaendlich?: string;
   /** Mehrzahl der Arten, für den Filter im Graphen. */
   arten: Record<string, string>;
   /** Farbklassen aus `kurz`, nach denen „Heute“ den Bestand aufteilt, mit Namen. */
