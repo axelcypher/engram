@@ -140,6 +140,12 @@ export const darstellung: Darstellung = {
   zusatz: { text: '言の葉', lang: 'ja' },
   faehigkeiten: { verstehen: 'Verstehen', abrufen: 'Auf Japanisch antworten', kanji_lesen: 'Kanji lesen' },
   faehigkeitenKurz: { abrufen: 'Japanisch', kanji_lesen: 'Kanji' },
+  typen: {
+    'MC-HOER': 'Bedeutung auswählen', 'MC-JP': 'Japanisches Wort auswählen', 'MC-LES': 'Lesung im Satz auswählen', 'MC-LES-WORT': 'Lesung auswählen', KACHELN: 'Aus Kacheln legen',
+    'TIPP-DE': 'Bedeutung tippen', 'HOER-DE': 'Nur gehört, Bedeutung tippen', 'SATZ-DE': 'Bedeutung im Satz tippen', LUECKE: 'Lücke im Satz füllen', 'TIPP-JP': 'Auf Japanisch tippen',
+    'TIPP-LES': 'Lesung tippen', 'TIPP-LES-SATZ': 'Lesung im Satz tippen', AUFDECKEN: 'Selbst beurteilen',
+  },
+  verstaendlich: 'Verständliche Sätze',
   arten: { wort: 'Wörter', phrase: 'Phrasen' },
   klassen: { 'a-wort': 'Nomen und andere', 'a-verb': 'Verben', 'a-adj': 'Adjektive', 'a-phrase': 'Phrasen' },
   angaben: (id, l) => {

@@ -2,8 +2,10 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { type Graph, verwandtschaft, type Zustand, zustand } from '../core/graph.ts';
 import { type Ast, aufbau, imBaum, kranz, nurTeils } from '../core/kranz.ts';
+import { kartenId } from '../core/lernstand.ts';
 import { heuteDran } from '../core/sitzung.ts';
-import { tageZwischen } from '../core/tag.ts';
+import { warSchwierig } from '../core/statistik.ts';
+import { tageZwischen, tagPlus } from '../core/tag.ts';
 import { darstellungFuer } from '../subjects/darstellungen.ts';
 import { Bearbeiten } from './Bearbeiten.tsx';
 import type { Lager } from './lager.ts';
@@ -44,6 +46,7 @@ export function Eintragsseite({ lager, graph, id, oeffne, schliesse, imLernen, i
   const aus = stand.einstellung('eintrag', id, 'ausgesetzt'), selbst = aus === true || (typeof aus === 'string' && aus > lerntag), themaAus = stand.ausgesetztesThema(id, lerntag);
   const vorgezogen = typeof stand.einstellung('eintrag', id, 'vorgezogen') === 'string';
   const verschoben = !!z && stand.verschoben(id, lerntag), dran = !!z && !verschoben && heute.has(id);
+  const schwierig = !!z && inhalt.faehigkeiten(e).some((f) => warSchwierig(stand.karten.get(kartenId(id, f.id)), lerntag));
   const meldungen = lager.meldungen(id);
   // Was aufeinander aufbaut, steht im Baum; ein zweites Grundwort hat dort keinen Platz und bleibt bei den Verbindungen
   const verwandte = verwandtschaft(graph, id), baum = aufbau(graph, id, mehr.has('baum') ? Infinity : BAUM), steht = new Set(imBaum(baum && aufbau(graph, id, Infinity))), neben = verwandte.map((v) => (v.linie.pfeil === 'vor' ? { ...v, ids: v.ids.filter((x) => !steht.has(x)) } : v)).filter((v) => v.ids.length), saetze = inhalt.kontexteVon(id);
@@ -87,6 +90,7 @@ export function Eintragsseite({ lager, graph, id, oeffne, schliesse, imLernen, i
           {themaAus && !selbst ? <span>Ausgesetzt über das Thema <button type="button" class="kn" onClick={() => oeffne(themaAus)}>{inhalt.eintrag(themaAus)?.titel}</button></span>
             : selbst ? <button type="button" class="kn" onClick={() => void setze('ausgesetzt', false)}><Bildchen n="spiel" g={15} />Wieder lernen</button>
               : <button type="button" class="kn" onClick={() => void setze('ausgesetzt', true)}><Bildchen n="pause" g={15} />{gruppe ? 'Thema aussetzen' : 'Aussetzen'}</button>}
+          {schwierig && !selbst && !themaAus && <button type="button" class="kn" onClick={() => void setze('ausgesetzt', tagPlus(lerntag, 30))}><Bildchen n="pause" g={15} />30 Tage aussetzen</button>}
           {verschoben ? <button type="button" class="kn" onClick={() => void setze('verschoben', null)}><Bildchen n="heute" g={15} />Doch heute lernen</button>
             : dran && <button type="button" class="kn" onClick={() => void setze('verschoben', lerntag)}><Bildchen n="morgen" g={15} />Auf morgen</button>}
           {imGraph && <button type="button" class="kn" onClick={() => imGraph(id)}><Bildchen n="graph" g={15} />Im Graph</button>}

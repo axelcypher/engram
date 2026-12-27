@@ -53,7 +53,7 @@ function Stand({ l }: { l: Lage }) {
       <h2>Nach Art</h2>
       <ul class="klassen">{namen.map(([k, name]) => { const x = klassen.get(k)!; return (
         <li key={k} class={k}>
-          <svg width="46" height="46" viewBox="-23 -23 46 46" aria-hidden="true"><circle r="19.5" fill="none" stroke="var(--line)" stroke-width="3.6" /><Bogen r={19.5} bis={x.neu / x.alle} breit={3.6} farbe="var(--e)" blass /><Bogen r={19.5} bis={x.gekonnt / x.alle} breit={3.6} farbe="var(--e)" /><text y="3.8" text-anchor="middle">{Math.round((x.gekonnt / x.alle) * 100)}%</text></svg>
+          <svg width="46" height="46" viewBox="-23 -23 46 46" aria-hidden="true"><circle r="19.5" fill="none" stroke="var(--line)" stroke-width="3.6" /><Bogen r={19.5} bis={x.neu / x.alle} breit={3.6} farbe="var(--e)" blass /><Bogen r={19.5} bis={x.gekonnt / x.alle} breit={3.6} farbe="var(--e)" /><text y="3.8" text-anchor="middle">{Math.round((x.gekonnt / x.alle) * 100)} %</text></svg>
           <p><b>{name}</b><small><b>{x.gekonnt}</b> von {x.alle} sitzen</small><small>{x.neu} kennengelernt</small></p>
         </li>
       ); })}</ul>

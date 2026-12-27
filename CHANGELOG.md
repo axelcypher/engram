@@ -1,5 +1,16 @@
 # Änderungen
 
+## 0.6.0
+
+Die Statistik ist da.
+
+- **Vorschau:** die Wiederholungen der nächsten 14 Tage und wie viele Minuten sie am Tag brauchen.
+- **Bestand:** was eingeführt, gekonnt und gefestigt ist, über die Zeit, und wann beim jetzigen Tempo alles eingeführt wäre.
+- **Trefferquote:** je Richtung neben dem Ziel. Die App rät höchstens zu mehr oder weniger Neuem und ändert die Menge nie von selbst.
+- **Genauer:** schwierige Einträge, Verwechslungen, Aufgabentypen, Lernzeit und, bei Japanisch, wie viele Sätze schon verständlich sind.
+
+Schwierige Einträge lassen sich für 30 Tage aussetzen und stehen auch im Tagesabschluss. Sie bleiben 30 Tage in der Liste, auch wenn eine Antwort dazwischen richtig war. In den Einstellungen steht, wie viel Neues gerade von selbst kommt.
+
 ## 0.5.0
 
 Ein neues, feineres Aussehen für die ganze App, dunkel und hell.

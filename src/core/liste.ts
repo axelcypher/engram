@@ -1,3 +1,4 @@
+import { warSchwierig } from './statistik.ts';
 import { suche, type Zustand, zustand } from './graph.ts';
 import type { Inhalt } from './inhalt.ts';
 import { kartenId, type Lernstand } from './lernstand.ts';
@@ -37,7 +38,7 @@ export function liste(inhalt: Inhalt, stand: Lernstand, lerntag: string, f: List
   const lernbar = new Set(inhalt.reihe), basis = f.text?.trim() ? suche(inhalt, f.text, Infinity).filter((e) => lernbar.has(e)) : inhalt.reihe;
   const mitglieder = f.gruppe ? new Set(inhalt.beziehungenVon(f.gruppe).filter((b) => b.nach === f.gruppe).map((b) => b.von)) : undefined;
   const passt: Record<Besonders, (e: Eintrag) => boolean> = {
-    schwierig: (e) => inhalt.faehigkeiten(e).some((x) => stand.karten.get(kartenId(e.id, x.id))?.schwierig),
+    schwierig: (e) => inhalt.faehigkeiten(e).some((x) => warSchwierig(stand.karten.get(kartenId(e.id, x.id)), lerntag)),
     gemeldet: (e) => gemeldet.has(e.id),
     geaendert: (e) => !!e.notiz || inhalt.faehigkeiten(e).some((x) => (inhalt.ueber.akzeptiert.get(kartenId(e.id, x.id))?.size ?? 0) > 0),
   };
