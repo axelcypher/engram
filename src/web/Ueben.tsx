@@ -117,10 +117,10 @@ function Auswahl({ lager, filter, beginne, weiter }: { lager: Lager; filter?: Li
         <fieldset class="uwas">
           <legend>Was</legend>
           {quellen.map(([q, name, dazu]) => {
-            const n = q === 'thema' && !thema ? undefined : stoff(q).basis;
+            const s = q === 'thema' && !thema ? undefined : stoff(q), n = s?.basis, mehr = q === 'schwierig' && s ? s.heute : 0;
             return (
               <div key={q} class="uzeile">
-                <label><input type="radio" name="quelle" checked={quelle === q} onChange={() => setQuelle(q)} /><span>{name}{dazu && <small>{dazu}</small>}</span></label>
+                <label><input type="radio" name="quelle" checked={quelle === q} onChange={() => setQuelle(q)} /><span>{name}{(dazu || mehr > 0) && <small>{[dazu, mehr > 0 && `heute noch beim Lernen dran: ${mehr}`].filter(Boolean).join(', ')}</small>}</span></label>
                 {q === 'thema' && <Wahlfeld name="Thema wählen" wert={thema} werte={gruppen.map((x) => [x.id, x.titel ?? ''])} nimm={(w) => { setThema(w); setQuelle('thema'); }} />}
                 {n !== undefined && <b>{n}</b>}
               </div>
@@ -153,7 +153,7 @@ function Auswahl({ lager, filter, beginne, weiter }: { lager: Lager; filter?: Li
           <div class="uknoten" aria-hidden="true">{inRunde.map((e) => <Knotenbild key={e.id} klasse={d.kurz(e.id, l).klasse} teile={kranz(inhalt, stand, e)} z={zustand(inhalt, stand, e, lerntag)} g={30} />)}</div>
           <ul class="aufteilung">{[...jeF].map(([f, n]) => <li key={f}><b>{n}</b> {d.faehigkeiten[f] ?? f}</li>)}</ul>
           {runde.length < anzahl && !fehlt && <p class="satzung">Mehr Fragen gibt diese Auswahl nicht her.</p>}
-        </> : <p class="satzung" role="status">{warum}</p>}
+        </> : <p class="satzung" role="status">{warum}{bereit && !jetzt.eintraege.length && !jetzt.heute && jetzt.neu > 0 && !mitNeu && <> <button type="button" class="link" onClick={() => setMitNeu(true)}>Trotzdem mitüben</button></>}</p>}
         {fehlt && <p class="satzung">{jetzt.eintraege.length > 0 && `${menge(jetzt.heute)} ${mehrzahl(jetzt.heute, ['fehlt, es ist', 'fehlen, sie sind'])} heute noch beim Lernen dran. `}<button type="button" class="link" onClick={() => setMitHeute(true)}>Trotzdem mitüben</button></p>}
         <button type="button" class="go" ref={go} disabled={!runde.length} onClick={() => beginne(runde)}><Bildchen n="spiel" g={16} />{runde.length ? `${runde.length} ${mehrzahl(runde.length, ['Frage', 'Fragen'])} üben` : 'Üben'}</button>
       </aside>

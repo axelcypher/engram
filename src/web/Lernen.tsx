@@ -275,6 +275,7 @@ export function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre, ru
     if (auswahl && /^[1-4]$/.test(c)) return tu(() => { const o = a.angebot![Number(c) - 1]; if (o) waehle(o); });
     if (aufdecken && gezeigt && (c === '1' || c === '2')) return tu(() => void selbst(c === '1'));
     if (c === '0' && (auswahl || kacheln)) return tu(weissNicht);
+    if (kacheln && /^[1-9]$/.test(c)) return tu(() => { const i = Number(c) - 1; if (i < a.kacheln!.angebot.length && !gelegt.includes(i)) lege(i); });
     if (kacheln && c === 'backspace') return tu(() => setGelegt(gelegt.slice(0, -1)));
   };
   useEffect(() => {
@@ -356,7 +357,7 @@ export function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre, ru
           {kacheln && phase === 'frage' && (
             <div class="kacheln" lang={bild.eingabe?.lang}>
               <div class="gelegt" aria-label="Deine Antwort">{gelegt.map((i) => <button key={i} type="button" class="kachel" onClick={() => lege(i)}>{a.kacheln!.angebot[i]}</button>)}</div>
-              <div class="vorrat">{a.kacheln!.angebot.map((k, i) => <button key={i} type="button" class="kachel" disabled={gelegt.includes(i)} onClick={() => lege(i)}>{k}</button>)}</div>
+              <div class="vorrat">{a.kacheln!.angebot.map((k, i) => <button key={i} type="button" class="kachel" disabled={gelegt.includes(i)} onClick={() => lege(i)}>{k}{i < 9 && <kbd>{i + 1}</kbd>}</button>)}</div>
             </div>
           )}
 
