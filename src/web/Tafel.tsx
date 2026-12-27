@@ -20,7 +20,7 @@ export function Tafel({ l, gruppe, nur, ergebnis, gewaehlt, waehle }: { l: Lage;
   const feld = (e: Eintrag | undefined, i: number) => {
     if (!e || (nur && !nur.has(e.id))) return <td key={i} class={e ? 'fern' : ''} lang={d.lang}>{e && <b>{e.titel}</b>}</td>;
     const z = schleifenzustand(inhalt, l.stand, e.id), gut = ergebnis?.get(e.id), innen = <><b lang={d.lang}>{e.titel}</b><small>{d.laut(e) ?? ' '}</small>{ergebnis ? <span class={`szeichen ${gut === undefined ? '' : gut ? 'm-ja' : 'm-nein'}`}>{gut === undefined ? null : gut ? <Haken /> : <Kreuz />}</span> : <Serienzeichen l={l} e={e} />}</>;
-    return <td key={i} class={`s-${ergebnis ? 'erg' : z}`}>{waehle ? <button type="button" data-id={e.id} aria-pressed={gewaehlt === e.id} aria-label={`${e.titel}, ${d.laut(e) ?? 'nur im Wort'}, ${ZUSTANDSTEXT[z]}`} onClick={() => waehle(e.id)}>{innen}</button> : <span>{innen}</span>}</td>;
+    return <td key={i} class={ergebnis ? `s-erg${gut === undefined ? ' ohne' : ''}` : `s-${z}`}>{waehle ? <button type="button" data-id={e.id} aria-pressed={gewaehlt === e.id} aria-label={`${e.titel}, ${d.laut(e) ?? 'nur im Wort'}, ${ZUSTANDSTEXT[z]}`} onClick={() => waehle(e.id)}>{innen}</button> : <span>{innen}</span>}</td>;
   };
   return (
     <div class="tafeln">{[...abschnitte].flatMap(([name, alle]) => {

@@ -2666,13 +2666,12 @@ hr.oben {
     sans-serif;
   color: var(--mute);
 }
-.silben .ab,
-.silben .ab i {
-  color: #b92727;
+.silben .ab {
+  box-shadow: inset 0 -2px var(--z-arbeit);
 }
-.dunkel .silben .ab,
-.dunkel .silben .ab i {
-  color: #ff9a9c;
+.silben .ab i {
+  color: var(--ink);
+  font-weight: 700;
 }
 .zlaut {
   display: flex;
@@ -2962,6 +2961,9 @@ hr.oben {
   align-items: center;
   border-radius: 5px;
 }
+.tafel .s-erg.ohne > span {
+  opacity: 0.45;
+}
 .tafel .s-neu b {
   color: var(--mute);
 }
@@ -3225,8 +3227,14 @@ hr.oben {
   .zpaar {
     margin-top: 6px;
   }
+  .zz {
+    font-size: 15px;
+  }
   .zz b {
-    font-size: 40px;
+    font-size: 24px;
+  }
+  .zz .ton {
+    display: none;
   }
   .zmitte:has(.nach) > .zspur,
   .zmitte:has(.nach) > .zlab {

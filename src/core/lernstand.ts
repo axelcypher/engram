@@ -266,7 +266,8 @@ export class Lernstand {
       if (bewertung && k && zaehlt(eintrag)) faellig = true;
       if (eintrag === a.eintrag) eigene = bewertung;
     }
-    if (a.verwechselt) this.verwechsle(a.eintrag, a.verwechselt, tag, false);
+    // Beim Hören darf man raten, das ist noch keine Verwechslung
+    if (a.verwechselt && a.typ !== r.typen.hoeren) this.verwechsle(a.eintrag, a.verwechselt, tag, false);
     return { bewertung: eigene, faellig };
   }
 

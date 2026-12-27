@@ -59,6 +59,15 @@ describe('Lernen in der Schleife', () => {
     for (const t of 'あいうえお') { expect(serie(t)).toBeGreaterThanOrEqual(3); expect(karte(t)).toBeDefined(); }
     expect(S.naechsteLektion(lage(), 'hiragana')!.titel).toBe('K-Reihe');
   });
+  it('ist mit dem Abschluss einer Lektion auch in der Übersicht fertig', () => {
+    for (let saat = 1; saat < 12; saat++) {
+      l = new Lerner(i);
+      const x = lerne(T, 'hiragana', (_, nr) => (nr * saat) % 5 !== 2, 600);
+      expect(x.at(-1)!.art).toBe('geschafft');
+      l.rechneNeu();
+      expect(S.naechsteLektion(lage(), 'hiragana')!.titel).toBe('K-Reihe');
+    }
+  });
   it('fragt nie zweimal hintereinander dasselbe und bringt Falsches nach zwei oder drei anderen Fragen wieder', () => {
     fuehreEin(T, ...'あいうえお', ...'かきくけこ');
     const x = lerne(T, 'hiragana', (_, nr) => nr % 7 !== 3, 120, { schalter: { ohneTon: true, ohneTippen: false } }).filter((y) => y.art === 'TIPP-KANA' || y.art === 'wort');
