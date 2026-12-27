@@ -72,7 +72,10 @@ describe('Ansicht', () => {
     expect(s.kanten.every((k) => s.knoten.includes(k.a) && s.knoten.includes(k.b))).toBe(true);
   });
   it('zeigt eine Umgebung auch dort, wo nur ausgeschaltete Linien hinführen', () => {
-    expect(linienUm(g, 'ja:w-22', an)).toBe(an);
+    const um = linienUm(g, 'ja:w-22', an), dazu = [...um].filter((x) => !an.has(x));
+    expect(dazu.length).toBeGreaterThan(0);
+    expect(dazu).not.toContain('beispiel');
+    expect(linienUm(g, 'ja:w-22', an, new Set(g.linien.map((l) => l.id)))).toBe(an);
     expect(ausschnitt(g, inhalt, 'ja:t-1', linienUm(g, 'ja:t-1', an)).knoten.length).toBeGreaterThan(5);
   });
   it('beginnt beim Nächsten mit Verbindung, dann beim zuletzt Gelernten', () => {

@@ -8,7 +8,7 @@ import type { Lager } from './lager.ts';
 import { Lernen } from './Lernen.tsx';
 import { Liste } from './Liste.tsx';
 import { Lizenzen } from './Lizenzen.tsx';
-import { Mond, Sonne } from './teile.tsx';
+import { Bildchen, Mond, Sonne } from './teile.tsx';
 import { lade } from './ton.ts';
 
 type Ansicht = 'heute' | 'lernen' | 'abschluss' | 'graph' | 'woerter' | 'einstellungen' | 'lizenzen';
@@ -31,7 +31,7 @@ export function App({ lager }: { lager: Lager }) {
     return () => removeEventListener('popstate', f);
   }, []);
   useEffect(() => {
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', dunkel ? '#0f0f11' : '#ececee');
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', dunkel ? '#1b1e28' : '#e8ebf4');
   }, [dunkel]);
   const gehe = useCallback((a: Ansicht, ersetze = false) => {
     if (location.pathname !== PFADE[a]) history[ersetze ? 'replaceState' : 'pushState'](null, '', PFADE[a]);
@@ -59,16 +59,17 @@ export function App({ lager }: { lager: Lager }) {
     );
   }
   const f = lager.faecher.find((x) => x.id === lager.fach), zusatz = f && darstellungFuer(f.id).zusatz, lernt = ansicht === 'lernen' && lager.hat();
-  const nav: [Ansicht, string][] = [['heute', 'Heute'], ['woerter', f && lager.hat() ? darstellungFuer(f.id).einheit[1] : 'Einträge'], ['graph', 'Graph'], ['einstellungen', 'Einstellungen']];
+  const nav: ['heute' | 'woerter' | 'graph' | 'einstellungen', string][] = [['heute', 'Heute'], ['woerter', f && lager.hat() ? darstellungFuer(f.id).einheit[1] : 'Einträge'], ['graph', 'Graph'], ['einstellungen', 'Einstellungen']];
   return (
     <div class={`${rahmen}${lernt ? ' lernt' : ''}`}><div class="app">
       <header class="top">
+        <svg class="marke" width="24" height="24" viewBox="-12 -12 24 24" aria-hidden="true"><circle r="9.6" fill="none" stroke="currentColor" stroke-width="1.4" />{Array.from({ length: 10 }, (_, i) => <circle key={i} cx={6.4 * Math.sin((i * Math.PI) / 5)} cy={-6.4 * Math.cos((i * Math.PI) / 5)} r="0.95" fill="currentColor" opacity={i < 7 ? 1 : 0.35} />)}<circle r="3.1" fill="currentColor" /></svg>
         <strong class="name">Engram</strong>
         {f && <span class="modul">{f.modulname ?? f.name}{zusatz && <> <span lang={zusatz.lang}>{zusatz.text}</span></>}</span>}
         <button type="button" class="leise hell" onClick={() => { merkeDunkel(!dunkel); setDunkel(!dunkel); }}>{dunkel ? <Sonne /> : <Mond />}<span>{dunkel ? 'Hell' : 'Dunkel'}</span></button>
       </header>
       <nav class="nav" aria-label="Bereiche">
-        {nav.map(([a, name]) => <button key={a} type="button" aria-current={(ansicht === 'lizenzen' ? 'einstellungen' : ansicht === 'graph' || ansicht === 'woerter' || ansicht === 'einstellungen' ? ansicht : 'heute') === a ? 'page' : undefined} onClick={() => gehe(a)}>{name}</button>)}
+        {nav.map(([a, name]) => <button key={a} type="button" aria-current={(ansicht === 'lizenzen' ? 'einstellungen' : ansicht === 'graph' || ansicht === 'woerter' || ansicht === 'einstellungen' ? ansicht : 'heute') === a ? 'page' : undefined} onClick={() => gehe(a)}><Bildchen n={a} g={19} /><span>{name}</span></button>)}
       </nav>
       <main class="main" key={lernt ? 'l' : ansicht}>
         {(lager.abgelaufen || lager.fehler) && !lernt && (

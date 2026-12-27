@@ -114,7 +114,7 @@ function bild(a: Parameters<Darstellung['bild']>[0], { lage, phase, hilfen, unte
   } else {
     // Kanji lesen: Das gefragte Wort trägt keine Lesung, sein Ton kommt erst danach.
     if (imSatz) { b.frage = satz({ zielOhneLesung: !fertig }); satzhilfe(); } else b.frage = gross(e.titel ?? '');
-    b.label = auswahl ? `Kanji: Welche Lesung passt${(k?.teil.form ?? 'grundform') === 'grundform' ? '' : ' zur Grundform'}?` : fertig ? 'Kanji' : imSatz ? 'Satz: Wie liest man das markierte Wort?' : 'Kanji: Wie liest man das?';
+    b.label = auswahl ? `Kanji: Welche Lesung passt${(k?.teil.form ?? 'grundform') === 'grundform' ? '' : ' zur Grundform'}?` : fertig ? (imSatz ? 'Satz' : 'Kanji') : imSatz ? 'Satz: Wie liest man das markierte Wort?' : 'Kanji: Wie liest man das?';
     b.antwort = { text: imSatz ? teilLesung(k!.teil) : lesung(e), lang: 'ja' };
     b.eingabe = { lang: 'ja', name: 'Lesung', vor: 'der', was: 'Lesung', nach: ' in Rōmaji oder Kana' };
     if (fertig) b.erlaeuterungen.push({ label: 'Bedeutung', text: bedeutung(e, k?.teil.sinn) });
@@ -139,7 +139,9 @@ export const darstellung: Darstellung = {
   erstmals: { abrufen: 'Erstmals auf Japanisch antworten', kanji_lesen: 'Erstmals Kanji lesen' },
   zusatz: { text: '言の葉', lang: 'ja' },
   faehigkeiten: { verstehen: 'Verstehen', abrufen: 'Auf Japanisch antworten', kanji_lesen: 'Kanji lesen' },
+  faehigkeitenKurz: { abrufen: 'Japanisch', kanji_lesen: 'Kanji' },
   arten: { wort: 'Wörter', phrase: 'Phrasen' },
+  klassen: { 'a-wort': 'Nomen und andere', 'a-verb': 'Verben', 'a-adj': 'Adjektive', 'a-phrase': 'Phrasen' },
   angaben: (id, l) => {
     const e = l.inhalt.eintrag(id), erlaeuterungen: { label: string; text: string; lang?: string }[] = [];
     if (!e) return { marken: [], erlaeuterungen };

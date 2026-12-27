@@ -32,15 +32,15 @@ export const regeln: Lernregeln = {
 };
 
 const linien: Linienregel[] = [
-  { id: 'baut_auf', name: 'Baut auf', quelle: 'baut_auf', namen: ['Baut darauf auf', 'Grundlage'], pfeil: 'vor', an: true, farbe: 1 },
-  { id: 'verwandt', name: 'Verwandt', quelle: 'verwandt', an: true, farbe: 2 },
-  { id: 'gegenteil', name: 'Gegenstück', quelle: 'gegenteil', an: true, farbe: 2, muster: 'strich' },
-  { id: 'verwechslung', name: 'Von dir verwechselt', quelle: 'verwechslung', an: true, farbe: 4, muster: 'strich' },
-  { id: 'thema', name: 'Thema', quelle: 'thema', namen: ['Thema', 'Gehört dazu'], an: false, farbe: 3, muster: 'punkt' },
-  { id: 'wendet_an', name: 'Wendet an', quelle: 'wendet_an', namen: ['Wendet an', 'Angewendet in'], pfeil: 'zurueck', an: false, farbe: 1, muster: 'strich' },
-  { id: 'verwechselbar', name: 'Leicht zu verwechseln', quelle: 'verwechselbar', an: false, farbe: 4, muster: 'punkt' },
-  { id: 'ueberschneidet', name: 'Überschneidet sich', quelle: 'nicht_als_falsche_antwort', an: false, farbe: 1, muster: 'punkt' },
-  { id: 'beispiel', name: 'Beispiel', quelle: 'kontext', an: false, farbe: 3, muster: 'punkt' },
+  { id: 'baut_auf', name: 'Baut auf', gruppe: 'Aufbau', erklaerung: 'Von der Grundlage zu dem, was darauf aufbaut', quelle: 'baut_auf', namen: ['Baut darauf auf', 'Grundlage'], pfeil: 'vor', an: true, farbe: 1 },
+  { id: 'verwandt', name: 'Verwandt', gruppe: 'Bedeutung', erklaerung: 'Gehört inhaltlich zusammen', quelle: 'verwandt', an: true, farbe: 2 },
+  { id: 'gegenteil', name: 'Gegenstück', gruppe: 'Bedeutung', erklaerung: 'Ist das Gegenstück dazu', quelle: 'gegenteil', an: true, farbe: 2, muster: 'strich' },
+  { id: 'verwechslung', name: 'Von dir verwechselt', gruppe: 'Verwechslung', erklaerung: 'Hast du beim Lernen schon verwechselt', quelle: 'verwechslung', an: true, farbe: 4, muster: 'strich' },
+  { id: 'thema', name: 'Thema', gruppe: 'Bedeutung', erklaerung: 'Zu welchem Thema es gehört', quelle: 'thema', namen: ['Thema', 'Gehört dazu'], an: false, farbe: 3, muster: 'punkt' },
+  { id: 'wendet_an', name: 'Wendet an', gruppe: 'Aufbau', erklaerung: 'Hier wird das Gelernte benutzt', quelle: 'wendet_an', namen: ['Wendet an', 'Angewendet in'], pfeil: 'zurueck', an: false, farbe: 1, muster: 'strich' },
+  { id: 'verwechselbar', name: 'Leicht zu verwechseln', gruppe: 'Verwechslung', erklaerung: 'Wird leicht miteinander verwechselt', quelle: 'verwechselbar', an: false, farbe: 4, muster: 'punkt' },
+  { id: 'ueberschneidet', name: 'Überschneidet sich', gruppe: 'Bedeutung', erklaerung: 'Meint zum Teil dasselbe', quelle: 'nicht_als_falsche_antwort', an: false, farbe: 1, muster: 'punkt' },
+  { id: 'beispiel', name: 'Beispiel', gruppe: 'Aufbau', erklaerung: 'In welchen Beispielen es vorkommt', quelle: 'kontext', an: false, farbe: 3, muster: 'punkt' },
 ];
 
 export const song: Fachmodul = { id: 'song', regeln, linien };

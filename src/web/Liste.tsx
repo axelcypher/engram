@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { baueGraph, ZUSTAENDE, type Zustand } from '../core/graph.ts';
+import { kranz, nurTeils } from '../core/kranz.ts';
 import { type Besonders, liste, type Listenfilter } from '../core/liste.ts';
 import { darstellungFuer } from '../subjects/darstellungen.ts';
 import { Eintragsseite, wann, ZUSTANDSNAMEN } from './Eintragsseite.tsx';
 import type { Lager } from './lager.ts';
-import { mehrzahl, ZustandZeichen } from './teile.tsx';
+import { Bildchen, Knotenbild, mehrzahl, Stufe, STUFENTEXT, Wahlfeld, ZustandZeichen } from './teile.tsx';
 
 const ausUrl = () => new URLSearchParams(location.search).get('eintrag') ?? undefined;
 const BESONDERS: Record<Besonders, string> = { schwierig: 'schwierig', gemeldet: 'von mir gemeldet', geaendert: 'mit eigener Notiz oder Antwort' };
@@ -19,18 +20,28 @@ const PORTION = 120;
 export function Liste({ lager, imGraph }: { lager: Lager; imGraph: (id: string) => void }) {
   const lage = lager.lage(), { inhalt, stand, lerntag } = lage, d = darstellungFuer(inhalt.fach.id);
   const alt = useMemo(() => lies(inhalt.fach.id), []);
-  const [f, setF] = useState<Listenfilter>(alt.f ?? {}), [viele, setViele] = useState(alt.viele ?? PORTION);
+  const [f, setF] = useState<Listenfilter>(alt.f ?? {}), [viele, setViele] = useState(alt.viele ?? PORTION), [auf, setAuf] = useState(false);
   const [gewaehlt, setGewaehlt] = useState<string | undefined>(() => { const u = ausUrl(); return u && inhalt.eintrag(u) ? u : undefined; });
   const feld = useRef<HTMLInputElement>(null), rollt = useRef<HTMLDivElement>(null), ende = useRef<HTMLDivElement>(null);
   const paare = [...stand.paare.values()].filter((p) => p.aktivSeit && !p.beendet).map((p) => p.schluessel).join();
   const graph = useMemo(() => baueGraph(inhalt, stand), [inhalt, paare]);
   const zeilen = liste(inhalt, stand, lerntag, f, lager.gemeldet()), gefiltert = Object.values(f).some(Boolean);
+  /** Gesetzte Auswahlfelder, für den Knopf, der sie am Handy ausklappt. */
+  const gewaehlte = [f.zustand, f.gruppe, f.art, f.besonders, f.nach].filter(Boolean).length;
+  const themaVon = (id: string) => { const b = inhalt.beziehungenVon(id).find((x) => x.von === id && inhalt.rolle(x.nach) === 'gruppe'); return b && inhalt.eintrag(b.nach)?.titel; };
   const gruppen = useMemo(() => [...inhalt.eintraege.values()].filter((e) => !e.entfallen && inhalt.rolle(e.id) === 'gruppe').sort((a, b) => (a.titel ?? '').localeCompare(b.titel ?? '', 'de')), [inhalt]);
+  const richtungen = Object.keys(d.faehigkeiten);
   const arten = inhalt.fach.arten.filter((a) => a.faehigkeiten.length);
   const sichere = () => merke(inhalt.fach.id, { f, viele, oben: rollt.current?.scrollTop });
   useLayoutEffect(() => { if (alt.oben) rollt.current?.scrollTo(0, alt.oben); }, []);
   useEffect(sichere, [f, viele]);
   const setze = (x: Listenfilter) => { setF({ ...f, ...x }); setViele(PORTION); rollt.current?.scrollTo(0, 0); };
+  // Die offene Zeile steht immer mit in der Liste, auch wenn der Eintrag über eine Adresse kam
+  useLayoutEffect(() => {
+    const i = gewaehlt ? zeilen.findIndex(({ e }) => e.id === gewaehlt) : -1;
+    if (i >= viele) setViele(i + PORTION);
+    else if (i >= 0) rollt.current?.querySelector(`[data-id="${CSS.escape(gewaehlt!)}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [gewaehlt, viele]);
   const oeffne = (id?: string) => {
     // Der eigene Schritt im Verlauf wird zurückgenommen, sonst führte „Zurück“ später mehrmals ins Leere
     if (!id && (history.state as { liste?: boolean } | null)?.liste) return history.back();
@@ -58,36 +69,38 @@ export function Liste({ lager, imGraph }: { lager: Lager; imGraph: (id: string) 
     if (ende.current) b.observe(ende.current);
     return () => b.disconnect();
   }, [viele < zeilen.length, viele]);
-  const auswahl = (name: string, wert: string | undefined, werte: [string, string][], nimm: (w: string | undefined) => void, alle = 'alle') => (
-    <label><span>{name}</span><select value={wert ?? ''} class={wert ? 'an' : ''} onChange={(e) => nimm(e.currentTarget.value || undefined)}><option value="">{alle}</option>{werte.map(([w, t]) => <option key={w} value={w}>{t}</option>)}</select></label>
-  );
   return (
     <section class={`liste${gewaehlt ? ' offen' : ''}${f.nach ? ' termine' : ''}`} aria-label={d.einheit[1]}>
       <div class="lkopf">
-        <div class="gsuche">
-          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="5" /><path d="M12 12l4 4" /></svg>
-          <input ref={feld} type="search" value={f.text ?? ''} placeholder="Suchen" aria-label="In der Liste suchen" autocomplete="off" autocapitalize="off" spellcheck={false}
-            onInput={(e) => setze({ text: e.currentTarget.value || undefined })}
-            onKeyDown={(e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Escape') { setze({ text: undefined }); e.currentTarget.blur(); } else if (e.key === 'Enter' && zeilen[0]) { e.currentTarget.blur(); oeffne(zeilen[0].e.id); } }} />
+        <div class={`lwahl${auf ? ' auf' : ''}`}>
+          <div class="gsuche">
+            <Bildchen n="suche" g={16} />
+            <input ref={feld} type="search" value={f.text ?? ''} placeholder="Suchen" aria-label="In der Liste suchen" autocomplete="off" autocapitalize="off" spellcheck={false}
+              onInput={(e) => setze({ text: e.currentTarget.value || undefined })}
+              onKeyDown={(e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Escape') { setze({ text: undefined }); e.currentTarget.blur(); } else if (e.key === 'Enter' && zeilen[0]) { e.currentTarget.blur(); oeffne(zeilen[0].e.id); } }} />
+            {!f.text && <kbd>/</kbd>}
+          </div>
+          <button type="button" class="kn filterkn" aria-expanded={auf} onClick={() => setAuf(!auf)}><Bildchen n="einstellungen" g={16} />Filter{gewaehlte > 0 && <span class="zahlchen">{gewaehlte}</span>}</button>
+          <Wahlfeld name="Jeder Lernstand" wert={f.zustand} werte={ZUSTAENDE.map((z) => [z, ZUSTANDSNAMEN[z]])} nimm={(w) => setze({ zustand: w as Zustand | undefined })} />
+          {gruppen.length > 0 && <Wahlfeld name="Alle Themen" wert={f.gruppe} werte={gruppen.map((g) => [g.id, g.titel ?? ''])} nimm={(w) => setze({ gruppe: w })} />}
+          {arten.length > 1 && <Wahlfeld name="Alle Arten" wert={f.art} werte={arten.map((a) => [a.art, d.arten[a.art] ?? a.art])} nimm={(w) => setze({ art: w })} />}
+          <Wahlfeld name="Alle Merkmale" wert={f.besonders} werte={Object.entries(BESONDERS)} nimm={(w) => setze({ besonders: w as Besonders | undefined })} />
         </div>
-        <div class="lwahl">
-          {auswahl('Lernstand', f.zustand, ZUSTAENDE.map((z) => [z, ZUSTANDSNAMEN[z]]), (w) => setze({ zustand: w as Zustand | undefined }))}
-          {gruppen.length > 0 && auswahl('Thema', f.gruppe, gruppen.map((g) => [g.id, g.titel ?? '']), (w) => setze({ gruppe: w }))}
-          {arten.length > 1 && auswahl('Art', f.art, arten.map((a) => [a.art, d.arten[a.art] ?? a.art]), (w) => setze({ art: w }))}
-          {auswahl('Nur', f.besonders, Object.entries(BESONDERS), (w) => setze({ besonders: w as Besonders | undefined }))}
-          {auswahl('Zuerst', f.nach, [['termin', 'was bald dran ist']], (w) => setze({ nach: w as 'termin' | undefined }), f.text ? 'beste Treffer' : 'Lernreihenfolge')}
-        </div>
-        <p class="lzahl" role="status">{zeilen.length} {f.text || f.art || f.gruppe || f.zustand || f.besonders ? 'Treffer' : mehrzahl(zeilen.length, d.einheit)}{gefiltert && <> <button type="button" class="link" onClick={() => { setF({}); setViele(PORTION); }}>Auswahl aufheben</button></>}</p>
+        <p class="lzahl" role="status">{zeilen.length} {f.text || f.art || f.gruppe || f.zustand || f.besonders ? 'Treffer' : mehrzahl(zeilen.length, d.einheit)}{gefiltert && <> <button type="button" class="link" onClick={() => { setF({}); setViele(PORTION); }}>Auswahl aufheben</button></>}<Wahlfeld name={f.text ? 'Sortiert: beste Treffer zuerst' : 'Sortiert: Lernreihenfolge'} wert={f.nach} werte={[['termin', 'Sortiert: was bald dran ist']]} nimm={(w) => setze({ nach: w as 'termin' | undefined })} /></p>
       </div>
       <div class="lrollt" ref={rollt} onScrollEnd={sichere}>
+        {zeilen.length > 0 && <div class="lspalten"><span /><button type="button" aria-pressed={!f.nach} title="In Lernreihenfolge" onClick={() => setze({ nach: undefined })}>{d.einheit[0]}</button><span>Bedeutung</span><span class="lart">Art und Thema</span><span class="lricht">{richtungen.map((r) => <span key={r} title={d.faehigkeiten[r]}>{d.faehigkeitenKurz?.[r] ?? d.faehigkeiten[r]}</span>)}</span><span class="lstand"><button type="button" aria-pressed={f.nach === 'termin'} title="Was bald dran ist" onClick={() => setze({ nach: 'termin' })}>Nächster Termin<Bildchen n="auf" g={13} /></button><span class="lz">Lernstand</span></span></div>}
         <ul>
           {zeilen.slice(0, viele).map(({ e, zustand: z, faellig }) => {
-            const k = d.kurz(e.id, lage);
+            const k = d.kurz(e.id, lage), teile = kranz(inhalt, stand, e), teils = nurTeils(z, teile);
             return (
               <li key={e.id}><button type="button" data-id={e.id} aria-current={e.id === gewaehlt ? 'true' : undefined} onClick={() => oeffne(e.id)}>
-                <span class="lwort"><span class={`tag ${k.klasse}`} lang={k.lang}>{k.titel}</span>{k.neben && <span lang={k.lang}>{k.neben}</span>}</span>
+                <Knotenbild klasse={k.klasse} teile={teile} z={z} />
+                <span class="lwort"><span class="wort1" lang={k.lang}>{k.titel}</span>{k.neben && <span lang={k.lang}>{k.neben}</span>}</span>
                 <span class="ltext">{k.text}</span>
-                <span class="lstand">{faellig && <small>{wann(faellig, lerntag)}</small>}<ZustandZeichen z={z} name /></span>
+                <span class="lart">{[d.angaben(e.id, lage).marken[0], themaVon(e.id)].filter((x, i, a) => x && a.indexOf(x) === i).join(' · ')}</span>
+                <span class="lricht">{richtungen.map((r) => { const t = teile.find((x) => x.faehigkeit === r); return <span key={r} title={t ? `${d.faehigkeiten[r]}: ${STUFENTEXT[t.stufe]}` : 'Wird hier nicht geübt'}>{t ? <Stufe n={t.stufe} /> : <i class="ohne">–</i>}</span>; })}</span>
+                <span class="lstand">{faellig && <small class={faellig <= lerntag ? 'jetzt' : undefined}>{wann(faellig, lerntag)}</small>}<span class={`lz${z === 'gefestigt' || z === 'neu' ? '' : ' offen'}`}><ZustandZeichen z={z} teils={teils} /><span title={teils ? `„${d.faehigkeiten[inhalt.leitend(e) ?? ''] ?? ''}“ sitzt, eine andere Richtung noch nicht` : undefined}>{teils && 'teils '}{ZUSTANDSNAMEN[z]}</span></span></span>
               </button></li>
             );
           })}

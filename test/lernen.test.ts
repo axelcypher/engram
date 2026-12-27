@@ -297,6 +297,7 @@ describe('Tagesplan und Zeitziel', () => {
     faelligeWoerter(l, 25);
     const kurz = heute(l.lage(T, { minuten: 1 })), lang = heute(l.lage(T, { minuten: 60 }));
     expect(kurz.faellig.length).toBeLessThan(10);
+    for (const x of [kurz, lang]) expect([...x.je.karten.values()].reduce((n, z) => n + z, x.je.paare)).toBe(x.aufgaben);
     expect(kurz.neu).toEqual([]);
     expect(kurz.minuten).toBeLessThan(1.5);
     expect(kurz.bleiben).toBe(25 - kurz.faellig.length);

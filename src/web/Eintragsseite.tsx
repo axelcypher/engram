@@ -1,24 +1,32 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { type Graph, verwandtschaft, type Zustand, zustand } from '../core/graph.ts';
-import { kartenId } from '../core/lernstand.ts';
+import { type Ast, aufbau, imBaum, kranz, nurTeils } from '../core/kranz.ts';
 import { heuteDran } from '../core/sitzung.ts';
 import { tageZwischen } from '../core/tag.ts';
 import { darstellungFuer } from '../subjects/darstellungen.ts';
 import { Bearbeiten } from './Bearbeiten.tsx';
 import type { Lager } from './lager.ts';
-import { mehrzahl, Satz, TonKnopf, ZustandZeichen } from './teile.tsx';
+import { Bildchen, Knotenbild, Linienbild, mehrzahl, Satz, Stufe, TonKnopf, ZustandZeichen } from './teile.tsx';
 import { spiele } from './ton.ts';
 
 export const ZUSTANDSNAMEN: Record<Zustand, string> = { neu: 'neu', arbeit: 'in Arbeit', gekonnt: 'gekonnt', gefestigt: 'gefestigt', wackelt: 'wackelt', ausgesetzt: 'ausgesetzt' };
 const gross = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const GRUENDE = ['Ton', 'Übersetzung', 'Satz', 'Antwort', 'Beziehung'];
-const SAETZE = 3, MITGLIEDER = 12;
-const datum = (tag: string) => new Date(`${tag}T12:00:00`).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' });
+const SAETZE = 3, MITGLIEDER = 12, BAUM = 9;
+const datum = (tag: string) => new Date(`${tag}T12:00:00`).toLocaleDateString('de-DE', { day: 'numeric', month: innerWidth < 360 ? 'short' : 'long' });
 
 export function wann(faellig: string, heute: string): string {
   const n = tageZwischen(heute, faellig);
   return n <= 0 ? 'heute dran' : n === 1 ? 'morgen wieder dran' : n < 60 ? `wieder am ${datum(faellig)}` : `wieder in ${Math.round(n / 30)} Monaten`;
 }
+
+/** Abschnitt zum Auf- und Zuklappen. */
+export const Teil = ({ name, zahl, zu, klasse = '', children }: { name: string; zahl?: number; zu?: boolean; klasse?: string; children: ComponentChildren }) => (
+  <details class={`eteil ${klasse}`} open={!zu}><summary>{name}{zahl !== undefined && <span class="zahlchen">{zahl}</span>}<Bildchen n="auf" g={15} /></summary>{children}</details>
+);
+const zaehle = (a: Ast): number => 1 + a.kinder.reduce((n, k) => n + zaehle(k), 0);
+const versteckt = (a: Ast): number => a.mehr + a.kinder.reduce((n, k) => n + versteckt(k), 0);
 
 /** Alles zu einem Eintrag: Bedeutung, Lernstand, Verwandte, Beispiele und was man damit tun kann. */
 export function Eintragsseite({ lager, graph, id, oeffne, schliesse, imLernen, imGraph }: { lager: Lager; graph: Graph; id: string; oeffne: (id: string) => void; schliesse?: () => void; imLernen?: boolean; imGraph?: (id: string) => void }) {
@@ -37,79 +45,94 @@ export function Eintragsseite({ lager, graph, id, oeffne, schliesse, imLernen, i
   const vorgezogen = typeof stand.einstellung('eintrag', id, 'vorgezogen') === 'string';
   const verschoben = !!z && stand.verschoben(id, lerntag), dran = !!z && !verschoben && heute.has(id);
   const meldungen = lager.meldungen(id);
-  const verwandte = verwandtschaft(graph, id), saetze = inhalt.kontexteVon(id);
+  // Was aufeinander aufbaut, steht im Baum; ein zweites Grundwort hat dort keinen Platz und bleibt bei den Verbindungen
+  const verwandte = verwandtschaft(graph, id), baum = aufbau(graph, id, mehr.has('baum') ? Infinity : BAUM), steht = new Set(imBaum(baum && aufbau(graph, id, Infinity))), neben = verwandte.map((v) => (v.linie.pfeil === 'vor' ? { ...v, ids: v.ids.filter((x) => !steht.has(x)) } : v)).filter((v) => v.ids.length), saetze = inhalt.kontexteVon(id);
   const klappe = (s: string) => setMehr(new Set([...mehr, s]));
   const kenne = async () => {
     const x = await lager.schreibe('einfuehrung', { fach, eintrag: id, wahl: 'kenne', dauerMs: 0 });
     setGetan({ text: 'Beim nächsten Lernen kommt dazu eine kurze Prüfung.', zurueck: () => { void lager.schreibe('rueckgaengig', { zu: x.id }); setGetan(null); } });
   };
+  const teile = z ? kranz(inhalt, stand, e) : [], leit = inhalt.leitend(e), nameVon = (f: string) => d.faehigkeiten[f] ?? gross(f), wartet = teile.filter((t) => !t.offen);
+  const ast = (a: Ast) => {
+    const o = d.kurz(a.id, lage), oz = zustand(inhalt, stand, inhalt.eintrag(a.id)!, lerntag);
+    return <li key={a.id}><button type="button" class={`${o.klasse}${a.id === id ? ' hier' : ''}`} aria-current={a.id === id ? 'true' : undefined} onClick={() => a.id !== id && oeffne(a.id)}><span class="chip" lang={o.lang}>{o.titel}</span><span>{o.text}</span>{oz && <ZustandZeichen z={oz} name />}</button>{a.kinder.length > 0 && <ul>{a.kinder.map(ast)}</ul>}</li>;
+  };
   const themaNeu = gruppe && verwandte.some((v) => v.ids.some((x) => !stand.eingefuehrt.has(x) && !inhalt.rolle(x)));
   return (
     <div class={`eintrag ${k.klasse}`} ref={oben}>
       <div class="ekopf">
-        <div class="bq"><span lang={k.lang} class={[...k.titel].length > 8 ? 'gross lang' : 'gross'} style={{ '--n': [...k.titel].length }}>{k.titel}</span></div>
-        {k.ton && <TonKnopf spiele={() => void spiele(inhalt.tonVon(k.ton!)?.sha256)} />}
-        {schliesse && <button type="button" class="zu" onClick={schliesse} aria-label="Schließen" title="Schließen"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l10 10M14 4L4 14" /></svg></button>}
+        {z && <Knotenbild klasse={k.klasse} teile={teile} z={z} g={54} />}
+        <div>
+          <h2 lang={k.lang} class={[...k.titel].length > 10 ? 'etitel lang' : 'etitel'} style={{ '--n': [...k.titel].length }}>{k.titel}</h2>
+          {k.neben && <p class="elesung" lang={k.lang}>{k.neben}</p>}
+        </div>
+        <div class="knoepfe2">
+          {k.ton && <TonKnopf spiele={() => void spiele(inhalt.tonVon(k.ton!)?.sha256)} />}
+          {schliesse && <button type="button" class="zu" onClick={schliesse} aria-label="Schließen" title="Schließen"><Bildchen n="zu" g={17} /></button>}
+        </div>
       </div>
-      {k.neben && <p class="elesung" lang={k.lang}>{k.neben}</p>}
       {k.text && <p class="eheisst">{k.text}</p>}
-      <div class="tags">{a.marken.map((m) => <span key={m} class="tag">{m}</span>)}</div>
-
-      {z && (
-        <dl class="estand">
-          <div><dt>Lernstand</dt><dd><ZustandZeichen z={z} />{ZUSTANDSNAMEN[z]}</dd></div>
-          {z !== 'ausgesetzt' && inhalt.faehigkeiten(e).filter((f) => stand.karten.has(kartenId(id, f.id))).map((f) => <div key={f.id}><dt>{d.faehigkeiten[f.id] ?? gross(f.id)}</dt><dd>{wann(stand.karten.get(kartenId(id, f.id))!.faellig, lerntag)}</dd></div>)}
-        </dl>
-      )}
-      {(verschoben || dran) && <p class="eheute">{verschoben ? 'Auf morgen verschoben' : 'Heute dran'}</p>}
+      <p class="emeta">
+        {a.marken.map((m, i) => <span key={m}>{i === 0 && <i class="punktfarbe" />}{m}</span>)}
+        {z && <span><ZustandZeichen z={z} teils={nurTeils(z, teile)} />{nurTeils(z, teile) && 'teils '}{ZUSTANDSNAMEN[z]}</span>}
+        {(verschoben || dran) && <strong>{verschoben ? 'auf morgen verschoben' : 'heute dran'}</strong>}
+      </p>
       {!z && !gruppe && rolle && <p class="eheisst nur">Zum Nachschlagen, wird nicht einzeln abgefragt.</p>}
       {(z || gruppe) && !imLernen && (
         <div class="etun">
           {(z === 'neu' || themaNeu) && (vorgezogen
-            ? <button type="button" class="link" onClick={() => void setze('vorgezogen', null)}>Kommt als Nächstes, zurücknehmen</button>
-            : <button type="button" class="link" onClick={() => void setze('vorgezogen', new Date().toISOString())}>{gruppe ? 'Thema als Nächstes lernen' : 'Als Nächstes lernen'}</button>)}
-          {z === 'neu' && <button type="button" class="link" onClick={() => void kenne()}>Kenne ich schon</button>}
-          {themaAus && !selbst ? <span>Ausgesetzt über das Thema <button type="button" class="link" onClick={() => oeffne(themaAus)}>{inhalt.eintrag(themaAus)?.titel}</button></span>
-            : selbst ? <button type="button" class="link" onClick={() => void setze('ausgesetzt', false)}>Wieder lernen</button>
-              : <button type="button" class="link" onClick={() => void setze('ausgesetzt', true)}>{gruppe ? 'Thema aussetzen' : 'Aussetzen'}</button>}
-          {verschoben ? <button type="button" class="link" onClick={() => void setze('verschoben', null)}>Doch heute lernen</button>
-            : dran && <button type="button" class="link" onClick={() => void setze('verschoben', lerntag)}>Auf morgen verschieben</button>}
-          {imGraph && <button type="button" class="link" onClick={() => imGraph(id)}>Im Graph zeigen</button>}
+            ? <button type="button" class="kn" onClick={() => void setze('vorgezogen', null)}><Bildchen n="zurueck" g={15} />Kommt als Nächstes, zurücknehmen</button>
+            : <button type="button" class="kn" onClick={() => void setze('vorgezogen', new Date().toISOString())}><Bildchen n="neu" g={15} />{gruppe ? 'Thema als Nächstes lernen' : 'Als Nächstes lernen'}</button>)}
+          {z === 'neu' && <button type="button" class="kn" onClick={() => void kenne()}><Bildchen n="haken" g={15} />Kenne ich schon</button>}
+          {themaAus && !selbst ? <span>Ausgesetzt über das Thema <button type="button" class="kn" onClick={() => oeffne(themaAus)}>{inhalt.eintrag(themaAus)?.titel}</button></span>
+            : selbst ? <button type="button" class="kn" onClick={() => void setze('ausgesetzt', false)}><Bildchen n="spiel" g={15} />Wieder lernen</button>
+              : <button type="button" class="kn" onClick={() => void setze('ausgesetzt', true)}><Bildchen n="pause" g={15} />{gruppe ? 'Thema aussetzen' : 'Aussetzen'}</button>}
+          {verschoben ? <button type="button" class="kn" onClick={() => void setze('verschoben', null)}><Bildchen n="heute" g={15} />Doch heute lernen</button>
+            : dran && <button type="button" class="kn" onClick={() => void setze('verschoben', lerntag)}><Bildchen n="morgen" g={15} />Auf morgen</button>}
+          {imGraph && <button type="button" class="kn" onClick={() => imGraph(id)}><Bildchen n="graph" g={15} />Im Graph</button>}
         </div>
       )}
       <div aria-live="polite">{getan && <p class="egetan">{getan.text}{getan.zurueck && <> <button type="button" class="link" onClick={getan.zurueck}>Zurücknehmen</button></>}</p>}</div>
 
-      {z && <Bearbeiten key={id} lager={lager} e={e} melde={(text, zurueck) => setGetan({ text, zurueck: () => { zurueck(); setGetan(null); } })} />}
-      {a.erlaeuterungen.map((x) => <div key={x.label} class="eteil"><h3>{x.label}</h3><p lang={x.lang}>{x.text}</p></div>)}
-      {verwandte.map((v) => {
-        const s = `${v.linie.id}|${v.name}`, alle = mehr.has(s) ? v.ids : v.ids.slice(0, MITGLIEDER);
-        return (
-          <div key={s} class="eteil">
-            <h3>{v.name}{v.ids.length > 3 && <span> {v.ids.length}</span>}</h3>
-            <ul class="everw">
-              {alle.map((x) => {
-                const o = d.kurz(x, lage), oz = zustand(inhalt, stand, inhalt.eintrag(x)!, lerntag);
-                return <li key={x}><button type="button" onClick={() => oeffne(x)}><span class={`tag ${o.klasse}`} lang={o.lang}>{o.titel}</span><span>{o.text}</span>{oz && <ZustandZeichen z={oz} name />}</button></li>;
-              })}
-            </ul>
-            {alle.length < v.ids.length && <button type="button" class="link" onClick={() => klappe(s)}>{v.ids.length - alle.length} weitere zeigen</button>}
-          </div>
-        );
-      })}
+      {baum && <Teil name="Lernreihenfolge" zahl={zaehle(baum) + versteckt(baum)}><ul class="baum">{ast(baum)}</ul>{versteckt(baum) > 0 && <button type="button" class="link" onClick={() => klappe('baum')}>{versteckt(baum)} weitere zeigen</button>}</Teil>}
+      {teile.length > 0 && (
+        <Teil name="Richtungen" zahl={teile.length}>
+          <table class="ekarten">
+            <thead><tr><th>Was geübt wird</th><th>Nächster Termin</th><th title="So lange weißt du es voraussichtlich noch">Hält etwa</th></tr></thead>
+            <tbody>{teile.map((t) => <tr key={t.faehigkeit}><td><b>{nameVon(t.faehigkeit)}</b><Stufe n={t.stufe} /></td><td>{t.karte ? wann(t.karte.faellig, lerntag).replace('wieder ', '') : t.offen ? 'noch neu' : <><Bildchen n="schloss" g={14} />wartet</>}</td><td>{t.karte ? `${Math.max(1, Math.round(t.karte.s))} ${mehrzahl(Math.max(1, Math.round(t.karte.s)), ['Tag', 'Tage'])}` : '–'}</td></tr>)}</tbody>
+          </table>
+          {wartet.length > 0 && <p class="egrund"><Bildchen n="schloss" g={15} /><span>{wartet.map((t) => nameVon(t.faehigkeit)).join(' und ')} {mehrzahl(wartet.length, ['kommt', 'kommen'])} dazu, sobald „{nameVon(leit)}“ {inhalt.start.gekonntAbS} Tage hält.</span></p>}
+        </Teil>
+      )}
+      {a.erlaeuterungen.map((x) => <Teil key={x.label} name={x.label}><p lang={x.lang}>{x.text}</p></Teil>)}
+      {neben.length > 0 && (
+        <Teil name="Verbindungen" zahl={neben.reduce((n, v) => n + v.ids.length, 0)}>
+          <div class="everw">{neben.map((v) => {
+            const s = `${v.linie.id}|${v.name}`, alle = mehr.has(s) ? v.ids : v.ids.slice(0, MITGLIEDER);
+            return (
+              <div key={s}>
+                <h4><Linienbild l={v.linie} />{v.name}</h4>
+                {alle.map((x) => { const o = d.kurz(x, lage), oz = zustand(inhalt, stand, inhalt.eintrag(x)!, lerntag); return <button key={x} type="button" class={o.klasse} onClick={() => oeffne(x)}><span class="chip" lang={o.lang}>{o.titel}</span><span>{o.text}</span>{oz && <ZustandZeichen z={oz} name />}</button>; })}
+                {alle.length < v.ids.length && <button type="button" class="link" onClick={() => klappe(s)}>{v.ids.length - alle.length} weitere zeigen</button>}
+              </div>
+            );
+          })}</div>
+        </Teil>
+      )}
       {d.kontext && saetze.length > 0 && (
-        <div class="eteil">
-          <h3>{mehrzahl(saetze.length, ['Beispiel', 'Beispiele'])}{saetze.length > SAETZE && <span> {saetze.length}</span>}</h3>
+        <Teil name={mehrzahl(saetze.length, ['Beispiel', 'Beispiele'])} zahl={saetze.length}>
           {(mehr.has('saetze') ? saetze : saetze.slice(0, SAETZE)).map((s) => {
             const b = d.kontext!(s, id, lage), sha = inhalt.tonVon(s.id)?.sha256;
             return <div key={s.id} class="esatz"><div><p class="satz2 rb" lang={b.lang}><Satz segmente={b.segmente} zielklasse={k.klasse} /></p>{b.text && <p class="de">{b.text}</p>}</div>{sha && <TonKnopf name="Satz anhören" spiele={() => void spiele(sha)} />}</div>;
           })}
           {saetze.length > SAETZE && !mehr.has('saetze') && <button type="button" class="link" onClick={() => klappe('saetze')}>{saetze.length - SAETZE} weitere zeigen</button>}
-        </div>
+        </Teil>
       )}
+      {z && <Bearbeiten key={id} lager={lager} e={e} melde={(text, zurueck) => setGetan({ text, zurueck: () => { zurueck(); setGetan(null); } })} />}
       <div class="eteil">
         <div role="status">{melden === 'getan' && <p>Danke, der Fehler ist gemeldet.</p>}</div>
         {melden !== 'getan' && meldungen.length > 0 && <p class="egemeldet">Von dir gemeldet: {meldungen.map((m) => `${m.grund} (${datum(m.tag)})`).join(', ')}</p>}
-        {melden !== 'auf' ? <button type="button" class="link" onClick={() => setMelden('auf')}>{melden === 'getan' ? 'Noch einen Fehler melden' : 'Fehler melden'}</button> : (
+        {melden !== 'auf' ? <button type="button" class="kn" onClick={() => setMelden('auf')}><Bildchen n="fahne" g={15} />{melden === 'getan' ? 'Noch einen Fehler melden' : 'Fehler melden'}</button> : (
           <form class="emelden" onSubmit={(ev) => {
             ev.preventDefault();
             const f = new FormData(ev.currentTarget), text = String(f.get('text') ?? '').trim();

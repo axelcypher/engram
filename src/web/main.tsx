@@ -1,3 +1,4 @@
+import '@fontsource-variable/inter/index.css';
 import '@fontsource-variable/noto-sans-jp/index.css';
 import { render } from 'preact';
 import { App } from './App.tsx';

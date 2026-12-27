@@ -101,18 +101,18 @@ const lesung = (e: Eintrag) => angleichen(daten(e).lesungen?.[0] ?? '');
 const ohneLaengen = (kana: string) => langeVokale(kana).replace(/ー/g, '');
 
 const linien: Linienregel[] = [
-  { id: 'baut_auf', name: 'Baut auf', quelle: 'baut_auf', namen: ['Baut darauf auf', 'Grundwort'], pfeil: 'vor', an: true, farbe: 1 },
-  { id: 'verwandt', name: 'Verwandt', quelle: 'verwandt', an: true, farbe: 2 },
-  { id: 'gegenteil', name: 'Gegenteil', quelle: 'gegenteil', an: true, farbe: 2, muster: 'strich' },
-  { id: 'verbpaar', name: 'Verbpaar', quelle: 'verbpaar', an: true, farbe: 1, muster: 'strich' },
-  { id: 'gleichklang', name: 'Gleichklang', quelle: 'gleichklang', an: true, farbe: 2, muster: 'punkt' },
-  { id: 'verwechslung', name: 'Von dir verwechselt', quelle: 'verwechslung', an: true, farbe: 4, muster: 'strich' },
-  { id: 'verwechselbar', name: 'Leicht zu verwechseln', quelle: 'verwechselbar', an: false, farbe: 4, muster: 'punkt' },
-  { id: 'aehnlich', name: 'Ähnliche Bedeutung', quelle: 'nicht_als_falsche_antwort', an: false, farbe: 1, muster: 'punkt' },
-  { id: 'kanji', name: 'Kanji', quelle: 'enthaelt', vonArt: 'wort', namen: ['Kanji', 'Wörter damit'], an: false, farbe: 3 },
-  { id: 'bestandteile', name: 'Bestandteile', quelle: 'enthaelt', vonArt: 'kanji', namen: ['Bestandteile', 'Steckt in'], an: false, mit: 'kanji', farbe: 3, muster: 'strich' },
-  { id: 'thema', name: 'Thema', quelle: 'thema', namen: ['Thema', 'Wörter'], an: false, farbe: 3, muster: 'punkt' },
-  { id: 'satz', name: 'Beispielsatz', quelle: 'kontext', an: false, farbe: 3, muster: 'punkt' },
+  { id: 'baut_auf', name: 'Baut auf', gruppe: 'Aufbau', erklaerung: 'Vom Grundwort zu dem Wort, das daraus gebildet ist', quelle: 'baut_auf', namen: ['Baut darauf auf', 'Grundwort'], pfeil: 'vor', an: true, farbe: 1 },
+  { id: 'verwandt', name: 'Verwandt', gruppe: 'Bedeutung', erklaerung: 'Gehört vom Sinn oder vom Wortstamm her zusammen', quelle: 'verwandt', an: true, farbe: 2 },
+  { id: 'gegenteil', name: 'Gegenteil', gruppe: 'Bedeutung', erklaerung: 'Bedeutet das Gegenteil', quelle: 'gegenteil', an: true, farbe: 2, muster: 'strich' },
+  { id: 'verbpaar', name: 'Verbpaar', gruppe: 'Aufbau', erklaerung: 'Dasselbe Geschehen, einmal von selbst und einmal von jemandem getan', quelle: 'verbpaar', an: true, farbe: 1, muster: 'strich' },
+  { id: 'gleichklang', name: 'Gleichklang', gruppe: 'Verwechslung', erklaerung: 'Klingt gleich, heißt aber etwas anderes', quelle: 'gleichklang', an: true, farbe: 2, muster: 'punkt' },
+  { id: 'verwechslung', name: 'Von dir verwechselt', gruppe: 'Verwechslung', erklaerung: 'Hast du beim Lernen schon verwechselt', quelle: 'verwechslung', an: true, farbe: 4, muster: 'strich' },
+  { id: 'verwechselbar', name: 'Leicht zu verwechseln', gruppe: 'Verwechslung', erklaerung: 'Sieht ähnlich aus oder klingt ähnlich', quelle: 'verwechselbar', an: false, farbe: 4, muster: 'punkt' },
+  { id: 'aehnlich', name: 'Ähnliche Bedeutung', gruppe: 'Bedeutung', erklaerung: 'Bedeutet fast dasselbe', quelle: 'nicht_als_falsche_antwort', an: false, farbe: 1, muster: 'punkt' },
+  { id: 'kanji', name: 'Kanji', gruppe: 'Aufbau', erklaerung: 'Mit welchen Kanji das Wort geschrieben wird', quelle: 'enthaelt', vonArt: 'wort', namen: ['Kanji', 'Wörter damit'], an: false, farbe: 3 },
+  { id: 'bestandteile', name: 'Bestandteile', gruppe: 'Aufbau', erklaerung: 'Aus welchen Teilen ein Kanji besteht', quelle: 'enthaelt', vonArt: 'kanji', namen: ['Bestandteile', 'Steckt in'], an: false, mit: 'kanji', farbe: 3, muster: 'strich' },
+  { id: 'thema', name: 'Thema', gruppe: 'Bedeutung', erklaerung: 'Zu welchem Thema das Wort gehört', quelle: 'thema', namen: ['Thema', 'Wörter'], an: false, farbe: 3, muster: 'punkt' },
+  { id: 'satz', name: 'Beispielsatz', gruppe: 'Bedeutung', erklaerung: 'In welchen Beispielsätzen das Wort vorkommt', quelle: 'kontext', an: false, farbe: 3, muster: 'punkt' },
 ];
 
 export const ja: Fachmodul = {
