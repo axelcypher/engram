@@ -11,11 +11,23 @@ import { fokussiere, mehrzahl, sperre, TonKnopf } from './teile.tsx';
 import { spiele } from './ton.ts';
 
 /** Im Satz ist oft eine gebeugte Form gefragt, in der Liste steht die Grundform. */
-function gesuchteForm({ inhalt }: Lage, a: AntwortDaten): string | undefined {
+export function gesuchteForm({ inhalt }: Lage, a: Pick<AntwortDaten, 'eintrag' | 'faehigkeit' | 'grundart' | 'kontext'>): string | undefined {
   const e = inhalt.eintrag(a.eintrag), kontext = inhalt.eintrag(a.kontext ?? ''), luecke = a.grundart === 'luecke';
   const teil = kontext?.teile?.find((t) => t.eintrag === a.eintrag && (luecke ? t.luecke : t.haupt));
   if (!e || !kontext || !teil || (!luecke && a.faehigkeit === inhalt.leitend(e))) return undefined;
   return luecke ? teil.text : inhalt.soll(e, a.faehigkeit, () => 0, { eintrag: kontext, teil, luecke }).akzeptiert[0];
+}
+
+/** Ein Eintrag im Rückblick, auf Wunsch mit der eigenen Antwort; leer heißt nicht gewusst. */
+export function Rueckblickzeile({ l, id, antwort, gesucht }: { l: Lage; id: string; antwort?: string; gesucht?: string }) {
+  const k = darstellungFuer(l.inhalt.fach.id).kurz(id, l);
+  return (
+    <div class="reihe">
+      <span class={k.klasse}><span class="bq klein" lang={k.lang}>{k.titel}</span>{k.neben && <small lang={k.lang}>{k.neben}</small>}</span>
+      <span>{k.text}{antwort !== undefined && <small>{antwort ? `Deine Antwort: ${antwort}` : 'Nicht gewusst'}{gesucht && gesucht !== k.titel && gesucht !== k.neben && <>, gesucht war <span lang={k.lang}>{gesucht}</span></>}</small>}</span>
+      {k.ton ? <TonKnopf spiele={() => void spiele(l.inhalt.tonVon(k.ton!)?.sha256)} name={`${k.titel} anhören`} /> : <span />}
+    </div>
+  );
 }
 
 export function Abschluss({ lager, heim, lernen, zumEintrag }: { lager: Lager; zumEintrag: (id: string) => void; heim: () => void; lernen: () => void }) {
@@ -35,16 +47,7 @@ export function Abschluss({ lager, heim, lernen, zumEintrag }: { lager: Lager; z
   const paare = [...new Set(antworten.filter((a) => a.verwechselt).map((a) => paarId(a.eintrag, a.verwechselt!)))].flatMap((k) => stand.paare.get(k) ?? []);
 
   const schwer = schwierige(l).filter((x) => x.faehigkeiten.some((f) => stand.karten.get(kartenId(x.eintrag.id, f))?.letzter === lerntag));
-  const zeile = (id: string, dazu?: string, gesucht?: string) => {
-    const k = d.kurz(id, l);
-    return (
-      <div class="reihe" key={id}>
-        <span class={k.klasse}><span class="bq klein" lang={k.lang}>{k.titel}</span>{k.neben && <small lang={k.lang}>{k.neben}</small>}</span>
-        <span>{k.text}{dazu !== undefined && <small>{dazu ? `Deine Antwort: ${dazu}` : 'Nicht gewusst'}{gesucht && gesucht !== k.titel && gesucht !== k.neben && <>, gesucht war <span lang={k.lang}>{gesucht}</span></>}</small>}</span>
-        {k.ton ? <TonKnopf spiele={() => void spiele(inhalt.tonVon(k.ton!)?.sha256)} name={`${k.titel} anhören`} /> : <span />}
-      </div>
-    );
-  };
+  const zeile = (id: string, dazu?: string, gesucht?: string) => <Rueckblickzeile key={id} l={l} id={id} antwort={dazu} gesucht={gesucht} />;
   const name = (id: string) => { const k = d.kurz(id, l); return <><span lang={k.lang}><b>{k.titel}{k.neben && ` (${k.neben})`}</b></span> {k.text}</>; };
   const mehr = inhalt.start.mehrEintraege, plan = heute(l), uebrig = nichtMehrHeute(plan), [abSperre] = useState(sperre);
   return (

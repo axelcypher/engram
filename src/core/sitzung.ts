@@ -19,9 +19,8 @@ export interface Kontextstelle {
   unbekannt?: Teil;
 }
 
-export type Aufgabe =
-  | { art: 'lernen'; zweck: Zweck; eintrag: Eintrag; faehigkeit: string; typ: Aufgabentyp; kontext?: Kontextstelle; angebot?: string[]; kacheln?: { loesung: string[]; angebot: string[] }; paar?: Paar; paarVon?: number }
-  | { art: 'paarschau'; paar: Paar };
+export interface Lernaufgabe { art: 'lernen'; zweck: Zweck; eintrag: Eintrag; faehigkeit: string; typ: Aufgabentyp; kontext?: Kontextstelle; angebot?: string[]; kacheln?: { loesung: string[]; angebot: string[] }; paar?: Paar; paarVon?: number }
+export type Aufgabe = Lernaufgabe | { art: 'paarschau'; paar: Paar };
 
 export type Zweck = 'einfuehrung' | 'pruefung' | 'uebung' | 'erste' | 'wiederholung' | 'nachfehler' | 'paar' | 'frei';
 
@@ -337,20 +336,21 @@ function stelle(l: Lage, k: Eintrag, ziel: Eintrag, luecke: boolean): Kontextste
   return { eintrag: k, teil, luecke, zahl: unbekannt.size, unbekannt: unbekannt.size === 1 ? [...unbekannt.values()][0] : undefined };
 }
 
-/** Kontextwahl: erlaubt nach der Regel des Fachs, dann nicht kürzlich gezeigt, dafür ausgesucht, am längsten her. */
-export function waehleKontext(l: Lage, e: Eintrag, luecke: boolean): Kontextstelle | undefined {
+/** Kontextwahl: erlaubt nach der Regel des Fachs, dann nicht kürzlich gezeigt, dafür ausgesucht, am längsten her. Mit `rnd` irgendein erlaubter. */
+export function waehleKontext(l: Lage, e: Eintrag, luecke: boolean, rnd?: () => number): Kontextstelle | undefined {
   const { inhalt, stand, lerntag } = l;
   const hoechstens = stand.gekonnt.has(e.id) ? (inhalt.fach.kontextregel?.hoechstensUnbekannt ?? 0) : (inhalt.regeln.unbekanntVorGekonnt ?? 0);
   const heute = new Set(stand.tag(lerntag).schritte.flatMap((x) => (x.typ !== 'paarschau' && x.daten.kontext ? [x.daten.kontext] : [])));
   const naechste = new Set(inhalt.reihe.filter((x) => !stand.eingefuehrt.has(x.id)).slice(0, NAECHSTE_IN_REIHE).map((x) => x.id));
   const bewertet = inhalt.kontexteVon(e.id)
-    .filter((k) => !heute.has(k.id))
+    .filter((k) => rnd || !heute.has(k.id))
     .map((k) => stelle(l, k, e, luecke))
     .filter((x): x is Kontextstelle => !!x && (x.eintrag.eigen || x.zahl <= hoechstens))
     .map((x) => {
       const zuletzt = stand.kontexte.get(x.eintrag.id), u = x.unbekannt?.eintrag;
       return { x, frisch: !zuletzt || tageZwischen(zuletzt, lerntag) >= inhalt.start.kontextRuheTage, zuletzt: zuletzt ?? '', nuetzlich: !x.unbekannt || (!!u && (stand.eingefuehrt.has(u) || naechste.has(u))) };
     });
+  if (rnd) return mische(bewertet, rnd)[0]?.x;
   bewertet.sort((a, b) => Number(b.frisch) - Number(a.frisch) || Number(b.x.teil.haupt ?? false) - Number(a.x.teil.haupt ?? false) || Number(b.nuetzlich) - Number(a.nuetzlich)
     || (a.zuletzt < b.zuletzt ? -1 : a.zuletzt > b.zuletzt ? 1 : a.x.eintrag.id < b.x.eintrag.id ? -1 : 1));
   return bewertet[0]?.x;
@@ -385,31 +385,33 @@ export function aufgabe(l: Lage, e: Eintrag, faehigkeit: string, zweck: Zweck, u
     reihe = [...ausweich, ...reihe];
   }
 
-  const baue = (id: string, gesehen: Set<string>): Extract<Aufgabe, { art: 'lernen' }> | null => {
-    if (gesehen.has(id)) return null;
-    gesehen.add(id);
-    let typ = inhalt.typ(id);
-    if (l.schalter?.ohneTippen && typ.ohneTippen) typ = inhalt.typ(typ.ohneTippen);
-    const a: Extract<Aufgabe, { art: 'lernen' }> = { art: 'lernen', zweck, eintrag: e, faehigkeit, typ };
-    const braucht = typ.braucht ?? [];
-    let fehlt = false;
-    if (braucht.includes('ton') && (l.schalter?.ohneTon || !inhalt.tonVon(e.id))) fehlt = true;
-    if (!fehlt && braucht.includes('kontext')) {
-      a.kontext = waehleKontext(l, e, typ.art === 'luecke');
-      // Bei nur einem Kontext wechseln sich Kontext und Einzelaufgabe ab.
-      const zuletzt = frueher[0], abwechseln = typ.ersatz && zuletzt && inhalt.kontexteVon(e.id).length === 1 && inhalt.hatTyp(zuletzt)?.braucht?.includes('kontext');
-      fehlt = !a.kontext || !!abwechseln;
-    }
-    if (!fehlt && braucht.includes('kacheln')) { a.kacheln = inhalt.modul.kacheln?.(e, faehigkeit, rnd) ?? undefined; fehlt = !a.kacheln; }
-    if (!fehlt && typ.art === 'auswahl') { a.angebot = angebot(l, e, faehigkeit, typ, rnd, karte?.s ?? 0) ?? undefined; fehlt = !a.angebot; }
-    if (!fehlt) return a;
-    return typ.ersatz ? baue(typ.ersatz, gesehen) : null;
-  };
-  for (const id of reihe) { const a = baue(id, new Set()); if (a) return a; }
+  // Bei nur einem Kontext wechseln sich Kontext und Einzelaufgabe ab.
+  const abwechseln = !!frueher[0] && inhalt.kontexteVon(e.id).length === 1 && !!inhalt.hatTyp(frueher[0])?.braucht?.includes('kontext');
+  const baue = (id: string) => baueAufgabe(l, { art: 'lernen', zweck, eintrag: e, faehigkeit }, id, rnd, { abwechseln });
+  for (const id of reihe) { const a = baue(id); if (a) return a; }
   // Eine Wiederholung fällt nie aus: zuletzt die einfachste freie Antwort.
   const notfalls = [regel.neu.erste, ...inhalt.regeln.typen.filter((t) => t.art === 'aufdecken').map((t) => t.id)];
-  for (const id of notfalls) { const a = baue(id, new Set()); if (a) return a; }
+  for (const id of notfalls) { const a = baue(id); if (a) return a; }
   return { art: 'lernen', zweck, eintrag: e, faehigkeit, typ: { id: regel.neu.erste, art: 'tippen', sekunden: 12 } };
+}
+
+/** Eine Aufgabe dieses Typs; fehlt etwas, was er braucht, eine seines Ersatztyps. */
+export function baueAufgabe(l: Lage, basis: Omit<Lernaufgabe, 'typ'>, typId: string, rnd: () => number, o: { abwechseln?: boolean; gesehen?: Set<string> } = {}): Lernaufgabe | null {
+  const { inhalt, stand } = l, { eintrag: e, faehigkeit } = basis, frei = basis.zweck === 'frei', gesehen = o.gesehen ?? new Set<string>();
+  if (gesehen.has(typId)) return null;
+  gesehen.add(typId);
+  let typ = inhalt.typ(typId);
+  if (l.schalter?.ohneTippen && typ.ohneTippen) typ = inhalt.typ(typ.ohneTippen);
+  const a: Lernaufgabe = { ...basis, typ }, braucht = typ.braucht ?? [], s = stand.karten.get(kartenId(e.id, faehigkeit))?.s ?? 0;
+  let fehlt = braucht.includes('ton') && (!!l.schalter?.ohneTon || !inhalt.tonVon(e.id));
+  if (!fehlt && braucht.includes('kontext')) {
+    a.kontext = waehleKontext(l, e, typ.art === 'luecke', frei ? rnd : undefined);
+    fehlt = !a.kontext || (!!typ.ersatz && !!o.abwechseln);
+  }
+  if (!fehlt && braucht.includes('kacheln')) { a.kacheln = inhalt.modul.kacheln?.(e, faehigkeit, rnd) ?? undefined; fehlt = !a.kacheln; }
+  if (!fehlt && typ.art === 'auswahl') { a.angebot = angebot(l, e, faehigkeit, typ, rnd, s) ?? undefined; fehlt = !a.angebot; }
+  if (!fehlt) return a;
+  return typ.ersatz ? baueAufgabe(l, basis, typ.ersatz, rnd, { ...o, gesehen }) : null;
 }
 
 /** Vier Antworten in gemischter Reihenfolge: Eintrag-IDs, bei mitgelieferten falschen Antworten Texte. */

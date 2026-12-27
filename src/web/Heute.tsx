@@ -61,7 +61,7 @@ function Stand({ l }: { l: Lage }) {
   );
 }
 
-export function Heute({ lager, lernen, abschluss, einstellungen }: { lager: Lager; lernen: () => void; abschluss: () => void; einstellungen: () => void }) {
+export function Heute({ lager, ueben, lernen, abschluss, einstellungen }: { lager: Lager; ueben: () => void; lernen: () => void; abschluss: () => void; einstellungen: () => void }) {
   const go = useRef<HTMLButtonElement>(null);
   const da = lager.hat();
   useEffect(() => { fokussiere(go.current); }, [da]);
@@ -120,6 +120,7 @@ export function Heute({ lager, lernen, abschluss, einstellungen }: { lager: Lage
       {n === 0 && begonnen && <button type="button" class="go" ref={go} onClick={abschluss}>Tagesabschluss ansehen</button>}
       {n === 0 && uebrig && <button type="button" class="link" onClick={mehr}>Trotzdem weiterlernen</button>}
       {kannMehr && <button type="button" class={begonnen ? 'link' : 'go'} ref={begonnen ? undefined : go} onClick={mehr}>{inhalt.start.mehrEintraege} {begonnen ? 'weitere' : 'neue'} {d.einheit[1]} lernen</button>}
+      {stand.eingefuehrt.size > 0 && <button type="button" class="link" onClick={ueben}>Frei üben</button>}
     </div>
   );
   return (

@@ -6,6 +6,7 @@ import { Lager } from './lager.ts';
 import './stil.css';
 import './graph.css';
 import './statistik.css';
+import './ueben.css';
 
 const lager = new Lager();
 render(<App lager={lager} />, document.getElementById('app')!);

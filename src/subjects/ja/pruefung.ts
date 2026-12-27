@@ -15,7 +15,7 @@ function pruefe(eingabe: string, soll: Soll, nurLesung: boolean): Pruefung {
   const wieGetippt = angleichen(eingabe).toLowerCase();
   const eigene = soll.eigene.flatMap((a) => [...lesarten(a), angleichen(a).toLowerCase()]);
   if (ist(eigene) || eigene.includes(wieGetippt)) return { ergebnis: 'richtig' };
-  if (nurLesung && !arten.some(nurKana)) return { ergebnis: 'fast', hinweis: 'Gefragt ist die Lesung, bitte in Kana.' };
+  if (nurLesung && !arten.some(nurKana)) return { ergebnis: 'fast', hinweis: 'Das ist keine Lesung. Schreib sie in Rōmaji oder Kana.' };
 
   const genau = ist(akzeptiert) || akzeptiert.includes(wieGetippt)
     // Ein Strich kann statt ー auch nur Wörter verbinden: Shinjuku-eki.

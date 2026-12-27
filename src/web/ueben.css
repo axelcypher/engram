@@ -1,0 +1,251 @@
+/* Freies Üben: Auswahl links, die Runde daneben */
+.ueben {
+  max-width: 1080px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 292px;
+  gap: 0 44px;
+  align-items: start;
+}
+.ueben h2 {
+  margin: 0;
+}
+.uwas {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.uwas legend {
+  font-size: 15px;
+  font-weight: 600;
+  padding: 0 0 6px;
+}
+.uzeile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+}
+.uzeile label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-height: 36px;
+  min-width: 0;
+}
+.uzeile label,
+label.uzeile {
+  cursor: pointer;
+}
+.uzeile input {
+  flex: none;
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--acc);
+}
+.uzeile input[type="radio"] {
+  appearance: none;
+  border-radius: 50%;
+  border: 1.5px solid var(--kante);
+}
+.uzeile input[type="radio"]:checked {
+  border: 5px solid var(--acc);
+}
+.uzeile span {
+  min-width: 0;
+}
+label.uzeile > span {
+  flex: 1;
+}
+.uzeile small {
+  display: block;
+  color: var(--mute);
+  font-size: 13px;
+}
+.uzeile > b {
+  min-width: 34px;
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.uzeile.dazu {
+  color: var(--mute);
+}
+.uzeile.dazu:has(:checked) {
+  color: var(--ink);
+}
+.uarten {
+  margin-top: 34px;
+}
+.uart {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  gap: 4px 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.uarten h2 {
+  padding-bottom: 6px;
+}
+.ualle {
+  text-align: left;
+  align-self: start;
+  min-height: 32px;
+  font-weight: 500;
+}
+.ualle small {
+  display: block;
+  color: var(--mute);
+  font-weight: 400;
+  font-size: 13px;
+}
+.uart p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  margin: 0;
+}
+.uwahl {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  color: var(--mute);
+  font-size: 14px;
+}
+.uwahl svg {
+  opacity: 0.6;
+}
+.uwahl[aria-pressed="true"] {
+  color: var(--ink);
+}
+.uwahl[aria-pressed="true"] svg {
+  color: var(--acc);
+  opacity: 1;
+}
+.uwahl:hover,
+.ualle:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--kante);
+  text-underline-offset: 4px;
+}
+.uzahl {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 0 24px;
+  border-top: 1px solid var(--line);
+}
+.uzahl .gwechsel button {
+  min-width: 48px;
+}
+.urunde .link {
+  font-size: 13px;
+  font-weight: 400;
+}
+.ugross {
+  margin: 10px 0 14px;
+  color: var(--mute);
+}
+.ugross b {
+  font-size: 34px;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  margin-right: 7px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.uknoten {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.urunde .aufteilung {
+  margin: 14px 0 0;
+}
+.urunde .go {
+  margin-top: 20px;
+}
+.uteile {
+  margin: 6px 0 0;
+}
+.uteile b {
+  margin-right: 0;
+  margin-left: 4px;
+}
+.uruck {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 9px;
+}
+.uruck .reihe {
+  border: 0;
+  padding-bottom: 2px;
+}
+.uruck > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 18px;
+  margin: 0;
+  color: var(--mute);
+  font-size: 13px;
+}
+.uruck > p b {
+  font-weight: 500;
+  color: var(--ink);
+}
+.uruck > p small {
+  margin-left: 10px;
+}
+.uweiter {
+  margin: -12px 0 24px;
+}
+.uruck .link {
+  margin-left: auto;
+}
+@container (max-width: 1020px) {
+  .ueben {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 760px;
+  }
+  /* Aufgelöst, damit der Knopf unten stehen bleibt, während man auswählt */
+  .urunde {
+    display: contents;
+  }
+  .urunde > h2 {
+    border-top: 1px solid var(--line);
+    padding-top: 16px;
+  }
+  .urunde .go {
+    position: sticky;
+    bottom: 12px;
+    z-index: 1;
+    justify-self: start;
+    min-width: 200px;
+  }
+}
+@container (max-width: 720px) {
+  .uart {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ualle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .uwahl,
+  .ualle,
+  .uzahl .gwechsel button {
+    min-height: 40px;
+  }
+  .stand .breit {
+    display: none;
+  }
+  .urunde .go {
+    justify-self: stretch;
+  }
+}
