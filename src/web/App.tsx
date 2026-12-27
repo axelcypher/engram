@@ -43,7 +43,7 @@ export function App({ lager }: { lager: Lager }) {
     setAnsicht(a);
   }, []);
   const einheit = lager.hat() ? darstellungFuer(lager.fach).einheit[1] : 'Einträge';
-  useEffect(() => { const name = { heute: 'Heute', lernen: 'Lernen', ueben: 'Freies Üben', abschluss: 'Tagesabschluss', graph: 'Graph', woerter: einheit, statistik: 'Statistik', einstellungen: 'Einstellungen', lizenzen: 'Lizenzen' }[ansicht]; document.title = `${name} · Engram`; }, [ansicht, einheit]);
+  useEffect(() => { const name = { heute: 'Heute', lernen: 'Lernen', ueben: 'Frei üben', abschluss: 'Tagesabschluss', graph: 'Graph', woerter: einheit, statistik: 'Statistik', einstellungen: 'Einstellungen', lizenzen: 'Lizenzen' }[ansicht]; document.title = `${name} · Engram`; }, [ansicht, einheit]);
   const heim = useCallback(() => gehe('heute'), [gehe]), fertig = useCallback(() => gehe('abschluss', true), [gehe]);
 
   const ueben = useCallback((filter?: Listenfilter) => { history.pushState({ filter }, '', PFADE.ueben); setAnsicht('ueben'); }, []);

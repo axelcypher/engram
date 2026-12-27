@@ -1,8 +1,8 @@
 import type { Inhalt } from './inhalt.ts';
 import { kartenId } from './lernstand.ts';
 import { liste, type Listenfilter } from './liste.ts';
-import { baueAufgabe, heuteDran, type Lage, type Lernaufgabe } from './sitzung.ts';
-import type { Eintrag } from './types.ts';
+import { baueAufgabe, heuteDran, type Kontextstelle, type Lage, type Lernaufgabe, plane } from './sitzung.ts';
+import type { Aufgabentyp, Eintrag } from './types.ts';
 import { mische, zufall } from './zufall.ts';
 
 /** Was frei geübt wird. Freies Üben ändert nichts am Lernplan. */
@@ -12,9 +12,12 @@ export interface Uebungswahl {
   typen?: ReadonlySet<string>;
   /** Auch, was heute noch drankommt: Vorher geübt, sähe die Antwort dort zu gut aus. */
   mitHeute?: boolean;
-  /** Auch, was noch nicht eingeführt oder geöffnet ist. */
+  /** Auch, was noch nie dran war: neue Einträge und neue Fähigkeiten. */
   mitNeu?: boolean;
 }
+
+/** So oft kommt ein Eintrag höchstens in einer Runde vor. */
+const JE_EINTRAG = 3;
 
 export const uebungsart = (faehigkeit: string, typ: string): string => `${faehigkeit}|${typ}`;
 
@@ -31,19 +34,26 @@ export function uebungsarten(inhalt: Inhalt): { faehigkeit: string; typen: strin
 
 export interface Uebungsstoff {
   eintraege: Eintrag[];
-  /** Wie viele der gewählten heute noch dran sind und wie viele noch neu. */
+  /** Ohne das, was erst auf Wunsch dazukommt. */
+  basis: number;
+  /** Wie viele der gewählten heute noch dran sind und wie viele ganz oder in einer Richtung noch neu. */
   heute: number;
   neu: number;
 }
 
+/** War diese Fähigkeit schon dran? Eine neue vorweg zu üben, schönte ihre erste Bewertung. */
+const geuebt = ({ inhalt, stand }: Lage, e: Eintrag, f: string): boolean => stand.karten.has(kartenId(e.id, f)) || (f === inhalt.leitend(e) && stand.eingefuehrt.has(e.id));
+
 export function uebungsstoff(l: Lage, w: Uebungswahl, gemeldet?: ReadonlySet<string>): Uebungsstoff {
-  const { inhalt, stand, lerntag } = l, dran = heuteDran(l), aus: Uebungsstoff = { eintraege: [], heute: 0, neu: 0 };
+  const { inhalt, stand, lerntag } = l, dran = heuteDran(l), aus: Uebungsstoff = { eintraege: [], basis: 0, heute: 0, neu: 0 };
+  for (const p of plane(l).paare) for (const id of [p.a, p.b]) if (stand.eingefuehrt.has(id)) dran.add(id);
   for (const { e } of liste(inhalt, stand, lerntag, w.filter, gemeldet)) {
     // Ausgesetztes nur, wenn ausdrücklich danach gefragt ist
     if (w.filter.zustand !== 'ausgesetzt' && stand.ausgesetzt(e.id, undefined, lerntag)) continue;
     const neu = !stand.eingefuehrt.has(e.id), heute = dran.has(e.id);
-    if (neu) aus.neu++;
+    if (inhalt.faehigkeiten(e).some((f) => !geuebt(l, e, f.id))) aus.neu++;
     if (heute) aus.heute++;
+    if (!neu && !heute) aus.basis++;
     if ((!neu || w.mitNeu) && (!heute || w.mitHeute)) aus.eintraege.push(e);
   }
   return aus;
@@ -54,14 +64,14 @@ export function uebungsrunde(l: Lage, w: Uebungswahl, eintraege: readonly Eintra
   const { inhalt, stand, lerntag } = l, rnd = zufall(saat), aus: Lernaufgabe[] = [];
   const offen = mische(eintraege, rnd).map((e) => {
     const wege = inhalt.faehigkeiten(e).flatMap((f) => {
-      const regel = inhalt.regel(e, f.id), auf = f.id === inhalt.leitend(e) || stand.gekonnt.has(e.id) || stand.karten.has(kartenId(e.id, f.id));
-      if (!regel || (!auf && !w.mitNeu) || (w.filter.zustand !== 'ausgesetzt' && stand.ausgesetzt(e.id, f.id, lerntag))) return [];
+      const regel = inhalt.regel(e, f.id);
+      if (!regel || (!w.mitNeu && !geuebt(l, e, f.id)) || (w.filter.zustand !== 'ausgesetzt' && stand.ausgesetzt(e.id, f.id, lerntag))) return [];
       const alle = new Set([...regel.neu.uebung, regel.neu.erste, ...regel.stufen.flatMap((s) => s.typen)]);
       return [...alle].filter((t) => !w.typen || w.typen.has(uebungsart(f.id, t))).map((t) => ({ f: f.id, t, alle }));
     });
     return { e, wege: mische(wege, rnd), da: new Set<string>() };
   });
-  for (let reihe = offen; reihe.length && aus.length < anzahl; reihe = reihe.filter((x) => x.wege.length)) {
+  for (let reihe = offen; reihe.length && aus.length < anzahl; reihe = reihe.filter((x) => x.wege.length && x.da.size < JE_EINTRAG)) {
     for (const x of reihe) {
       while (x.wege.length) {
         const { f, t, alle } = x.wege.pop()!, a = baueAufgabe(l, { art: 'lernen', zweck: 'frei', eintrag: x.e, faehigkeit: f }, t, rnd);
@@ -82,4 +92,42 @@ export function uebungsrunde(l: Lage, w: Uebungswahl, eintraege: readonly Eintra
 export function nochmal(l: Lage, aufgaben: readonly Lernaufgabe[], saat: string): Lernaufgabe[] {
   const rnd = zufall(saat);
   return mische(aufgaben, rnd).map((a) => baueAufgabe(l, { art: 'lernen', zweck: 'frei', eintrag: l.inhalt.eintrag(a.eintrag.id) ?? a.eintrag, faehigkeit: a.faehigkeit }, a.typ.id, rnd) ?? a);
+}
+
+/** Eine Frage ohne die Inhalte selbst, damit die Runde ein Neuladen und einen neuen Kartensatz übersteht. */
+export interface Merkfrage {
+  eintrag: string;
+  faehigkeit: string;
+  typ: string;
+  kontext?: { eintrag: string; teil: number; unbekannt: number; luecke: boolean; zahl: number };
+  angebot?: string[];
+  kacheln?: Lernaufgabe['kacheln'];
+}
+
+export function verpacke(a: Lernaufgabe): Merkfrage {
+  const k = a.kontext, stelle = (t?: Kontextstelle['teil']) => (t ? (k!.eintrag.teile ?? []).indexOf(t) : -1);
+  return {
+    eintrag: a.eintrag.id, faehigkeit: a.faehigkeit, typ: a.typ.id, angebot: a.angebot, kacheln: a.kacheln,
+    kontext: k && { eintrag: k.eintrag.id, teil: stelle(k.teil), unbekannt: stelle(k.unbekannt), luecke: k.luecke, zahl: k.zahl },
+  };
+}
+
+/** Nichts, wenn es den Eintrag, den Satz oder den Aufgabentyp so nicht mehr gibt. */
+export function entpacke(inhalt: Inhalt, m: Merkfrage): Lernaufgabe | undefined {
+  const da = (id: string) => { const e = inhalt.eintrag(id); return e && !e.entfallen ? e : undefined; };
+  const eintrag = da(m.eintrag), typ: Aufgabentyp | undefined = inhalt.hatTyp(m.typ);
+  if (!eintrag || !typ || !inhalt.regel(eintrag, m.faehigkeit)) return undefined;
+  const a: Lernaufgabe = { art: 'lernen', zweck: 'frei', eintrag, faehigkeit: m.faehigkeit, typ };
+  if (m.kontext) {
+    const k = da(m.kontext.eintrag), teil = k?.teile?.[m.kontext.teil];
+    if (!k || !teil || teil.eintrag !== eintrag.id) return undefined;
+    a.kontext = { eintrag: k, teil, luecke: m.kontext.luecke, zahl: m.kontext.zahl, unbekannt: k.teile?.[m.kontext.unbekannt] };
+  }
+  if (m.angebot) {
+    // Neben den Einträgen stehen bei manchen Typen mitgelieferte Texte
+    if (!typ.braucht?.includes('falscheTexte') && !m.angebot.every(da)) return undefined;
+    a.angebot = m.angebot;
+  }
+  if (m.kacheln) a.kacheln = m.kacheln;
+  return a;
 }

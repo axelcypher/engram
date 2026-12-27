@@ -3,7 +3,8 @@ import { antwortDaten } from '../src/core/antwort.ts';
 import { Inhalt } from '../src/core/inhalt.ts';
 import { naechsteAufgabe } from '../src/core/sitzung.ts';
 import { tagPlus } from '../src/core/tag.ts';
-import { nochmal, uebungsart, uebungsarten, uebungsrunde, uebungsstoff, type Uebungswahl } from '../src/core/ueben.ts';
+import { plane } from '../src/core/sitzung.ts';
+import { entpacke, nochmal, uebungsart, uebungsarten, uebungsrunde, uebungsstoff, type Uebungswahl, verpacke } from '../src/core/ueben.ts';
 import { modulFuer } from '../src/subjects/index.ts';
 import { japanisch } from './daten/ja.ts';
 import { Lerner } from './daten/lerner.ts';
@@ -25,7 +26,8 @@ describe('Freies Üben', () => {
   it('lässt weg, was heute noch dran oder neu ist, und nimmt es auf Wunsch dazu', () => {
     const l = lerner(), s = uebungsstoff(l.lage(M), alles);
     expect(s.eintraege.map((e) => e.id)).toEqual(['ja:w-01', 'ja:w-02']);
-    expect([s.heute, s.neu]).toEqual([1, inhalt.reihe.length - 3]);
+    // Neu ist auch, wovon noch eine Richtung fehlt
+    expect([s.basis, s.heute, s.neu]).toEqual([2, 1, inhalt.reihe.length]);
     expect(uebungsstoff(l.lage(M), { ...alles, mitHeute: true }).eintraege).toHaveLength(3);
     expect(uebungsstoff(l.lage(M), { ...alles, mitHeute: true, mitNeu: true }).eintraege).toHaveLength(inhalt.reihe.length);
   });
@@ -74,7 +76,9 @@ describe('Freies Üben', () => {
     const l = new Lerner(inhalt);
     for (const [id, note] of [['ja:w-01', 3], ['ja:w-02', 4]] as const) { l.schreibe(T, 'einfuehrung', { fach: 'ja', eintrag: id, wahl: 'weiter', dauerMs: 0 }); l.bewerte(T, id, 'verstehen', note); }
     expect([...l.stand.gekonnt.keys()]).toEqual(['ja:w-02']);
-    expect(new Set(runde(l, alles, 40).filter((a) => a.eintrag.id === 'ja:w-01').map((a) => a.faehigkeit))).toEqual(new Set(['verstehen']));
+    // w-02 ist gekonnt, seine neuen Richtungen sind heute im Plan und dürfen nicht vorweg drankommen
+    expect(plane(l.lage(M)).neueFaehigkeiten.map((x) => x.eintrag.id)).toContain('ja:w-02');
+    expect(new Set(runde(l, alles, 40).map((a) => a.faehigkeit))).toEqual(new Set(['verstehen']));
     expect(new Set(runde(l, { ...alles, mitNeu: true }, 40).map((a) => a.faehigkeit)).size).toBeGreaterThan(1);
   });
   it('fragt erst alle einmal, nie zweimal dasselbe, und ist bei gleicher Saat gleich', () => {
@@ -83,8 +87,21 @@ describe('Freies Üben', () => {
     expect(new Set(aus.map((a) => `${a.eintrag.id}|${a.faehigkeit}|${a.typ.id}`)).size).toBe(aus.length);
     expect(runde(l, w, 40)).toEqual(aus);
     expect(runde(l, w, 2)).toHaveLength(2);
+    expect(Math.max(...['ja:w-01', 'ja:w-02', 'ja:w-03'].map((id) => aus.filter((a) => a.eintrag.id === id).length))).toBeLessThanOrEqual(3);
     const noch = nochmal(l.lage(M), aus, 'b'), k = (x: typeof aus) => x.map((a) => `${a.eintrag.id}|${a.faehigkeit}|${a.typ.id}`).sort();
     expect(k(noch)).toEqual(k(aus));
     expect(noch.every((a) => a.zweck === 'frei')).toBe(true);
+  });
+  it('lässt sich ablegen und wiederherstellen, auch nach einem neuen Kartensatz', () => {
+    const l = lerner(), aus = uebungsarten(inhalt).flatMap((x) => x.typen.flatMap((t) => runde(l, { ...alles, mitHeute: true, mitNeu: true, typen: new Set([uebungsart(x.faehigkeit, t)]) }, 40))), ablage = JSON.parse(JSON.stringify(aus.map(verpacke))) as ReturnType<typeof verpacke>[];
+    expect(aus.some((a) => a.kontext)).toBe(true);
+    expect(ablage.map((m) => entpacke(inhalt, m))).toEqual(aus);
+    // Der gefragte Teil muss derselbe sein wie im Satz, daran erkennt ihn die Darstellung
+    for (const m of ablage) { const k = entpacke(inhalt, m)!.kontext; if (k) expect(k.eintrag.teile).toContain(k.teil); }
+    const p = japanisch();
+    p.eintraege.find((e) => e.id === 'ja:w-01')!.entfallen = true;
+    const neu = new Inhalt(p, modulFuer('ja'));
+    for (const m of ablage) if (m.eintrag === 'ja:w-01' || m.angebot?.includes('ja:w-01')) expect(entpacke(neu, m)).toBeUndefined();
+    expect(ablage.some((m) => entpacke(neu, m))).toBe(true);
   });
 });

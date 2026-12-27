@@ -47,6 +47,14 @@ label.uzeile {
   height: 16px;
   accent-color: var(--acc);
 }
+.uzeile input[type="radio"] {
+  appearance: none;
+  border-radius: 50%;
+  border: 1.5px solid var(--kante);
+}
+.uzeile input[type="radio"]:checked {
+  border: 5px solid var(--acc);
+}
 .uzeile span {
   min-width: 0;
 }
@@ -166,6 +174,7 @@ label.uzeile > span {
   margin: 6px 0 0;
 }
 .uteile b {
+  margin-right: 0;
   margin-left: 4px;
 }
 .uruck {
@@ -184,6 +193,16 @@ label.uzeile > span {
   margin: 0;
   color: var(--mute);
   font-size: 13px;
+}
+.uruck > p b {
+  font-weight: 500;
+  color: var(--ink);
+}
+.uruck > p small {
+  margin-left: 10px;
+}
+.uweiter {
+  margin: -12px 0 24px;
 }
 .uruck .link {
   margin-left: auto;
@@ -219,7 +238,8 @@ label.uzeile > span {
     justify-content: space-between;
   }
   .uwahl,
-  .ualle {
+  .ualle,
+  .uzahl .gwechsel button {
     min-height: 40px;
   }
   .stand .breit {

@@ -53,7 +53,7 @@ function Kopf({ lager, beenden, zurueck, erledigt, tasteZ, runde }: { lager: Lag
       <div class="kopf">
         <button type="button" class="leise" onClick={beenden}><Bildchen n="zu" g={15} />Beenden</button>
         <div class="bahn" aria-hidden="true"><i style={{ width: `${Math.round(((runde.nr - (erledigt ? 0 : 1)) / runde.von) * 100)}%` }} /></div>
-        <span class="stand">{!lager.online && <span class="offline">offline</span>}<span class="breit">Freies Üben, </span>{runde.nr} von {runde.von}</span>
+        <span class="stand">{!lager.online && <span class="offline">offline</span>}<span class="breit">Frei üben, </span>{runde.nr} von {runde.von}</span>
         {rueck}
       </div>
     );
@@ -172,7 +172,7 @@ export function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre, ru
     if (!aufdecken) ton(nach.ton[0]?.zu);
     const { id } = await e;
     setRes({ ...r, ereignis: id });
-    runde?.notiere(id, r.ergebnis, tippen || kacheln ? (alle.at(-1) ?? '') : '');
+    runde?.notiere(id, r.ergebnis, r.gewaehlt && r.gewaehlt !== 'nichts' ? d.option(r.gewaehlt, a, lage).text : (alle.at(-1) ?? ''));
     setPhase('fertig');
     arbeitet.current = false;
   };
@@ -222,7 +222,7 @@ export function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre, ru
   const korrigiere = () => {
     if (!korrigierbar) return;
     const neu = istRichtig ? 'falsch' : 'richtig';
-    void lager.schreibe('korrektur', { zu: res!.ereignis, ergebnis: neu, ...(neu === 'richtig' && res!.ergebnis !== 'richtig' ? { akzeptiert: eigene } : {}) });
+    void lager.schreibe('korrektur', { zu: res!.ereignis, ergebnis: neu, ...(!runde && neu === 'richtig' && res!.ergebnis !== 'richtig' ? { akzeptiert: eigene } : {}) });
     setKorrektur(neu);
     runde?.notiere(res!.ereignis, neu, eigene);
   };
@@ -242,7 +242,7 @@ export function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre, ru
   const verbunden = inhalt.beziehungenVon(a.eintrag.id).length > 0 || [...lager.lage().stand.paare.values()].some((p) => p.aktivSeit && !p.beendet && (p.a === a.eintrag.id || p.b === a.eintrag.id));
   // Frisch gelesen: Die Notiz kann gerade auf der Seite des Eintrags entstanden sein
   const notiz = lager.lage().inhalt.eintrag(a.eintrag.id)?.notiz;
-  const zeigeGraph = () => { beruehre(); halt(); history.pushState({ graph: true }, ''); setGraph(a.eintrag.id); };
+  const zeigeGraph = () => { beruehre(); halt(); history.pushState({ ...(history.state as object | null), graph: true }, ''); setGraph(a.eintrag.id); };
   useEffect(() => { const f = () => setGraph(null); addEventListener('popstate', f); return () => removeEventListener('popstate', f); }, []);
   const lagen = useRef<HTMLDivElement>(null);
   // Was darunter liegt, darf weder Tasten noch den Fokus bekommen.
@@ -298,7 +298,7 @@ export function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre, ru
     else if (res.ergebnis === 'andere') folge = 'Das wird nicht gewertet. Es kommt später anders dran.';
     else if (!istRichtig && istFrei(art) && !a.paar) folge = faden?.phase === 'fertig' ? 'Morgen geht es damit weiter.' : 'Das kommt heute noch einmal.';
   }
-  const korrText = korrektur === 'richtig' ? (res!.ergebnis === 'richtig' ? 'Als richtig gewertet.' : `Als richtig gewertet. „${eigene}“ gilt ab jetzt auch.`) : korrektur === 'falsch' ? 'Als falsch gewertet.' : '';
+  const korrText = korrektur === 'richtig' ? (runde || res!.ergebnis === 'richtig' ? 'Als richtig gewertet.' : `Als richtig gewertet. „${eigene}“ gilt ab jetzt auch.`) : korrektur === 'falsch' ? 'Als falsch gewertet.' : '';
   const note = [korrektur ? korrText : res?.hinweis, folge].filter(Boolean).join(' ');
   const letzter = versuche.at(-1);
   const hinweisText = letzter && phase === 'frage' ? `${letzter.hinweis ?? (letzter.ergebnis === 'andere' ? 'Auch richtig, gesucht ist etwas anderes.' : 'Fast richtig.')} Ein Versuch noch.` : '';
