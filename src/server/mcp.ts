@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { gleich, Importfehler, SATZARTEN } from './bestand.ts';
 import type { Db } from './db.ts';
 import type { Medienablage } from './medien.ts';
+import { type Freigaben, nimmLieferung, Teilannahme, TEIL_HOECHSTENS } from './lieferung.ts';
 import { erledige, meldungen } from './meldungen.ts';
 import { nimmZip, nimmZurueck, pflege } from './pflege.ts';
 import { faecher, lies, suche, verlauf } from './suche.ts';
@@ -16,7 +17,9 @@ Vorgehen: mit „suche“ finden, mit „lies“ ganz lesen, mit „aendere“ u
 - IDs bleiben für immer gleich und beginnen mit der Kennung des Fachs. Der Lernstand hängt an ID, Art und Fähigkeit und bleibt bei jeder Änderung erhalten. Eine ID nie für etwas anderes wiederverwenden.
 - Nichts wird gelöscht. Was wegfällt, bekommt „entfallen“: true.
 - Kontexte bestehen aus „teile“. Hat der verknüpfte Eintrag mehrere Bedeutungen, nennt „sinn“ die gemeinte. Bedeutungsnummern deshalb nicht umnummerieren.
+- Die Deklaration des Fachs (Arten, Fähigkeiten, Formen …) steht in „faecher“. „aendere“ ändert sie mit satz „fach“ und der Kennung des Fachs als id, auch zusammen mit Sätzen. Listen ersetzt „aendere“ auch hier ganz; das nächste ZIP führt sie nach Kennung zusammen.
 - „antworten“ sind weitere richtige Antworten je Fähigkeit, „ungenau“ solche, nach denen die App noch einmal fragt.
+- Ein ganzes Fach, auch ein neues, kommt als ZIP mit manifest.json: mit „lade_teil“ in kleinen Teilen schicken, dann „spiele_ein“ mit „probe“: true und danach ohne. Wer den Server im Netz erreicht, nimmt für große Pakete „einspielfreigabe“.
 - Der Server ist führend: Beim nächsten ZIP bleiben die hier geänderten Felder, alle anderen übernimmt das ZIP. Haben beide dasselbe Feld geändert, nennt „faecher“ den Satz unter „strittig“ und „lies“ zeigt die „zipFassung“. Entscheiden: die ZIP-Fassung mit „nimm_zurueck“ und „ids“ nehmen oder den Satz in „aendere“ mit leeren „daten“ nennen, dann bleibt die Fassung des Servers.
 - Jede Änderung steht im „verlauf“ und lässt sich mit „nimm_zurueck“ zurücknehmen.`;
 
@@ -34,12 +37,15 @@ export function tonart(d: Uint8Array): string | undefined {
   return undefined;
 }
 
+const PRUEFSUMME = z.string().regex(/^[0-9a-f]{64}$/);
 const fach = z.string().min(1).describe('Kennung des Fachs aus „faecher“');
 const wer = z.string().trim().min(1).max(100).describe('Wer ändert: Name des Projekts oder Agenten');
 const grund = z.string().trim().min(1).max(500).describe('Warum, in einem Satz. Steht im Verlauf');
 const LESEN = { readOnlyHint: true, openWorldHint: false }, SCHREIBEN = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 
-function baueServer(db: Db, ablage: Medienablage, zusatz: string | undefined, melde: (was: object, text: string) => void): McpServer {
+export interface Einspielen { freigaben: Freigaben; adresse: string }
+
+function baueServer(db: Db, ablage: Medienablage, teile: Teilannahme, { freigaben, adresse }: Einspielen, zusatz: string | undefined, melde: (was: object, text: string) => void): McpServer {
   const server = new McpServer({ name: 'engram', version: '1' }, { instructions: zusatz ? `${HINWEISE}\n\n${zusatz}` : HINWEISE });
   const antworte = async (arbeit: () => Promise<unknown>) => {
     try { return { content: [{ type: 'text' as const, text: JSON.stringify(await arbeit()) }] }; } catch (e) {
@@ -66,7 +72,7 @@ function baueServer(db: Db, ablage: Medienablage, zusatz: string | undefined, me
   }, ({ verbunden_mit, ...s }) => antworte(() => suche(db, { ...s, verbundenMit: verbunden_mit })));
 
   server.registerTool('lies', {
-    description: 'Liest Einträge vollständig, mit Beziehungen, Aufnahmen und Kontexten, in denen sie vorkommen.', annotations: LESEN,
+    description: 'Liest Einträge vollständig, mit Beziehungen, Aufnahmen und Kontexten, in denen sie vorkommen. IDs hier geänderter Beziehungen, Aufnahmen und Fächer zeigt „geaendert“ mit der Fassung aus dem ZIP.', annotations: LESEN,
     inputSchema: z.strictObject({ ids: z.array(z.string()).min(1).max(40), kontexte: z.int().min(0).max(50).default(5).describe('Höchstzahl der Beispielkontexte je Eintrag') }),
   }, ({ ids, kontexte }) => antworte(() => lies(db, [...new Set(ids)], kontexte)));
 
@@ -76,7 +82,7 @@ function baueServer(db: Db, ablage: Medienablage, zusatz: string | undefined, me
     inputSchema: z.strictObject({
       fach, wer, grund, probe: z.boolean().default(false).describe('Nur prüfen, nichts übernehmen'),
       aenderungen: z.array(z.strictObject({
-        satz: z.enum(SATZARTEN).default('eintrag'), id: z.string().min(1).max(200), neu: z.boolean().default(false).describe('true legt den Satz an'), daten: z.record(z.string(), z.unknown()),
+        satz: z.enum([...SATZARTEN, 'fach']).default('eintrag').describe('„fach“ ändert die Deklaration, mit der Kennung des Fachs als id'), id: z.string().min(1).max(200), neu: z.boolean().default(false).describe('true legt den Satz an'), daten: z.record(z.string(), z.unknown()),
       })).min(1).max(500),
     }),
   }, ({ fach: f, aenderungen, ...anlass }) => antworte(() => pflege(db, ablage, f, aenderungen, anlass)));
@@ -88,6 +94,7 @@ function baueServer(db: Db, ablage: Medienablage, zusatz: string | undefined, me
     const r = await verlauf(db, s);
     if (ganz) return r;
     return { ...r, aenderungen: r.aenderungen.map(({ vorher, nachher, ...a }) => {
+      if (a.satz === 'zip') return { ...a, eingespielt: nachher };
       if (!vorher) return { ...a, angelegt: nachher };
       const anders = [...new Set([...Object.keys(vorher), ...Object.keys(nachher)])].filter((k) => !gleich(vorher[k] ?? null, nachher[k] ?? null));
       return { ...a, felder: Object.fromEntries(anders.map((k) => [k, { vorher: vorher[k] ?? null, nachher: nachher[k] ?? null }])) };
@@ -103,9 +110,9 @@ function baueServer(db: Db, ablage: Medienablage, zusatz: string | undefined, me
   }));
 
   server.registerTool('lege_ton_ab', {
-    description: 'Speichert eine einzelne Aufnahme (mp3, ogg, m4a oder wav, höchstens 2 MB) und nennt Prüfsumme und Dateinamen. Danach mit „aendere“ als Satz „medium“ mit art „ton“, zu, datei, sha256, quelle und lizenz eintragen. Ganze Tonpakete kommen als ZIP über die App.',
+    description: 'Speichert eine einzelne Aufnahme (mp3, ogg, m4a oder wav, höchstens 2 MB) und nennt Prüfsumme und Dateinamen. Danach mit „aendere“ als Satz „medium“ mit art „ton“, zu, datei, sha256, quelle und lizenz eintragen. Ganze Tonpakete kommen als ZIP, siehe „einspielfreigabe“.',
     annotations: { ...SCHREIBEN, idempotentHint: true },
-    inputSchema: z.strictObject({ wer, base64: z.base64().max(Math.ceil(TON_HOECHSTENS / 3) * 4), sha256: z.string().regex(/^[0-9a-f]{64}$/).optional().describe('Erwartete Prüfsumme, damit ein Übertragungsfehler auffällt') }),
+    inputSchema: z.strictObject({ wer, base64: z.base64().max(Math.ceil(TON_HOECHSTENS / 3) * 4), sha256: PRUEFSUMME.optional().describe('Erwartete Prüfsumme, damit ein Übertragungsfehler auffällt') }),
   }, ({ base64, sha256, wer: w }) => antworte(async () => {
     const d = Buffer.from(base64, 'base64'), endung = tonart(d);
     if (!endung) throw new Importfehler(['Das ist keine Aufnahme als mp3, ogg, m4a oder wav.']);
@@ -113,6 +120,34 @@ function baueServer(db: Db, ablage: Medienablage, zusatz: string | undefined, me
     const sha = await ablage.lege(d);
     melde({ wer: w, sha256: sha, bytes: d.length }, 'Aufnahme abgelegt');
     return { sha256: sha, datei: `audio/${sha.slice(0, 16)}.${endung}`, bytes: d.length };
+  }));
+
+  server.registerTool('lade_teil', {
+    description: 'Schickt einen Teil eines ZIPs (Kartensatz mit manifest.json oder Tonpaket) und nennt, welche noch fehlen. Reihenfolge beliebig, jeder Teil einzeln wiederholbar. Kleine Teile von einigen Tausend Zeichen kommen am sichersten an. Danach „spiele_ein“. Ändert noch nichts.',
+    annotations: { ...SCHREIBEN, idempotentHint: true },
+    inputSchema: z.strictObject({
+      zip_sha256: PRUEFSUMME.describe('SHA-256 des ganzen ZIPs, zugleich seine Kennung'), nr: z.int().min(1).max(2000).describe('Nummer des Teils, ab 1'), von: z.int().min(1).max(2000).describe('Anzahl aller Teile'),
+      base64: z.base64().min(1).max(Math.ceil(TEIL_HOECHSTENS / 3) * 4).describe('Der Teil, für sich in Base64'), teil_sha256: PRUEFSUMME.describe('SHA-256 der Bytes dieses Teils'),
+    }),
+  }, (t) => antworte(async () => teile.nimm(t.zip_sha256, t.nr, t.von, Buffer.from(t.base64, 'base64'), t.teil_sha256)));
+
+  server.registerTool('spiele_ein', {
+    description: 'Spielt ein mit „lade_teil“ geschicktes ZIP ein, ganz oder gar nicht und mit denselben Prüfungen wie in der App. Legt ein neues Fach an oder erneuert ein vorhandenes; hier geänderte Felder und alle Lernstände bleiben. „behalten“ nennt strittige Sätze. Fehlt Ton, zuerst das Tonpaket einspielen.',
+    annotations: SCHREIBEN,
+    inputSchema: z.strictObject({ zip_sha256: PRUEFSUMME, wer, grund, probe: z.boolean().default(false).describe('Nur prüfen, nichts übernehmen') }),
+  }, ({ zip_sha256, probe, ...anlass }) => antworte(async () => {
+    const r = await nimmLieferung(db, ablage, teile.ganz(zip_sha256), anlass, probe);
+    if (!probe) teile.fertig(zip_sha256);
+    melde({ ...anlass, probe, ...r }, 'ZIP eingespielt');
+    return { probe, ...r };
+  }));
+
+  server.registerTool('einspielfreigabe', {
+    description: 'Erlaubt 30 Minuten lang, ein ZIP bis 100 MB direkt an den Server zu schicken, und nennt den Befehl dafür. Für große Pakete und nur, wenn der Rechner den Server im Netz erreicht. Die Antwort auf die Übertragung ist der Bericht. Die Freigabe gilt für ein Einspielen, mit „probe“ beliebig oft.',
+    annotations: SCHREIBEN, inputSchema: z.strictObject({ wer, grund, probe: z.boolean().default(false).describe('Nur prüfen, nichts übernehmen') }),
+  }, (f) => antworte(async () => {
+    const { schluessel, bis } = freigaben.erteile(f);
+    return { bis, probe: f.probe, befehl: `curl --fail-with-body --data-binary @DATEI.zip -H 'Content-Type: application/zip' -H 'Authorization: Bearer ${schluessel}' '${adresse}'` };
   }));
 
   server.registerTool('meldungen', {
@@ -128,8 +163,8 @@ function baueServer(db: Db, ablage: Medienablage, zusatz: string | undefined, me
 }
 
 /** Anschluss für Agenten: Streamable HTTP ohne Sitzungen, mit einem Schlüssel für alle. */
-export function registriereMcp(app: FastifyInstance, db: Db, ablage: Medienablage, k: { schluessel: string; hinweise?: string }): void {
-  const soll = hash(`Bearer ${k.schluessel}`), mcp = createMcpHandler(() => baueServer(db, ablage, k.hinweise, (was, text) => app.log.info(was, text)), { onerror: (e) => app.log.warn({ fehler: e.message }, 'MCP') });
+export function registriereMcp(app: FastifyInstance, db: Db, ablage: Medienablage, k: { schluessel: string; hinweise?: string }, einspielen: Einspielen): void {
+  const teile = new Teilannahme(), soll = hash(`Bearer ${k.schluessel}`), mcp = createMcpHandler(() => baueServer(db, ablage, teile, einspielen, k.hinweise, (was, text) => app.log.info(was, text)), { onerror: (e) => app.log.warn({ fehler: e.message }, 'MCP') });
   app.addHook('onClose', () => mcp.close());
   app.route({
     method: ['GET', 'POST', 'DELETE'], url: '/mcp', exposeHeadRoute: false,

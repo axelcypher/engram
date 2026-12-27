@@ -9,6 +9,8 @@ export interface Fachinfo {
   /** Sätze, die seit dem letzten ZIP einzeln geändert wurden. */
   geaendert?: number;
 }
+/** Wie das Fach in der App heißt. */
+export const modulname = (f: Fachinfo): string => f.modulname ?? f.name;
 
 interface Meta {
   geraet: string;

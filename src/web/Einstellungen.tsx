@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { mengen, wartende } from '../core/sitzung.ts';
 import { STARTWERTE } from '../core/startwerte.ts';
 import type { Lager } from './lager.ts';
+import { modulname } from './speicher.ts';
 import { nennungen } from './Lizenzen.tsx';
 import { mehrzahl } from './teile.tsx';
 import { lade } from './ton.ts';
@@ -53,11 +54,11 @@ function Lernziel({ lager }: { lager: Lager }) {
       <h2>Lernen</h2>
       <div class="zeilen">
         <Zahl name="Minuten am Tag" hilfe={`${aktiv.length > 1 ? 'für alle Fächer zusammen, ' : ''}begrenzt den Tag. Wie viel Neues kommt, steht darunter.`} wert={lager.minutenTag} von={5} bis={180} setze={(n) => setze('konto', 'konto', 'minutenTag', n ?? STARTWERTE.minutenTag)} />
-        {aktiv.length > 1 && <label><span>Hauptfach<small>bekommt die Zeit, die die anderen übrig lassen</small></span><select value={hauptfach} onChange={(e) => setze('konto', 'konto', 'hauptfach', e.currentTarget.value)}>{aktiv.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>}
+        {aktiv.length > 1 && <label><span>Hauptfach<small>bekommt die Zeit, die die anderen übrig lassen</small></span><select value={hauptfach} onChange={(e) => setze('konto', 'konto', 'hauptfach', e.currentTarget.value)}>{aktiv.map((f) => <option key={f.id} value={f.id}>{modulname(f)}</option>)}</select></label>}
       </div>
       {aktiv.map((f) => (
         <div class="zeilen" key={f.id}>
-          {aktiv.length > 1 && <h3>{f.name}</h3>}
+          {aktiv.length > 1 && <h3>{modulname(f)}</h3>}
           <Zahl name="Neue Einträge am Tag" hilfe={vonSelbst(f.id, 'eintraege') ?? 'leer: passt sich der Warteliste an'} leer="von selbst" wert={lager.fachwert<number>(f.id, 'neueEintraege') ?? undefined} von={0} bis={50} setze={(n) => setze('fach', f.id, 'neueEintraege', n)} />
           <Zahl name="Neue Richtungen am Tag" hilfe={`erstmals selbst antworten, zum Beispiel in der Fremdsprache${vonSelbst(f.id, 'faehigkeiten') ? `, ${vonSelbst(f.id, 'faehigkeiten')}` : ''}`} leer="von selbst" wert={lager.fachwert<number>(f.id, 'neueFaehigkeiten') ?? undefined} von={0} bis={50} setze={(n) => setze('fach', f.id, 'neueFaehigkeiten', n)} />
           {aktiv.length > 1 && f.id !== hauptfach && <Zahl name="Höchstens Minuten am Tag" leer="von selbst" wert={lager.fachwert<number>(f.id, 'minuten') ?? undefined} von={1} bis={120} setze={(n) => setze('fach', f.id, 'minuten', n)} />}
@@ -109,9 +110,9 @@ function Einspielen({ lager }: { lager: Lager }) {
   };
   return (
     <>
-      <h2>Kartensätze</h2>
+      <h2 id="einspielen" tabIndex={-1}>Kartensätze</h2>
       <div class="zeilen">
-        {lager.faecher.map((f) => <div key={f.id}><span>{f.name}<small>Stand {f.version}{f.geaendert ? `, danach ${f.geaendert} ${mehrzahl(f.geaendert, ['Einzeländerung', 'Einzeländerungen'])}` : ''}</small></span></div>)}
+        {lager.faecher.map((f) => <div key={f.id}><span>{modulname(f)}<small>Stand {f.version}{f.geaendert ? `, danach ${f.geaendert} ${mehrzahl(f.geaendert, ['Einzeländerung', 'Einzeländerungen'])}` : ''}</small></span></div>)}
         <div>
           <span>Einspielen<small>ZIP-Dateien mit Inhalten und Ton, mehrere auf einmal möglich. Dein Lernstand bleibt.</small></span>
           <label class={`link datei${laeuft ? ' aus' : ''}`}>{laeuft ? 'Läuft …' : 'Dateien wählen'}<input type="file" accept=".zip,application/zip" multiple disabled={laeuft} onChange={(e) => { const f = [...(e.currentTarget.files ?? [])]; e.currentTarget.value = ''; if (f.length) void nimm(f); }} /></label>

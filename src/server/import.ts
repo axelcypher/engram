@@ -1,6 +1,6 @@
 import { unzipSync } from 'fflate';
-import type { Beziehung, Eintrag, Manifest, Medium, Paket } from '../core/types.ts';
-import { gleich, Importfehler, LISTE, liesPaket, mitSchemafehlern, nacheinander, pruefeGanz, pruefeTon, SATZARTEN, type Satz, type Satzart, schreibe, sperre } from './bestand.ts';
+import type { Beziehung, Eintrag, FachDeklaration, Manifest, Medium, Paket } from '../core/types.ts';
+import { gleich, Importfehler, LISTE, liesPaket, mitSchemafehlern, nacheinander, type Ort, Probe, pruefeGanz, pruefeTon, SATZARTEN, type Satz, schreibe, sperre } from './bestand.ts';
 import { type Db, transaktion } from './db.ts';
 import type { Medienablage } from './medien.ts';
 
@@ -72,16 +72,34 @@ export interface Bericht {
 type Felder = Record<string, unknown>;
 const istObjekt = (v: unknown): v is Felder => !!v && typeof v === 'object' && !Array.isArray(v);
 
-function mische(basis: unknown, server: unknown, zip: unknown): { wert: unknown; streit: boolean } {
+/** Woran die Glieder einer Liste in der Deklaration zu erkennen sind. */
+const SCHLUESSEL = ['id', 'art', 'form'];
+const eindeutig = (l: unknown[], k: string) => l.every((x) => istObjekt(x) && typeof x[k] === 'string') && new Set(l.map((x) => (x as Felder)[k])).size === l.length;
+const platz = (reihe: unknown[], x: unknown) => { const i = reihe.indexOf(x); return i < 0 ? reihe.length : i; };
+
+/** `jeSchluessel` führt auch Listen Glied für Glied zusammen, statt sie als Ganzes zu nehmen. */
+function mische(basis: unknown, server: unknown, zip: unknown, jeSchluessel = false): { wert: unknown; streit: boolean } {
   if (istObjekt(server) && istObjekt(zip)) {
     const b = istObjekt(basis) ? basis : {}, wert: Felder = {};
     let streit = false;
     for (const k of new Set([...Object.keys(zip), ...Object.keys(server)])) {
-      const r = mische(b[k], server[k], zip[k]);
+      const r = mische(b[k], server[k], zip[k], jeSchluessel);
       if (r.wert !== undefined) wert[k] = r.wert;
       streit ||= r.streit;
     }
     return { wert, streit };
+  }
+  if (Array.isArray(server) && Array.isArray(zip) && jeSchluessel) {
+    const k = SCHLUESSEL.find((n) => [server, zip, ...(Array.isArray(basis) ? [basis] : [])].every((l) => eindeutig(l, n)));
+    if (k) {
+      const als = (l: unknown) => new Map((Array.isArray(l) ? l as Felder[] : []).map((x) => [x[k], x])), b = als(basis), h = als(server), z = als(zip);
+      let streit = false;
+      const wert = [...new Set([...z.keys(), ...h.keys()])].flatMap((n) => { const r = mische(b.get(n), h.get(n), z.get(n), true); streit ||= r.streit; return r.wert === undefined ? [] : [r.wert]; });
+      // Gleiche Glieder in anderer Reihenfolge: Die hier gewählte bleibt.
+      const reihe = [...h.keys()], umgestellt = !gleich([...b.keys()].filter((n) => h.has(n)), reihe.filter((n) => b.has(n)));
+      if (umgestellt) wert.sort((x, y) => platz(reihe, (x as Felder)[k]) - platz(reihe, (y as Felder)[k]));
+      return { wert, streit };
+    }
   }
   const hier = !gleich(server, basis), dort = !gleich(zip, basis);
   return { wert: hier ? server : zip, streit: hier && dort && !gleich(server, zip) };
@@ -91,20 +109,31 @@ function mische(basis: unknown, server: unknown, zip: unknown): { wert: unknown;
  * Führt einen auf dem Server geänderten Satz mit dem ZIP zusammen, Feld für Feld gegen die gemeinsame Fassung.
  * Haben beide dasselbe Feld geändert, gilt der Server.
  */
-export function fuehreZusammen(basis: Satz | null, server: Satz, zip: Satz | undefined): { satz: Satz; streit: boolean } {
+export function fuehreZusammen(basis: Satz | null, server: Satz, zip: Satz | undefined, jeSchluessel = false): { satz: Satz; streit: boolean } {
   if (!zip) return { satz: server, streit: basis !== null && !server.entfallen };
   // Beide haben unter derselben ID etwas angelegt, das muss nicht dasselbe sein: nicht mischen.
   if (!basis) return { satz: server, streit: !gleich(server, zip) };
-  const { wert, streit } = mische(basis, server, zip);
+  const { wert, streit } = mische(basis, server, zip, jeSchluessel);
   return { satz: wert as Satz, streit };
 }
 
-/** Spielt ein Paket ganz oder gar nicht ein. Was seit dem letzten ZIP auf dem Server geändert wurde, bleibt. */
-export const spieleEin = (db: Db, ablage: Medienablage, zip: Paket): Promise<Bericht> => nacheinander(() => mitSchemafehlern(() => transaktion(db, async (v) => {
-  const fach = zip.manifest.fach, behalten: string[] = [];
+export interface Umstaende {
+  probe?: boolean;
+  /** Aufnahmen, die bei einer Probe mitkämen, aber nicht abgelegt sind. */
+  ton?: ReadonlySet<string>;
+  /** Steht im Verlauf. */
+  anlass?: { wer: string | null; grund: string };
+}
+
+/**
+ * Spielt ein Paket ganz oder gar nicht ein. Was seit dem letzten ZIP auf dem Server geändert wurde, bleibt.
+ */
+export const spieleEin = (db: Db, ablage: Medienablage, zip: Paket, { probe = false, ton, anlass }: Umstaende = {}): Promise<Bericht> => nacheinander(() => mitSchemafehlern(() => transaktion(db, async (v) => {
+  let fach = zip.manifest.fach;
+  const behalten: string[] = [];
   await sperre(v);
   const bestand = await liesPaket(v, fach.id), alt = new Map(bestand?.eintraege.map((e) => [e.id, e]));
-  const basis = (await v.query<{ satz: Satzart; id: string; daten: Satz | null }>('select satz, id, daten from basis where fach = $1', [fach.id])).rows;
+  const basis = (await v.query<{ satz: Ort; id: string; daten: Satz | null }>('select satz, id, daten from basis where fach = $1', [fach.id])).rows;
   const paket: Paket = { ...zip };
   for (const art of SATZARTEN) {
     const eigene = basis.filter((b) => b.satz === art);
@@ -122,24 +151,36 @@ export const spieleEin = (db: Db, ablage: Medienablage, zip: Paket): Promise<Ber
     }
     (paket[LISTE[art]] as Satz[]) = liste;
   }
+  const eigene = basis.find((b) => b.satz === 'fach' && b.id === fach.id);
+  if (eigene && bestand) {
+    const { satz, streit } = fuehreZusammen(eigene.daten, bestand.manifest.fach as unknown as Satz, fach as unknown as Satz, true);
+    if (streit) behalten.push(fach.id);
+    if (gleich(satz, fach)) await v.query("delete from basis where satz = 'fach' and id = $1", [fach.id]);
+    else await v.query("update basis set daten = $2, streit = streit or $3 where satz = 'fach' and id = $1", [fach.id, fach, streit]);
+    fach = satz as unknown as FachDeklaration;
+    paket.manifest = { ...zip.manifest, fach };
+  }
 
   const fehler = pruefeGanz(paket, bestand?.eintraege.map((e) => ({ id: e.id, entfallen: e.entfallen ?? false })));
-  if (!fehler.length) fehler.push(...(await pruefeTon(ablage, paket.medien)));
+  if (!fehler.length) fehler.push(...(await pruefeTon(ablage, paket.medien, ton)));
   if (fehler.length) throw new Importfehler(fehler);
 
   await v.query(
     `insert into fach (id, version, fassung, manifest) values ($1, $2, 1, $3)
      on conflict (id) do update set version = excluded.version, fassung = fach.fassung + 1, manifest = excluded.manifest, eingespielt = now()`,
-    [fach.id, zip.manifest.datenVersion, zip.manifest],
+    [fach.id, zip.manifest.datenVersion, paket.manifest],
   );
   await v.query('delete from beziehung where fach = $1', [fach.id]);
   await v.query('delete from medium where fach = $1', [fach.id]);
   for (const art of SATZARTEN) await schreibe(v, fach.id, art, paket[LISTE[art]]);
 
-  return {
+  const bericht: Bericht = {
     fach: fach.id, version: zip.manifest.datenVersion, vorher: bestand?.manifest.datenVersion, gesamt: paket.eintraege.length, behalten,
     neu: paket.eintraege.filter((e) => !alt.has(e.id)).length,
     entfallen: paket.eintraege.filter((e) => e.entfallen && !alt.get(e.id)?.entfallen).length,
     geaendert: paket.eintraege.filter((e) => { const a = alt.get(e.id); return a && !e.entfallen && !gleich(a, e); }).length,
   };
-})));
+  if (anlass) await v.query("insert into aenderung (fach, satz, id, wer, grund, nachher) values ($1, 'zip', $1, $2, $3, $4)", [fach.id, anlass.wer, anlass.grund, bericht]);
+  if (probe) throw new Probe(bericht);
+  return bericht;
+}))).catch((e: unknown) => { if (e instanceof Probe) return e.bericht as Bericht; throw e; });

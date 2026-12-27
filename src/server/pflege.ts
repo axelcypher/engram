@@ -1,5 +1,5 @@
 import type { Eintrag, Paket } from '../core/types.ts';
-import { gleich, Importfehler, LISTE, liesPaket, mitSchemafehlern, nacheinander, pruefeGanz, pruefeTon, type Satz, type Satzart, SATZARTEN, schreibe, sperre } from './bestand.ts';
+import { gleich, Importfehler, LISTE, liesPaket, mitSchemafehlern, nacheinander, type Ort, Probe, pruefeGanz, pruefeTon, type Satz, type Satzart, SATZARTEN, schreibe, sperre } from './bestand.ts';
 import { type Db, transaktion } from './db.ts';
 import { fuehreZusammen } from './import.ts';
 import type { Medienablage } from './medien.ts';
@@ -7,7 +7,7 @@ import type { Medienablage } from './medien.ts';
 type Felder = Record<string, unknown>;
 
 export interface Aenderung {
-  satz: Satzart;
+  satz: Ort;
   id: string;
   /** Anlegen statt ändern. */
   neu?: boolean;
@@ -16,6 +16,8 @@ export interface Aenderung {
 }
 export interface Anlass { grund: string; wer?: string; probe?: boolean }
 export interface Pflegebericht { probe: boolean; angelegt: string[]; geaendert: string[]; unveraendert: string[]; aenderungen: number[]; hinweise: string[] }
+
+const satzIm = (p: Paket, ort: Ort, id: string): Satz | undefined => (ort === 'fach' ? p.manifest.fach as unknown as Satz : (p[LISTE[ort]] as Satz[]).find((s) => s.id === id));
 
 const istObjekt = (v: unknown): v is Felder => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -80,18 +82,16 @@ function vergleicheFelder(saetze: Satz[], neue: Satz[]): { fehler: string[]; hin
   return { fehler: [...fehler], hinweise: [...hinweise] };
 }
 
-/** Kein Fehler, sondern Absicht: Die Transaktion der Probe wird zurückgenommen. */
-class Probe extends Error { readonly bericht: Pflegebericht; constructor(b: Pflegebericht) { super('Probe'); this.bericht = b; } }
-
 async function wendeAn(db: Db, ablage: Medienablage, fach: string, anlass: Anlass, bestimme: (paket: Paket, lies: (sql: string, werte: unknown[]) => Promise<Felder[]>) => Aenderung[] | Promise<Aenderung[]>, flicken = true): Promise<Pflegebericht> {
   const arbeit = () => transaktion(db, async (v) => {
     await sperre(v);
     const alt = await liesPaket(v, fach);
     if (!alt) throw new Importfehler([`Das Fach „${fach}“ gibt es nicht.`]);
-    const saetze = Object.fromEntries(SATZARTEN.map((a) => [a, new Map((alt[LISTE[a]] as Satz[]).map((s) => [s.id, s]))])) as Record<Satzart, Map<string, Satz>>;
-    const betroffen = new Map<string, { satz: Satzart; id: string; vorher: Satz | null; felder: string[] }>(), fehler: string[] = [];
+    const saetze = Object.fromEntries([...SATZARTEN.map((a) => [a, new Map((alt[LISTE[a]] as Satz[]).map((s) => [s.id, s]))]), ['fach', new Map([[fach, alt.manifest.fach]])]]) as Record<Ort, Map<string, Satz>>;
+    const betroffen = new Map<string, { satz: Ort; id: string; vorher: Satz | null; felder: string[] }>(), fehler: string[] = [];
     for (const a of await bestimme(alt, async (sql, werte) => (await v.query<Felder>(sql, werte)).rows)) {
       const da = saetze[a.satz].get(a.id), schluessel = `${a.satz} ${a.id}`;
+      if (a.satz === 'fach' && (a.neu || a.id !== fach)) { fehler.push(`${a.id}: „fach“ ändert nur die Deklaration von „${fach}“. Ein neues Fach kommt als ZIP, siehe „spiele_ein“.`); continue; }
       if (a.neu && da) { fehler.push(`${a.id}: gibt es schon.`); continue; }
       if (!a.neu && !da) { fehler.push(`${a.id}: gibt es nicht. Zum Anlegen „neu“ setzen.`); continue; }
       if (a.daten.id !== undefined && a.daten.id !== a.id) { fehler.push(`${a.id}: Die ID bleibt für immer gleich.`); continue; }
@@ -106,7 +106,7 @@ async function wendeAn(db: Db, ablage: Medienablage, fach: string, anlass: Anlas
     const bericht: Pflegebericht = { probe: anlass.probe ?? false, angelegt: [], geaendert: [], unveraendert: [], aenderungen: [], hinweise: [] };
     const wirklich = [...betroffen.values()].filter((b) => { const anders = !gleich(b.vorher, saetze[b.satz].get(b.id)); if (!anders) bericht.unveraendert.push(b.id); return anders; });
     // Entschieden ist ein Streit, wenn der Satz mit leeren Daten genannt oder das strittige Feld selbst geändert wird.
-    for (const s of (await v.query<{ satz: Satzart; id: string; daten: Felder | null }>('select satz, id, daten from basis where fach = $1 and streit and id = any($2)', [fach, [...betroffen.values()].map((b) => b.id)])).rows) {
+    for (const s of (await v.query<{ satz: Ort; id: string; daten: Felder | null }>('select satz, id, daten from basis where fach = $1 and streit and id = any($2)', [fach, [...betroffen.values()].map((b) => b.id)])).rows) {
       const b = betroffen.get(`${s.satz} ${s.id}`);
       if (!b) continue;
       const vorher = b.vorher as unknown as Felder;
@@ -122,7 +122,7 @@ async function wendeAn(db: Db, ablage: Medienablage, fach: string, anlass: Anlas
       fehler.push(...r.fehler);
       bericht.hinweise.push(...r.hinweise);
     }
-    const paket: Paket = { manifest: alt.manifest, eintraege: [...saetze.eintrag.values()] as Paket['eintraege'], beziehungen: [...saetze.beziehung.values()] as Paket['beziehungen'], medien: [...saetze.medium.values()] as Paket['medien'] };
+    const paket: Paket = { manifest: { ...alt.manifest, fach: saetze.fach.get(fach) as unknown as Paket['manifest']['fach'] }, eintraege: [...saetze.eintrag.values()] as Paket['eintraege'], beziehungen: [...saetze.beziehung.values()] as Paket['beziehungen'], medien: [...saetze.medium.values()] as Paket['medien'] };
     const neueFehler = pruefeGanz(paket);
     // Was schon vorher nicht stimmte, soll andere Änderungen nicht aufhalten.
     if (neueFehler.length) { const vorher = new Set(pruefeGanz(alt)); fehler.push(...neueFehler.filter((f) => !vorher.has(f))); }
@@ -133,7 +133,11 @@ async function wendeAn(db: Db, ablage: Medienablage, fach: string, anlass: Anlas
       if (n) bericht.hinweise.push(`${w.id}: ist noch in ${n} ${n === 1 ? 'Kontext' : 'Kontexten'} verknüpft.`);
     }
 
+    const kann = (p: Paket) => p.manifest.fach.arten.flatMap((a) => a.faehigkeiten.map((x) => `${a.art}/${x.id}`)), jetzt = new Set(kann(paket));
+    for (const x of kann(alt)) if (!jetzt.has(x)) bericht.hinweise.push(`${fach}: „${x}“ gibt es nicht mehr. Was dort schon gelernt ist, zählt dann nicht mehr.`);
+
     for (const art of SATZARTEN) await schreibe(v, fach, art, wirklich.filter((w) => w.satz === art).map((w) => saetze[art].get(w.id)!));
+    if (wirklich.some((w) => w.satz === 'fach')) await v.query('update fach set manifest = $2 where id = $1', [fach, paket.manifest]);
     for (const w of wirklich) {
       const neu = saetze[w.satz].get(w.id)!;
       const r = await v.query<{ nr: number }>('insert into aenderung (fach, satz, id, wer, grund, vorher, nachher) values ($1, $2, $3, $4, $5, $6, $7) returning nr', [fach, w.satz, w.id, anlass.wer ?? null, anlass.grund, w.vorher, neu]);
@@ -146,7 +150,7 @@ async function wendeAn(db: Db, ablage: Medienablage, fach: string, anlass: Anlas
     if (anlass.probe) throw new Probe({ ...bericht, aenderungen: [] });
     return bericht;
   });
-  try { return await nacheinander(() => mitSchemafehlern(arbeit)); } catch (e) { if (e instanceof Probe) return e.bericht; throw e; }
+  try { return await nacheinander(() => mitSchemafehlern(arbeit)); } catch (e) { if (e instanceof Probe) return e.bericht as Pflegebericht; throw e; }
 }
 
 /** Ändert Sätze eines Fachs, alle oder keinen. */
@@ -156,15 +160,16 @@ const entfallen = (s: object): Felder => ({ ...s, entfallen: true });
 
 /** Macht einzelne Änderungen rückgängig, ohne spätere an anderen Feldern zu berühren. Angelegtes entfällt, statt zu verschwinden. */
 export const nimmZurueck = (db: Db, ablage: Medienablage, fach: string, nummern: number[], anlass: Anlass) => wendeAn(db, ablage, fach, anlass, async (paket, lies) => {
-  const zeilen = await lies('select nr, satz, id, vorher, nachher from aenderung where fach = $1 and nr = any($2::bigint[]) order by nr desc', [fach, nummern]) as unknown as { nr: number; satz: Satzart; id: string; vorher: Satz | null; nachher: Satz }[];
+  const zeilen = await lies('select nr, satz, id, vorher, nachher from aenderung where fach = $1 and nr = any($2::bigint[]) order by nr desc', [fach, nummern]) as unknown as { nr: number; satz: Ort | 'zip'; id: string; vorher: Satz | null; nachher: Satz }[];
   const strittig = new Set((await lies('select satz, id from basis where fach = $1 and streit', [fach])).map((b) => `${b.satz} ${b.id}`));
   const fehler = nummern.filter((n) => !zeilen.some((z) => z.nr === n)).map((n) => `Die Änderung ${n} gibt es nicht.`);
   const stand = new Map<string, Satz>(), r: Aenderung[] = [];
   for (const z of zeilen) {
-    const k = `${z.satz} ${z.id}`, jetzt = stand.get(k) ?? (paket[LISTE[z.satz]] as Satz[]).find((s) => s.id === z.id);
+    if (z.satz === 'zip') { fehler.push(`Die Änderung ${z.nr} ist ein ganzes ZIP und lässt sich nicht zurücknehmen. Dafür das vorige ZIP einspielen.`); continue; }
+    const k = `${z.satz} ${z.id}`, jetzt = stand.get(k) ?? satzIm(paket, z.satz, z.id);
     if (strittig.has(k)) { fehler.push(`${z.id}: Das letzte ZIP hat eine neuere Fassung. Mit „ids“ gilt sie.`); continue; }
     if (!jetzt) { fehler.push(`${z.id}: gibt es nicht mehr.`); continue; }
-    const { satz, streit } = z.vorher ? fuehreZusammen(z.nachher, jetzt, z.vorher) : { satz: entfallen(jetzt) as unknown as Satz, streit: false };
+    const { satz, streit } = z.vorher ? fuehreZusammen(z.nachher, jetzt, z.vorher, z.satz === 'fach') : { satz: entfallen(jetzt) as unknown as Satz, streit: false };
     if (streit) { fehler.push(`${z.id}: Dasselbe Feld wurde nach der Änderung ${z.nr} noch einmal geändert.`); continue; }
     stand.set(k, satz);
     r.push({ satz: z.satz, id: z.id, daten: satz as unknown as Felder });
@@ -175,8 +180,8 @@ export const nimmZurueck = (db: Db, ablage: Medienablage, fach: string, nummern:
 
 /** Verwirft alles, was seit dem letzten ZIP an diesen Sätzen geändert wurde. */
 export const nimmZip = (db: Db, ablage: Medienablage, fach: string, ids: string[], anlass: Anlass) => wendeAn(db, ablage, fach, anlass, async (paket, lies) => {
-  const zeilen = await lies('select satz, id, daten from basis where fach = $1 and id = any($2)', [fach, ids]) as unknown as { satz: Satzart; id: string; daten: Felder | null }[];
+  const zeilen = await lies('select satz, id, daten from basis where fach = $1 and id = any($2)', [fach, ids]) as unknown as { satz: Ort; id: string; daten: Felder | null }[];
   const fehler = ids.filter((id) => !zeilen.some((z) => z.id === id)).map((id) => `${id}: wurde seit dem letzten ZIP nicht geändert.`);
   if (fehler.length) throw new Importfehler(fehler);
-  return zeilen.map((z) => ({ satz: z.satz, id: z.id, daten: z.daten ?? entfallen((paket[LISTE[z.satz]] as Satz[]).find((s) => s.id === z.id)!) }));
+  return zeilen.map((z) => ({ satz: z.satz, id: z.id, daten: z.daten ?? entfallen(satzIm(paket, z.satz, z.id)!) }));
 }, false);

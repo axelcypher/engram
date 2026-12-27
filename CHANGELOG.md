@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.10.0
+
+- **Lernmodule wechseln:** Der Name des Moduls oben auf jeder Seite öffnet jetzt die Auswahl, mit dem, was heute in jedem noch ansteht. Sie ist auch da, wenn es erst ein Modul gibt, und zeigt dann, für welche die Inhalte noch fehlen.
+- **Reihenfolge:** Eine neue Fassung eines Moduls ändert nicht mehr, welches zuerst kommt und ohne eigene Wahl als Hauptfach gilt.
+- **Einspielen über MCP:** Agenten können jetzt auch ganze Fächer einspielen, neue wie vorhandene, mit denselben Prüfungen wie in der App und auf Wunsch erst zur Probe. Jedes Einspielen steht im Verlauf.
+- **Deklaration ändern:** Arten, Fähigkeiten und die übrigen Angaben zu einem Fach lassen sich über MCP ändern, ohne ein neues ZIP.
+
 ## 0.9.0
 
 Nachsprechen: die Vorlage hören, selbst sprechen und beides direkt nacheinander vergleichen.

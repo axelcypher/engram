@@ -10,6 +10,7 @@ import { zustand } from '../core/graph.ts';
 import { Anteil, Anteilsring, datum, Kalender, Tagessaeulen, Verlauf, zahl } from './diagramme.tsx';
 import type { Listenfilter } from '../core/liste.ts';
 import type { Lager } from './lager.ts';
+import { modulname } from './speicher.ts';
 import { Bildchen, type Bildname, Knotenbild, mehrzahl } from './teile.tsx';
 
 const TEILE = { schwierig: 'Schwierige Einträge', verwechslungen: 'Verwechslungen', typen: 'Aufgabentypen', zeit: 'Lernzeit', saetze: '' } as const;
@@ -65,7 +66,7 @@ export function Statistik({ lager, zumEintrag: oeffneEintrag, einstellungen: zuE
     );
   }
   const kopf = <h1 ref={titel} tabIndex={-1}>Statistik</h1>, b = bestand(l), aktiv = lager.aktive;
-  const wahl = aktiv.length > 1 && <div class="faecher" role="group" aria-label="Fach">{aktiv.map((f) => <button key={f.id} type="button" aria-pressed={f.id === lager.fach} onClick={() => lager.waehle(f.id)}>{f.name}</button>)}</div>;
+  const wahl = aktiv.length > 1 && <div class="faecher" role="group" aria-label="Fach">{aktiv.map((f) => <button key={f.id} type="button" aria-pressed={f.id === lager.fach} onClick={() => lager.waehle(f.id)}>{modulname(f)}</button>)}</div>;
   if (!b.verlauf.length) return <div class="seite stat">{kopf}{wahl}<p class="leiste">Hier siehst du, wie du vorankommst, sobald du die ersten {d.einheit[1]} gelernt hast.</p></div>;
 
   const p = heute(l), getan = stand.tag(lerntag).schritte.length, v = vorschau(l), summe = v.rueckstand + v.tage.reduce((n, t) => n + t.anzahl, 0), minuten = Math.max(1, Math.round(p.minuten)), uebrig = nichtMehrHeute(p);

@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { zipSync } from 'fflate';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +14,7 @@ import { tonart } from '../src/server/mcp.ts';
 import { Medienablage } from '../src/server/medien.ts';
 import { flicke } from '../src/server/pflege.ts';
 import { japanisch } from './daten/ja.ts';
+import { zip } from './daten/zip.ts';
 
 const url = process.env.TEST_DATABASE_URL, schluessel = 'x'.repeat(40);
 const mp3 = (n: number) => Buffer.from([0x49, 0x44, 0x33, n]), sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
@@ -91,7 +93,7 @@ describe.skipIf(!url)('Pflege über MCP', () => {
     expect(r.result!.instructions).toMatch(/Der Server ist führend[^]*Nur nach Absprache\.$/);
     const { tools } = lies((await rufe('tools/list')).body).result!;
     expect(tools.filter((t) => t.annotations.readOnlyHint).map((t) => t.name)).toEqual(['faecher', 'suche', 'lies', 'verlauf', 'meldungen']);
-    expect(tools.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name)).toEqual(['aendere', 'nimm_zurueck', 'lege_ton_ab', 'meldung_erledigt']);
+    expect(tools.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name)).toEqual(['aendere', 'nimm_zurueck', 'lege_ton_ab', 'lade_teil', 'spiele_ein', 'einspielfreigabe', 'meldung_erledigt']);
   });
 
   it('sucht in Titel, Lesung, Bedeutung und Satztext', async () => {
@@ -231,6 +233,116 @@ describe.skipIf(!url)('Pflege über MCP', () => {
   it('verliert bei gleichzeitigen Änderungen keine', async () => {
     await Promise.all(Array.from({ length: 6 }, (_, i) => aendere([{ id: 'ja:w-02', daten: { fachdaten: { [`x${i}`]: i } } }])));
     expect((await eintrag('ja:w-02')).fachdaten).toMatchObject({ x0: 0, x1: 1, x2: 2, x3: 3, x4: 4, x5: 5 });
+  });
+
+  const schicke = async (z: Buffer, laenge = 3000) => {
+    const von = Math.ceil(z.length / laenge);
+    let r: { fehlend: number[] } | undefined;
+    // Rückwärts, denn die Reihenfolge ist frei
+    for (let nr = von; nr; nr--) { const d = z.subarray((nr - 1) * laenge, nr * laenge); r = await werkzeug('lade_teil', { zip_sha256: sha(z), nr, von, base64: d.toString('base64'), teil_sha256: sha(d) }); }
+    return r;
+  };
+  const einspielen = (z: Buffer, mehr: object = {}) => werkzeug('spiele_ein', { zip_sha256: sha(z), wer: 'Test', grund: 'neu', ...mehr });
+  it('spielt ein neues Fach in Teilen ein, erst zur Probe', async () => {
+    await db.query('truncate fach cascade');
+    const z = zip(paket());
+    expect(await schicke(z)).toMatchObject({ fehlend: [] });
+    expect(await einspielen(z, { probe: true })).toMatchObject({ probe: true, bericht: { fach: 'ja', gesamt: paket().eintraege.length } });
+    expect(await werkzeug('faecher', {})).toEqual([]);
+    const r = await einspielen(z);
+    expect(r).toMatchObject({ probe: false, bericht: { fach: 'ja', behalten: [] } });
+    expect((await werkzeug('verlauf', { fach: 'ja' })).aenderungen).toMatchObject([{ satz: 'zip', wer: 'Test', grund: 'neu', eingespielt: { neu: r.bericht.neu } }]);
+    expect((await einspielen(z)).fehler).toMatch(/nichts da/);
+    const { nr } = (await werkzeug('verlauf', { fach: 'ja' })).aenderungen[0];
+    expect((await werkzeug('nimm_zurueck', { ...anlass, nummern: [nr] })).fehler).toMatch(/ganzes ZIP/);
+  });
+  it('behält die Reihenfolge der Fächer, wenn eines erneuert wird', async () => {
+    await db.query("insert into fach (id, version, fassung, manifest) values ('xx', '1', 1, '{}')");
+    await spieleEin(db, ablage, paket());
+    expect((await werkzeug('faecher', {})).map((f: { id: string }) => f.id)).toEqual(['ja', 'xx']);
+  });
+  it('bemerkt fehlende und beschädigte Teile', async () => {
+    const z = zip(paket()), teil = (nr: number, mehr: object = {}) => { const d = z.subarray((nr - 1) * 9000, nr * 9000); return werkzeug('lade_teil', { zip_sha256: sha(z), nr, von: 9, base64: d.toString('base64'), teil_sha256: sha(d), ...mehr }); };
+    expect((await teil(1, { base64: 'AAAA' })).fehler).toMatch(/Teil 1 passt nicht/);
+    expect(await teil(1)).toEqual({ da: 1, von: 9, fehlend: [2, 3, 4, 5, 6, 7, 8, 9] });
+    expect(await teil(1, { von: 2 })).toEqual({ da: 1, von: 2, fehlend: [2] });
+    expect(await teil(1)).toMatchObject({ da: 1, von: 9 });
+    expect((await teil(10, { base64: 'AAAA' })).fehler).toMatch(/gibt es nicht/);
+    expect((await einspielen(z)).fehler).toMatch(/fehlen noch die Teile 2, 3/);
+    const falsch = 'a'.repeat(64);
+    await werkzeug('lade_teil', { zip_sha256: falsch, nr: 1, von: 1, base64: 'AAAA', teil_sha256: sha(Buffer.alloc(3)) });
+    expect((await werkzeug('spiele_ein', { zip_sha256: falsch, wer: 'Test', grund: 'x' })).fehler).toMatch(/verworfen/);
+  });
+  it('prüft ein ZIP aus Teilen wie in der App, ganz oder gar nicht', async () => {
+    const p = paket();
+    p.medien[0]!.sha256 = sha(Buffer.from('fehlt'));
+    const z = zip(p);
+    await schicke(z);
+    expect((await einspielen(z)).fehler).toMatch(/1 Tondatei fehlt/);
+    const k = paket();
+    k.beziehungen[0]!.nach = 'ja:gibtsnicht';
+    const y = zip(k);
+    await schicke(y);
+    expect((await einspielen(y)).fehler).toMatch(/gibtsnicht/);
+    expect((await werkzeug('verlauf', { fach: 'ja' })).aenderungen).toEqual([]);
+  });
+  it('legt bei einer Probe keinen Ton ab', async () => {
+    const neu = mp3(200), z = Buffer.from(zipSync({ 'audio/a.mp3': neu }));
+    await schicke(z);
+    expect(await einspielen(z, { probe: true })).toEqual({ probe: true, ton: 1 });
+    expect(await ablage.hat(sha(neu))).toBe(false);
+    await einspielen(z);
+    expect(await ablage.hat(sha(neu))).toBe(true);
+  });
+  it('nimmt mit einer Freigabe genau ein ZIP direkt an', async () => {
+    const { befehl } = await werkzeug('einspielfreigabe', { wer: 'Test', grund: 'groß' }) as { befehl: string };
+    expect(befehl).toContain("'http://localhost:8080/einspielen'");
+    const kopf = /Authorization: ([^']+)/.exec(befehl)![1]!;
+    const sende = (authorization: string, z = zip(paket())) => app.inject({ method: 'POST', url: '/einspielen', headers: { authorization, 'content-type': 'application/zip' }, payload: z });
+    for (const k of ['', 'Bearer x', `Bearer ${schluessel}`]) expect((await sende(k)).statusCode).toBe(401);
+    // Ein Fehler verbraucht sie nicht.
+    expect((await sende(kopf, Buffer.from('kein ZIP'))).statusCode).toBe(422);
+    const zwei = await Promise.all([sende(kopf), sende(kopf)]);
+    expect(zwei.map((r) => r.statusCode).sort()).toEqual([200, 401]);
+    expect(zwei.find((r) => r.statusCode === 200)!.json()).toMatchObject({ probe: false, bericht: { fach: 'ja' } });
+    expect((await app.inject({ url: '/api/ich', headers: { authorization: kopf } })).statusCode).toBe(401);
+  });
+  it('ändert die Deklaration, bewahrt sie beim nächsten ZIP und nimmt sie zurück', async () => {
+    const dekl = async () => (await werkzeug('faecher', {}))[0].deklaration, vorher = await dekl();
+    const setze = (daten: object, mehr: object = {}) => aendere([{ satz: 'fach', id: 'ja', daten }], mehr);
+    expect((await setze({ arten: [] })).fehler).toMatch(/Fach-Deklaration/);
+    expect((await setze({ arten: vorher.arten.filter((a: { art: string }) => a.art !== 'wort') })).fehler).toMatch(/unbekannte Art „wort“/);
+    expect((await setze({ id: 'xx' })).fehler).toMatch(/für immer gleich/);
+    expect((await setze({ name: null, modulname: { a: 1 } })).fehler).toMatch(/„name“[^]*„modulname“/);
+    expect((await aendere([{ satz: 'fach', id: 'xx', neu: true, daten: vorher }])).fehler).toMatch(/Ein neues Fach kommt als ZIP/);
+    await setze({ name: 'Probe' }, { probe: true });
+    expect(await dekl()).toEqual(vorher);
+    const { aenderungen } = await setze({ name: 'Server', einstiege: [{ id: 'a' }] });
+    expect(await dekl()).toEqual({ ...vorher, name: 'Server', einstiege: [{ id: 'a' }] });
+    const p = paket();
+    p.manifest.fach = { ...p.manifest.fach, ausgangssprache: 'en' };
+    expect((await spieleEin(db, ablage, p)).behalten).toEqual([]);
+    expect(await dekl()).toMatchObject({ name: 'Server', ausgangssprache: 'en', einstiege: [{ id: 'a' }] });
+    await werkzeug('nimm_zurueck', { ...anlass, nummern: aenderungen });
+    expect(await dekl()).toEqual({ ...vorher, ausgangssprache: 'en' });
+    expect((await werkzeug('faecher', {}))[0].seitZipGeaendert).toBe(0);
+    await setze({ name: 'Server' });
+    p.manifest.fach = { ...p.manifest.fach, name: 'ZIP' };
+    expect((await spieleEin(db, ablage, p)).behalten).toEqual(['ja']);
+    expect((await werkzeug('lies', { ids: ['ja'] }))).toMatchObject({ geaendert: [{ satz: 'fach', daten: { name: 'Server' }, zipFassung: { name: 'ZIP' }, streit: true }], unbekannt: [] });
+    await werkzeug('nimm_zurueck', { ...anlass, ids: ['ja'] });
+    expect((await dekl()).name).toBe('ZIP');
+  });
+  it('führt die Arten der Deklaration mit dem nächsten ZIP einzeln zusammen', async () => {
+    const { arten } = (await werkzeug('faecher', {}))[0].deklaration as Paket['manifest']['fach'];
+    await aendere([{ satz: 'fach', id: 'ja', daten: { arten: arten.map((a) => (a.art === 'wort' ? { ...a, einstieg: 'vokabeln' } : a)) } }]);
+    const p = paket(), neu = { art: 'neuart', datei: 'neu', faehigkeiten: [] };
+    p.manifest.fach = { ...p.manifest.fach, arten: [...p.manifest.fach.arten, neu] };
+    p.eintraege.push({ id: 'ja:n-1', art: 'neuart', titel: 'x' });
+    expect((await spieleEin(db, ablage, p)).behalten).toEqual([]);
+    const danach = (await werkzeug('faecher', {}))[0].deklaration.arten as object[];
+    expect(danach).toHaveLength(arten.length + 1);
+    expect(danach).toEqual(expect.arrayContaining([neu, expect.objectContaining({ art: 'wort', einstieg: 'vokabeln' })]));
   });
 
   it('zeigt gemeldete Fehler ohne Namen, bis sie erledigt sind', async () => {

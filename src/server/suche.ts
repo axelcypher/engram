@@ -32,6 +32,10 @@ export async function lies(db: Db, ids: string[], kontexte: number) {
     `select * from (select z.ziel, e.id, ${TEXT} as text, count(*) over (partition by z.ziel)::int as anzahl, row_number() over (partition by z.ziel order by e.id) as n
      from unnest($1::text[]) z(ziel) join eintrag e on e.daten->'teile' @> jsonb_build_array(jsonb_build_object('eintrag', z.ziel)) where not e.entfallen) x where n <= $2`, [ids, kontexte])).rows : [];
   const da = new Map(eintraege.map((e) => [e.id, e]));
+  // Beziehungen, Aufnahmen und Deklarationen, die seit dem ZIP hier geändert wurden, samt der Fassung des ZIPs
+  const uebrige = (await db.query<{ satz: string; id: string; daten: unknown; zip: unknown; streit: boolean }>(
+    `select b.satz, b.id, coalesce((select daten from beziehung x where b.satz = 'beziehung' and x.id = b.id), (select daten from medium x where b.satz = 'medium' and x.id = b.id), (select manifest->'fach' from fach x where b.satz = 'fach' and x.id = b.id)) as daten, b.daten as zip, b.streit
+     from basis b where b.satz <> 'eintrag' and b.id = any($1) order by b.id`, [ids])).rows;
   return {
     eintraege: ids.filter((id) => da.has(id)).map((id) => ({
       daten: da.get(id)!.daten,
@@ -40,20 +44,21 @@ export async function lies(db: Db, ids: string[], kontexte: number) {
       medien: medien.filter((m) => m.zu === id).map((m) => m.daten),
       kontexte: { anzahl: saetze.find((s) => s.ziel === id)?.anzahl ?? 0, beispiele: saetze.filter((s) => s.ziel === id).map(({ id: k, text }) => ({ id: k, text })) },
     })),
-    unbekannt: ids.filter((id) => !da.has(id)),
+    ...(uebrige.length ? { geaendert: uebrige.map(({ zip, streit, ...x }) => ({ ...x, zipFassung: zip, ...(streit ? { streit } : {}) })) } : {}),
+    unbekannt: ids.filter((id) => !da.has(id) && !uebrige.some((x) => x.id === id)),
   };
 }
 
 export async function faecher(db: Db) {
   const f = (await db.query<{ id: string; version: string; fassung: number; eingespielt: Date; manifest: Manifest; geaendert: number; strittig: string[] }>(
-    'select f.id, f.version, f.fassung, f.eingespielt, f.manifest, (select count(*)::int from basis b where b.fach = f.id) as geaendert, array(select b.id from basis b where b.fach = f.id and b.streit order by b.id) as strittig from fach f order by f.eingespielt, f.id')).rows;
+    'select f.id, f.version, f.fassung, f.eingespielt, f.manifest, (select count(*)::int from basis b where b.fach = f.id) as geaendert, array(select b.id from basis b where b.fach = f.id and b.streit order by b.id) as strittig from fach f order by f.angelegt, f.id')).rows;
   const zahlen = (await db.query<{ fach: string; satz: string; art: string; anzahl: number; entfallen: number; letzte: string }>(
     `select fach, satz, art, count(*)::int as anzahl, (count(*) filter (where weg))::int as entfallen, max(id collate "C") as letzte from (
        select fach, 'eintrag' as satz, art, id, entfallen as weg from eintrag
        union all select fach, 'beziehung', art, id, coalesce((daten->>'entfallen')::boolean, false) from beziehung
        union all select fach, 'medium', daten->>'art', id, coalesce((daten->>'entfallen')::boolean, false) from medium) x group by 1, 2, 3 order by 1, 2, 3`)).rows;
   return f.map(({ manifest, geaendert, ...x }) => ({
-    ...x, seitZipGeaendert: geaendert, saetze: zahlen.filter((z) => z.fach === x.id).map(({ fach: _, ...z }) => z), deklaration: { ...manifest.fach, lernregeln: undefined },
+    ...x, seitZipGeaendert: geaendert, saetze: zahlen.filter((z) => z.fach === x.id).map(({ fach: _, ...z }) => z), deklaration: manifest.fach,
   }));
 }
 

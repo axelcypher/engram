@@ -219,6 +219,89 @@ svg.bild {
   padding-left: 11px;
   border-left: 1px solid var(--kante);
 }
+.top .modulwahl {
+  position: relative;
+}
+.modulwahl .modul {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  font-weight: 500;
+}
+.modulwahl .modul:hover,
+.modulwahl .modul[aria-expanded="true"] {
+  color: var(--ink);
+}
+.modulwahl .modul svg {
+  transition: transform 0.15s;
+}
+.modulwahl .modul[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.module {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 5px);
+  left: 0;
+  width: 290px;
+  padding: 10px 6px 6px;
+  background: var(--surface);
+  border: 1px solid var(--kante);
+  border-radius: 12px;
+  box-shadow: 0 14px 36px #0000002e;
+  white-space: normal;
+}
+.module p {
+  margin: 0 12px 4px;
+  color: var(--mute);
+  font-size: 12.5px;
+}
+.module button,
+.module div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  text-align: left;
+  font-weight: 500;
+}
+.module button:hover {
+  background: var(--accweich);
+}
+.module button + *,
+.module div + * {
+  position: relative;
+}
+.module button + *::before,
+.module div + *::before {
+  content: "";
+  position: absolute;
+  inset: 0 12px auto;
+  border-top: 1px solid var(--line);
+}
+.module [aria-current] svg {
+  color: var(--acc);
+}
+.module em {
+  margin-left: 8px;
+  font-style: normal;
+  font-weight: 400;
+  color: var(--mute);
+}
+.module small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--mute);
+}
+.module .leer {
+  font-weight: 400;
+}
 .top .hell {
   margin-left: auto;
   display: flex;
@@ -1815,7 +1898,20 @@ hr.oben {
     display: none;
   }
   .top {
+    position: relative;
     padding: 0 14px 0 16px;
+  }
+  .top .modulwahl {
+    position: static;
+  }
+  .modulwahl .modul {
+    min-height: 44px;
+  }
+  .module {
+    top: calc(100% - 3px);
+    left: 10px;
+    right: 10px;
+    width: auto;
   }
   .nav {
     order: 3;

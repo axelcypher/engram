@@ -15,10 +15,15 @@ export class Importfehler extends Error {
   }
 }
 
+/** Kein Fehler, sondern Absicht: Die Transaktion einer Probe wird zurückgenommen, ihr Bericht bleibt. */
+export class Probe<T> extends Error { readonly bericht: T; constructor(b: T) { super('Probe'); this.bericht = b; } }
+
 export type Satzart = 'eintrag' | 'beziehung' | 'medium';
 export type Satz = Eintrag | Beziehung | Medium;
 export const LISTE = { eintrag: 'eintraege', beziehung: 'beziehungen', medium: 'medien' } as const satisfies Record<Satzart, keyof Paket>;
 export const SATZARTEN = Object.keys(LISTE) as Satzart[];
+/** Was sich ändern lässt: Sätze und die Deklaration des Fachs unter seiner Kennung. */
+export type Ort = Satzart | 'fach';
 
 /** Sortierte Schlüssel, weil jsonb die Reihenfolge nicht behält. Fehlend, `null` und `entfallen: false` sind dasselbe. */
 export const ordnung = (v: unknown): string =>
@@ -56,8 +61,8 @@ export function pruefeGanz(paket: Paket, bestand: { id: string; entfallen: boole
   }
 }
 
-export async function pruefeTon(ablage: Medienablage, medien: Medium[]): Promise<string[]> {
-  const fehlend = await ablage.fehlende([...new Set(medien.filter((m) => !m.entfallen).map((m) => m.sha256))]);
+export async function pruefeTon(ablage: Medienablage, medien: Medium[], dabei: ReadonlySet<string> = new Set()): Promise<string[]> {
+  const fehlend = await ablage.fehlende([...new Set(medien.filter((m) => !m.entfallen).map((m) => m.sha256))].filter((s) => !dabei.has(s)));
   return fehlend.length ? [`${fehlend.length} ${fehlend.length === 1 ? 'Tondatei fehlt' : 'Tondateien fehlen'} noch. Bitte zuerst den Ton hochladen.`] : [];
 }
 
