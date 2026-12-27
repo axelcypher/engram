@@ -4,7 +4,7 @@ import { zustand } from '../src/core/graph.ts';
 import { pruefePaket } from '../src/core/importpruefung.ts';
 import { Inhalt } from '../src/core/inhalt.ts';
 import { kartenId, Lernstand } from '../src/core/lernstand.ts';
-import { type Aufgabe, faellige, type Lage, mengen, naechsteAufgabe, paarbar, plane, wartende } from '../src/core/sitzung.ts';
+import { type Aufgabe, faellige, type Lage, mehrNeues, mengen, naechsteAufgabe, paarbar, plane, wartende } from '../src/core/sitzung.ts';
 import { bestand } from '../src/core/statistik.ts';
 import { tagPlus } from '../src/core/tag.ts';
 import { heute, teileBereiche } from '../src/core/tagesziel.ts';
@@ -124,7 +124,21 @@ describe('Zeit der Lernbereiche', () => {
   it('gibt dem Hauptbereich den Rest und kürzt die kleinen anteilig', () => {
     expect(m(teileBereiche(20, 100, b(9)))).toEqual({ n0: 4, n1: 4, n2: 2, v: 10 });
     expect(m(teileBereiche(14, 70, b(9)))).toEqual({ n0: 2.8, n1: 2.8, n2: 1.4, v: 7 });
-    expect(m(teileBereiche(14, 70, b(1)))).toEqual({ n0: 1, n1: 1, n2: 1, v: 11 });
+    expect(m(teileBereiche(14, 70, b(1)))).toEqual({ n0: 4, n1: 4, n2: 2, v: 11 });
+  });
+  it('lässt Fälliges nicht liegen, nur weil die Schätzung klein war', () => {
+    l.bewerte(tag(-9), W, V, 4);
+    l.bewerte(tag(-8), W, K, 3);
+    const { minuten, fragen } = teileBereiche(20, 100, b(0.05)).get('n0')!;
+    expect(naechsteAufgabe(lage('kanji', T, { minuten, fragen }))).toMatchObject({ faehigkeit: K });
+  });
+  it('führt in einem Bereich mit nur einer Art so viel ein wie eingestellt und bietet „mehr lernen“ nur an, wenn etwas kommt', () => {
+    const alle = mit.reihe.filter((e) => e.art === 'phrase').length;
+    l.schreibe(T, 'setze', { bereich: 'fach', id: 'ja', feld: 'phrasen.neueEintraege', wert: 50 });
+    expect(plane(lage('phrasen', T)).neu).toHaveLength(alle);
+    expect(mehrNeues(lage('phrasen', T))).toBe(true);
+    lerne('phrasen', T, { minuten: 60 });
+    expect(mehrNeues(lage('phrasen', T))).toBe(false);
   });
   it('lässt pausierte aus und teilt die Fragen wie die Zeit', () => {
     expect(m(teileBereiche(20, 100, b(9, { pausiert: true })))).toEqual({ n1: 4, n2: 2, v: 14 });

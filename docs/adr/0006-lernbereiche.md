@@ -8,5 +8,5 @@ Ein Fach lässt sich in Lernbereiche teilen, jeder mit eigenem Einstieg. Die Dek
 
 - Im Protokoll steht nur beim Wunsch nach mehr ein Bereich. Alles andere ergibt sich aus Art und Fähigkeit, auch für schon Gelerntes. Bereiche lassen sich deshalb jederzeit ändern.
 - Gedächtnisstand und „gekonnt“ gelten für das ganze Fach. Was in einem Bereich sitzt, öffnet Fähigkeiten in einem anderen.
-- Zeiten und Mengen zählen je Bereich. Einstellungen heißen `<bereich>.<feld>`, die Mengen des Hauptbereichs behalten die Namen des Fachs, damit frühere Einstellungen weiter gelten.
+- Zeiten und Mengen zählen je Bereich. Einstellungen heißen `<bereich>.<feld>`, die Mengen des Hauptbereichs behalten die Namen des Fachs, damit frühere Einstellungen weiter gelten. Wird ein anderer Bereich zum Hauptbereich, gelten sie dort.
 - Einen gemischten Einstieg gibt es nur bei Fächern ohne Bereiche.

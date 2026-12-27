@@ -56,7 +56,7 @@ export function Abschluss({ lager, heim, lernen, zumEintrag }: { lager: Lager; z
       <h1>{plan.aufgaben > 0 ? 'Bisher heute' : !uebrig ? 'Für heute fertig' : plan.grenze === 'fragen' ? 'Genug Fragen für heute' : 'Zeitziel erreicht'}</h1>
       {uebrig && <p class="leiste">{uebrig}</p>}
       <div class="zahlen">
-        <p><b>{richtig}</b> <span>von {erste.size} richtig beantwortet</span></p>
+        <p><b>{richtig}</b> <span>von {erste.size} beim ersten Versuch richtig</span></p>
         <p><b>{neu.length}</b> <span>neu gelernt</span></p>
         <p><b>{minuten}</b> Min. gelernt</p>
       </div>

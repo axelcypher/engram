@@ -207,6 +207,7 @@ svg.bild {
   white-space: nowrap;
 }
 .top .marke {
+  flex: none;
   color: var(--acc);
 }
 .top .name {
@@ -720,8 +721,7 @@ h2 {
 .plan .p-paar h2 svg {
   color: var(--v4);
 }
-.plan section > .aufteilung,
-.plan section > .paarzeile {
+.plan section > .aufteilung {
   color: var(--mute);
 }
 .aufteilung {
@@ -779,19 +779,6 @@ h2 {
 .wort2 {
   color: var(--mute);
   font-size: 12.5px;
-}
-.paarzeile {
-  margin: 6px 0 0 38px;
-  color: var(--mute);
-  font-size: 13px;
-}
-.paarzeile [lang] {
-  font-size: 15px;
-  font-weight: 600;
-}
-.paarzeile svg {
-  vertical-align: -3px;
-  margin: 0 8px 0 2px;
 }
 .schalter {
   display: flex;
@@ -2271,4 +2258,12 @@ hr.oben {
 }
 .stat > .bwahl {
   margin: 18px 0 8px;
+}
+@container (max-width: 560px) {
+  .faecher > span {
+    display: none;
+  }
+}
+.lzahl .link {
+  white-space: nowrap;
 }

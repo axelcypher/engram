@@ -54,11 +54,12 @@ function Lernziel({ lager }: { lager: Lager }) {
       // Was heute mit „mehr lernen“ dazukam, gilt nur heute
       return `zurzeit von selbst ${(was === 'eintraege') === ein ? n - mehr : n}`;
     };
+    const zeithilfe = (gilt: number, ziel: number) => (gilt && gilt < Math.round(ziel) ? `zurzeit nur ${gilt}: Die Hälfte der Zeit bleibt für „${lager.bereiche(fach).find((x) => x.haupt)!.name}“` : `zurzeit ${gilt || 0}`);
     const f = vonSelbst('faehigkeiten'), minuten = b ? !b.haupt : aktiv.length > 1 && fach !== hauptfach;
     return <>
       {ein && <Zahl name="Neue Einträge am Tag" hilfe={vonSelbst('eintraege') ?? 'leer: passt sich der Warteliste an'} leer="von selbst" wert={wert('neueEintraege')} von={0} bis={50} setze={(n) => setze('fach', fach, feld('neueEintraege'), n)} />}
       <Zahl name={ein ? 'Neue Richtungen am Tag' : 'Neues am Tag'} hilfe={ein ? `erstmals selbst antworten, zum Beispiel in der Fremdsprache${f ? `, ${f}` : ''}` : (f ?? 'leer: passt sich der Warteliste an')} leer="von selbst" wert={wert('neueFaehigkeiten')} von={0} bis={50} setze={(n) => setze('fach', fach, feld('neueFaehigkeiten'), n)} />
-      {minuten && <Zahl name="Höchstens Minuten am Tag" hilfe={b ? `zurzeit ${Math.round(lager.zeitziel(fach, b.id))}` : undefined} leer="von selbst" wert={wert('minuten')} von={1} bis={120} setze={(n) => setze('fach', fach, feld('minuten'), n)} />}
+      {minuten && <Zahl name="Höchstens Minuten am Tag" hilfe={b ? zeithilfe(Math.round(lager.zeitziel(fach, b.id)), wert('minuten') ?? b.minuten ?? l.inhalt.start.minutenBereich) : undefined} leer="von selbst" wert={wert('minuten')} von={1} bis={120} setze={(n) => setze('fach', fach, feld('minuten'), n)} />}
       {(b || aktiv.length > 1) && <label><span>Pausieren<small>{b ? 'kommt nicht dran, bis du es fortsetzt' : 'zählt nicht zur Tageszeit'}</small></span><input type="checkbox" checked={!!lager.fachwert<boolean>(fach, feld('pausiert'))} onChange={(e) => setze('fach', fach, feld('pausiert'), e.currentTarget.checked)} /></label>}
     </>;
   };

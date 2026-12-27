@@ -99,7 +99,7 @@ export function Statistik({ lager, zumEintrag: oeffneEintrag, einstellungen: zuE
           <section>
             <h2>Die nächsten 14 Tage</h2>
             {summe > 0 ? <Tagessaeulen name="Wiederholungen je Tag" tage={v.tage} rueckstand={v.rueckstand} einheit={['Wiederholung', 'Wiederholungen']} ruhe={<><b>{zahl(summe)}</b> {mehrzahl(summe, ['Wiederholung', 'Wiederholungen'])} <span>aus dem, was du bisher gelernt hast{v.rueckstand > 0 && `, davon ${zahl(v.rueckstand)} von früheren Tagen`}</span></>} /> : <p class="satzung">In den nächsten 14 Tagen steht noch keine Wiederholung an.</p>}
-            {summe > 0 && <p class="satzung">{pausiert ? b0 ? 'Sobald du hier fortsetzt, brauchst' : 'Sobald du das Fach fortsetzt, brauchst' : 'In den nächsten 7 Tagen brauchst'} du dafür etwa {minutenText(v.minuten)} am Tag{pausiert ? '.' : `, dazu kommt Neues. Dein Ziel: ${zahl(ziel)} Minuten.`} {r?.was === 'mehr' ? <>Wenn du magst, ist noch Platz für mehr Neues. {menge}</> : r && !r.schwach.length ? <>Mit weniger Neuem wird es leichter. {menge}</> : ''}</p>}
+            {summe > 0 && <p class="satzung">{pausiert ? b0 ? 'Sobald du hier fortsetzt, brauchst' : 'Sobald du das Fach fortsetzt, brauchst' : 'In den nächsten 7 Tagen brauchst'} du dafür {v.minuten < 1 ? '' : 'etwa '}{minutenText(v.minuten)} am Tag{pausiert ? '.' : `, dazu kommt Neues. Dein Ziel: ${zahl(ziel)} Minuten.`} {r?.was === 'mehr' ? <>Wenn du magst, ist noch Platz für mehr Neues. {menge}</> : r && !r.schwach.length ? <>Mit weniger Neuem wird es leichter. {menge}</> : ''}</p>}
           </section>
           <section>
             <h2>Bestand</h2>
@@ -108,7 +108,7 @@ export function Statistik({ lager, zumEintrag: oeffneEintrag, einstellungen: zuE
               : <p class="dlies"><span class="dlegende"><span class="wann">Heute</span>{([['kennengelernt', letzter.eingefuehrt], ['sitzen', letzter.gekonnt], ['davon gefestigt', letzter.gefestigt]] as const).map(([name, n], j) => <span key={name}><i class={`d${j + 1}`} /><b>{zahl(n)}</b> {name}</span>)}</span></p>}
             <p class="satzung">„Sitzen“ heißt, du hast es schon einmal etwa {gekonntAb} Tage lang behalten, „gefestigt“ hält zurzeit mindestens {festAb}. {letzter.eingefuehrt >= b.gesamt ? `Alle ${zahl(b.gesamt)} ${d.einheit[1]} hast du kennengelernt.` : b.tage < 7 ? `Insgesamt sind es ${zahl(b.gesamt)} ${d.einheit[1]}. Nach einer Woche steht hier, wie schnell du vorankommst.` : <>
               {b.tempo > 0 ? `${b.tage < ZEITRAUM ? 'Bisher' : `In den letzten ${ZEITRAUM} Tagen`} kamen im Schnitt ${zahl(b.tempo, 1)} neue ${d.einheit[1]} am Tag dazu.` : `In den letzten ${ZEITRAUM} Tagen kam nichts Neues dazu.`}
-              {b.durch && (tageZwischen(lerntag, b.durch) > 3650 ? ` So dauert es länger als zehn Jahre, bis du alle ${zahl(b.gesamt)} kennst.` : ` So kennst du alle ${zahl(b.gesamt)} etwa ${tageZwischen(lerntag, b.durch) < 45 ? `am ${datum(b.durch, { day: 'numeric', month: 'long' })}` : `im ${datum(b.durch, { month: 'long', year: 'numeric' })}`}.`)}
+              {b.durch && (b0 || !lager.bereiche().length) && (tageZwischen(lerntag, b.durch) > 3650 ? ` So dauert es länger als zehn Jahre, bis du alle ${zahl(b.gesamt)} kennst.` : ` So kennst du alle ${zahl(b.gesamt)} etwa ${tageZwischen(lerntag, b.durch) < 45 ? `am ${datum(b.durch, { day: 'numeric', month: 'long' })}` : `im ${datum(b.durch, { month: 'long', year: 'numeric' })}`}.`)}
             </>}</p>
           </section>
         </div>

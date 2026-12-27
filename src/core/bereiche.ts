@@ -36,7 +36,8 @@ const inhaltIn = (inhalt: Inhalt, b: BereichDeklaration): Inhalt => merke(inhalt
   return Object.assign(Object.create(inhalt) as Inhalt, {
     bereich: b,
     start: startwerte(inhalt.start, b),
-    regeln: { ...inhalt.regeln, faehigkeiten: inhalt.regeln.faehigkeiten.filter((r) => b.umfasst.some((u) => u.art === r.art && u.faehigkeiten.includes(r.faehigkeit))) },
+    // Die Obergrenze je Art hält sie im Gemisch zurück. Steht eine Art für sich, gilt die Menge des Bereichs.
+    regeln: { ...inhalt.regeln, hoechstensNeu: new Set(b.umfasst.map((u) => u.art)).size > 1 ? inhalt.regeln.hoechstensNeu : undefined, faehigkeiten: inhalt.regeln.faehigkeiten.filter((r) => b.umfasst.some((u) => u.art === r.art && u.faehigkeiten.includes(r.faehigkeit))) },
     reihe: inhalt.reihe.filter((e) => faehigkeiten(e).length > 0),
     faehigkeiten,
     regel: ((e, f) => (inhalt.bereichVon(e, f) === b.id ? inhalt.regel(e, f) : undefined)) as Inhalt['regel'],

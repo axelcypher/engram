@@ -1,5 +1,6 @@
 import { unzipSync } from 'fflate';
 import type { Beziehung, Eintrag, FachDeklaration, Manifest, Medium, Paket } from '../core/types.ts';
+import { pruefeBereiche } from '../core/importpruefung.ts';
 import { gleich, Importfehler, LISTE, liesPaket, mitSchemafehlern, nacheinander, type Ort, Probe, pruefeGanz, pruefeTon, SATZARTEN, type Satz, schreibe, sperre } from './bestand.ts';
 import { type Db, transaktion } from './db.ts';
 import type { Medienablage } from './medien.ts';
@@ -117,6 +118,14 @@ export function fuehreZusammen(basis: Satz | null, server: Satz, zip: Satz | und
   return { satz: wert as Satz, streit };
 }
 
+/** Einzeln zusammengeführt können Lernbereiche sich widersprechen. Dann gilt eine Fassung ganz: die des Servers, wenn sie zu den Arten passt. */
+function ganzeBereiche(g: { satz: Satz; streit: boolean }, server: FachDeklaration['bereiche'], zip: FachDeklaration['bereiche']): { satz: Satz; streit: boolean } {
+  const fach = g.satz as unknown as FachDeklaration, passt = (bereiche: FachDeklaration['bereiche']) => !bereiche || !pruefeBereiche({ ...fach, bereiche }).length;
+  if (passt(fach.bereiche)) return g;
+  const ganz = [server, zip].find((b) => b && passt(b));
+  return ganz ? { satz: { ...fach, bereiche: ganz } as unknown as Satz, streit: true } : g;
+}
+
 export interface Umstaende {
   probe?: boolean;
   /** Aufnahmen, die bei einer Probe mitkämen, aber nicht abgelegt sind. */
@@ -153,7 +162,8 @@ export const spieleEin = (db: Db, ablage: Medienablage, zip: Paket, { probe = fa
   }
   const eigene = basis.find((b) => b.satz === 'fach' && b.id === fach.id);
   if (eigene && bestand) {
-    const { satz, streit } = fuehreZusammen(eigene.daten, bestand.manifest.fach as unknown as Satz, fach as unknown as Satz, true);
+    const server = bestand.manifest.fach, gemischt = fuehreZusammen(eigene.daten, server as unknown as Satz, fach as unknown as Satz, true);
+    const { satz, streit } = ganzeBereiche(gemischt, server.bereiche, fach.bereiche);
     if (streit) behalten.push(fach.id);
     if (gleich(satz, fach)) await v.query("delete from basis where satz = 'fach' and id = $1", [fach.id]);
     else await v.query("update basis set daten = $2, streit = streit or $3 where satz = 'fach' and id = $1", [fach.id, fach, streit]);

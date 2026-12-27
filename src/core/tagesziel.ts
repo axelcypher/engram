@@ -104,26 +104,29 @@ export interface Fachziel {
   pausiert?: boolean;
 }
 
-/** Teilt das Tagesziel auf: Nebenfächer bekommen höchstens ihr Ziel, das Hauptfach den Rest, mindestens die Hälfte. */
+/**
+ * Teilt das Tagesziel auf: Nebenfächer dürfen bis zu ihrem Ziel gehen, das Hauptfach bekommt den Rest, mindestens die
+ * Hälfte. Die Schätzung sagt nur, was übrig bleibt: Nach Fehlern dauert es länger, und Fälliges soll nicht wegfallen.
+ */
 export function teileAuf(tagesziel: number, fragen: number, hauptfach: string, faecher: Fachziel[], hauptMindestens = 0.5): Map<string, { minuten: number; fragen: number }> {
   const aktiv = faecher.filter((f) => !f.pausiert), aus = new Map<string, number>();
   let neben = 0;
-  for (const f of aktiv) if (f.fach !== hauptfach) { const m = Math.min(f.ziel, f.geschaetzt); aus.set(f.fach, m); neben += m; }
+  for (const f of aktiv) if (f.fach !== hauptfach) { aus.set(f.fach, f.ziel); neben += Math.min(f.ziel, f.geschaetzt); }
   if (aktiv.some((f) => f.fach === hauptfach)) aus.set(hauptfach, Math.max(tagesziel - neben, tagesziel * hauptMindestens));
-  const summe = [...aus.values()].reduce((a, b) => a + b, 0) || 1;
-  return new Map([...aus].map(([f, m]) => [f, { minuten: m, fragen: Math.round((fragen * m) / summe) }]));
+  return new Map([...aus].map(([f, m]) => [f, { minuten: m, fragen: Math.round((fragen * m) / (tagesziel || 1)) }]));
 }
 
 export interface Bereichsziel extends Omit<Fachziel, 'fach'> { bereich: string; haupt?: boolean }
 
 /**
- * Teilt die Zeit eines Fachs auf seine Lernbereiche: Die kleinen bekommen höchstens ihr Ziel, zusammen höchstens die
- * Hälfte, der Hauptbereich den Rest. Steht in einem weniger an als geschätzt, bekommt seine Zeit kein anderer.
+ * Teilt die Zeit eines Fachs auf seine Lernbereiche: Die kleinen dürfen bis zu ihrem Ziel gehen, zusammen höchstens die
+ * Hälfte. Der Hauptbereich bekommt, was nach der Schätzung für die kleinen übrig bleibt.
  */
 export function teileBereiche(minuten: number, fragen: number, bereiche: Bereichsziel[], hauptMindestens = 0.5): Map<string, { minuten: number; fragen: number }> {
-  const aktiv = bereiche.filter((b) => !b.pausiert), klein = aktiv.filter((b) => !b.haupt).map((b) => ({ b, m: Math.min(b.ziel, b.geschaetzt) }));
-  const summe = klein.reduce((n, x) => n + x.m, 0), platz = minuten * (1 - hauptMindestens), kuerze = summe > platz ? platz / summe : 1;
-  const teile = [...klein.map((x): [string, number] => [x.b.bereich, x.m * kuerze]), ...aktiv.filter((b) => b.haupt).map((b): [string, number] => [b.bereich, minuten - summe * kuerze])];
+  const aktiv = bereiche.filter((b) => !b.pausiert), klein = aktiv.filter((b) => !b.haupt);
+  const summe = klein.reduce((n, b) => n + Math.min(b.ziel, b.geschaetzt), 0), platz = minuten * (1 - hauptMindestens), kuerze = summe > platz ? platz / summe : 1;
+  const gebraucht = klein.reduce((n, b) => n + Math.min(b.ziel * kuerze, b.geschaetzt), 0);
+  const teile = [...klein.map((b): [string, number] => [b.bereich, b.ziel * kuerze]), ...aktiv.filter((b) => b.haupt).map((b): [string, number] => [b.bereich, Math.max(minuten - gebraucht, minuten * hauptMindestens)])];
   return new Map(teile.map(([id, m]) => [id, { minuten: m, fragen: minuten ? Math.round((fragen * m) / minuten) : 0 }]));
 }
 

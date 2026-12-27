@@ -159,10 +159,17 @@ export function neueEintraege({ inhalt, stand, lerntag }: Pick<Lage, 'inhalt' | 
   return aus;
 }
 
+/** Heute eingeführt. Was schon bekannt war, zählt nicht: Es verbraucht nichts von der Tagesmenge. */
+function heuteEingefuehrt({ inhalt, stand, lerntag }: Lage): { alle: Eintrag[]; neu: Eintrag[] } {
+  const gewusst = new Set(stand.tag(lerntag).schritte.flatMap((x) => (x.typ === 'antwort' && x.daten.modus === 'pruefung' && x.daten.ergebnis === 'richtig' ? [x.daten.eintrag] : [])));
+  const alle = [...stand.eingefuehrt].filter(([, t]) => t === lerntag).map(([id]) => inhalt.eintrag(id)).filter((e): e is Eintrag => !!e && !!inhalt.regel(e, inhalt.leitend(e)));
+  return { alle, neu: alle.filter((e) => !gewusst.has(e.id)) };
+}
+
 /** Gibt es noch Neues, das „mehr lernen“ bringen könnte? */
 export function mehrNeues(l: Lage): boolean {
   const { inhalt, stand, lerntag } = l;
-  if (neueEintraege(l, 1, []).length) return true;
+  if (neueEintraege(l, 1, heuteEingefuehrt(l).neu).length) return true;
   if (fuehrtEin(inhalt)) return false;
   const f = faeden(inhalt, stand.tag(lerntag).schritte);
   return wartende(l).some((w) => stand.gekonnt.get(w.eintrag.id)!.tag < lerntag && !f.has(kartenId(w.eintrag.id, w.faehigkeit)));
@@ -249,10 +256,7 @@ export function plane(l: Lage): Plan {
   }
 
   const warten = wartende(l), menge = mengen(l, warten.length);
-  const eingefuehrtHeute = [...stand.eingefuehrt].filter(([, t]) => t === lerntag).map(([id]) => inhalt.eintrag(id)).filter((e): e is Eintrag => !!e && !!inhalt.regel(e, inhalt.leitend(e)));
-  // Was schon bekannt war, verbraucht nichts von der Tagesmenge.
-  const gewusst = new Set(tag.schritte.flatMap((x) => (x.typ === 'antwort' && x.daten.modus === 'pruefung' && x.daten.ergebnis === 'richtig' ? [x.daten.eintrag] : [])));
-  const heuteNeu = eingefuehrtHeute.filter((e) => !gewusst.has(e.id));
+  const { alle: eingefuehrtHeute, neu: heuteNeu } = heuteEingefuehrt(l);
   const heuteOffen = [...f.values()].filter((x) => {
     const e = inhalt.eintrag(x.eintrag)!, k = stand.karten.get(kartenId(x.eintrag, x.faehigkeit));
     return x.faehigkeit !== inhalt.leitend(e) && (!k || (k.bewertungen === 1 && k.letzter === lerntag));

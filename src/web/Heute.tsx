@@ -4,7 +4,7 @@ import { bereichsfeld } from '../core/bereiche.ts';
 import { ZUSTAENDE, type Zustand, zustand } from '../core/graph.ts';
 import { kranz } from '../core/kranz.ts';
 import { gezaehlteDauer, kartenId } from '../core/lernstand.ts';
-import { fuehrtEin, type Lage, mehrNeues, neueEintraege, wartende } from '../core/sitzung.ts';
+import { fuehrtEin, type Lage, mehrNeues, wartende } from '../core/sitzung.ts';
 import { tagPlus } from '../core/tag.ts';
 import { heute, type Rest } from '../core/tagesziel.ts';
 import type { BereichDeklaration, Eintrag } from '../core/types.ts';
@@ -44,7 +44,7 @@ function Stand({ l }: { l: Lage }) {
     }
     return { je, klassen };
   }, [inhalt, stand, stand.tag(lerntag).schritte.length]);
-  const woche = Array.from({ length: 7 }, (_, i) => tagPlus(lerntag, i - 6)).map((t) => ({ t, m: minutenAm(l, t) })), hoch = Math.max(l.minuten, ...woche.map((w) => w.m)), summe = Math.round(woche.reduce((n, w) => n + w.m, 0));
+  const woche = Array.from({ length: 7 }, (_, i) => tagPlus(lerntag, i - 6)).map((t) => ({ t, m: minutenAm(l, t) })), hoch = Math.max(l.minuten, ...woche.map((w) => w.m)), gesamt = woche.reduce((n, w) => n + w.m, 0), summe = gesamt ? Math.max(1, Math.round(gesamt)) : 0;
   const namen = Object.entries(d.klassen ?? { 'a-wort': d.einheit[1] }).filter(([k]) => klassen.has(k));
   return (
     <aside class="neben2" aria-label="Stand">
@@ -99,12 +99,9 @@ const erstart = (l: Lage, i: number) => (!i && !fuehrtEin(l.inhalt) ? 'neu' : i 
 /** Wie die Einträge heißen, in einem Lernbereich mit eigenem Namen so wie dort. */
 const einheitIn = (l: Lage): [string, string] => l.inhalt.bereich?.einheit ?? darstellungFuer(l.inhalt.fach.id).einheit;
 
-/** Was heute drankommt, Abschnitt für Abschnitt. */
+/** Was heute drankommt, Abschnitt für Abschnitt. Nur Neues steht mit Namen da, alles andere wird ja noch abgefragt. */
 function Tagesplan({ l, p }: { l: Lage; p: Rest }) {
   const { inhalt, stand, lerntag } = l, d = darstellungFuer(inhalt.fach.id), einheit = einheitIn(l), { neu, erst, wieder, jeRichtung, zuTun, mit, bogen } = gliedere(l, p);
-  const woerter = (liste: Eintrag[]) => (
-    <ul class="woerter">{liste.map((e) => { const k = d.kurz(e.id, l); return <li key={e.id}><Knotenbild klasse={k.klasse} teile={kranz(inhalt, stand, e)} z={zustand(inhalt, stand, e, lerntag)} g={32} /><p><span class="wort1" lang={k.lang}>{k.titel}{k.neben && <small>{k.neben}</small>}</span><span class="wort2">{k.text}</span></p></li>; })}</ul>
-  );
   /** Zahl neben der Überschrift: Alle zusammen ergeben die Aufgaben von oben. */
   const zahl = (n: number, wofuer: string) => <span class="zahlchen">{n} {mehrzahl(n, ['Aufgabe', 'Aufgaben'])}<span class="breit"> für {wofuer}</span></span>;
   /** Vor jedem Abschnitt derselbe Ring in klein, mit nur seinem Stück: So erklärt sich der große. */
@@ -112,9 +109,11 @@ function Tagesplan({ l, p }: { l: Lage; p: Rest }) {
   return (
     <div class="plan">
       {wieder > 0 && <section class="p-wieder"><h2>{stueck('wieder', 'wiederholen')}Wiederholen{zahl(zuTun, `${wieder} ${mehrzahl(wieder, einheit)}`)}</h2><ul class="aufteilung">{[...jeRichtung].map(([f, z]) => <li key={f}><b>{z}</b> {d.faehigkeiten[f] ?? f}</li>)}</ul></section>}
-      {neu.length > 0 && <section class="p-neu"><h2>{stueck('neu', 'neu')}Neu lernen{zahl(mit(neu), `${neu.length} ${mehrzahl(neu.length, einheit)}`)}</h2>{woerter(neu)}</section>}
-      {[...erst].map(([f, liste], i) => <section key={f} class={`p-${erstart(l, i)}`}><h2>{stueck(erstart(l, i), i % 2 ? 'stift' : 'richtung')}{d.erstmals[f] ?? 'Neue Richtung üben'}{zahl(mit(liste, f), `${liste.length} ${mehrzahl(liste.length, einheit)}`)}</h2>{woerter(liste)}</section>)}
-      {p.paare.length > 0 && <section class="p-paar"><h2>{stueck('paar', 'paar')}Hast du verwechselt{zahl(p.je.paare, `${p.paare.length} ${mehrzahl(p.paare.length, ['Paar', 'Paare'])}`)}</h2>{p.paare.map((x) => { const [a, b] = [d.kurz(x.a, l), d.kurz(x.b, l)]; return <p key={x.schluessel} class="paarzeile"><span lang={a.lang}>{a.titel}</span> {a.text}<span class="zusammen"><Bildchen n="richtung" g={16} /><span lang={b.lang}>{b.titel}</span></span> {b.text}</p>; })}</section>}
+      {neu.length > 0 && <section class="p-neu"><h2>{stueck('neu', 'neu')}Neu lernen{zahl(mit(neu), `${neu.length} ${mehrzahl(neu.length, einheit)}`)}</h2>
+        <ul class="woerter">{neu.map((e) => { const k = d.kurz(e.id, l); return <li key={e.id}><Knotenbild klasse={k.klasse} teile={kranz(inhalt, stand, e)} z={zustand(inhalt, stand, e, lerntag)} g={32} /><p><span class="wort1" lang={k.lang}>{k.titel}{k.neben && <small>{k.neben}</small>}</span><span class="wort2">{k.text}</span></p></li>; })}</ul>
+      </section>}
+      {[...erst].map(([f, liste], i) => <section key={f} class={`p-${erstart(l, i)}`}><h2>{stueck(erstart(l, i), i % 2 ? 'stift' : 'richtung')}{d.erstmals[f] ?? 'Neue Richtung üben'}{zahl(mit(liste, f), `${liste.length} ${mehrzahl(liste.length, einheit)}`)}</h2></section>)}
+      {p.paare.length > 0 && <section class="p-paar"><h2>{stueck('paar', 'paar')}Hast du verwechselt{zahl(p.je.paare, `${p.paare.length} ${mehrzahl(p.paare.length, ['Paar', 'Paare'])}`)}</h2></section>}
     </div>
   );
 }
@@ -139,7 +138,7 @@ const Schaltleiste = ({ lager }: { lager: Lager }) => (
 /** Alle Lernmodule mit ihrer Restzeit. */
 function Faecher({ lager }: { lager: Lager }) {
   if (lager.aktive.length < 2) return null;
-  const je = lager.aktive.map((f) => { const x = lager.rest(f.id); return { f, pausiert: !!lager.fachwert<boolean>(f.id, 'pausiert'), minuten: x.aufgaben ? Math.max(1, Math.round(x.minuten)) : 0 }; });
+  const je = lager.aktive.map((f) => { const x = lager.rest(f.id); return { f, pausiert: lager.ruht(f.id), minuten: x.aufgaben ? Math.max(1, Math.round(x.minuten)) : 0 }; });
   return (
     <div class="faecher" role="group" aria-label="Fach">
       {je.map(({ f, pausiert, minuten: m }) => <button key={f.id} type="button" aria-pressed={f.id === lager.fach} onClick={() => lager.waehle(f.id)}>{modulname(f)}<small>{pausiert ? 'pausiert' : m ? `${m} Min.` : 'erledigt'}</small></button>)}
@@ -153,7 +152,11 @@ function Bereich({ lager, b, lernen, abschluss }: { lager: Lager; b: BereichDekl
   const [auf, setAuf] = useState(false);
   const l = lager.lage(lager.fach, b.id), { inhalt, stand, lerntag } = l, p = heute(l), n = p.aufgaben, pausiert = !!lager.bereichswert<boolean>(lager.fach, b, 'pausiert');
   const { bogen, neu, erst, zuTun } = gliedere(l, p), getan = stand.tag(lerntag).schritte.length, minuten = Math.max(1, Math.round(p.minuten)), uebrig = nichtMehrHeute(p);
-  const setze = (wert: boolean) => { setAuf(false); void lager.schreibe('setze', { bereich: 'fach', id: lager.fach, feld: bereichsfeld(b, 'pausiert'), wert }); };
+  const kasten = useRef<HTMLElement>(null);
+  const setze = (wert: boolean) => { setAuf(false); umgestellt.current = true; void lager.schreibe('setze', { bereich: 'fach', id: lager.fach, feld: bereichsfeld(b, 'pausiert'), wert }); };
+  // Der gedrückte Knopf verschwindet, der Fokus geht an seinen Nachfolger
+  const umgestellt = useRef(false);
+  useEffect(() => { if (umgestellt.current) fokussiere(kasten.current?.querySelector<HTMLElement>('.kn, .go, .bmehr button') ?? null); umgestellt.current = false; }, [pausiert]);
   const los = (f: () => void) => () => { lager.waehleBereich(b.id); f(); };
   const mehr = los(() => { void lager.schreibe('mehr', { fach: lager.fach, bereich: b.id }); lernen(); });
   const richtungen = [...erst.values()].reduce((x, liste) => x + liste.length, 0), warten = wartende(l).length, dazu = mehrNeues(l);
@@ -166,8 +169,8 @@ function Bereich({ lager, b, lernen, abschluss }: { lager: Lager; b: BereichDekl
     : uebrig ? `Zeitziel erreicht. ${uebrig}` : getan ? 'Für heute erledigt.' : warten && !dazu ? 'Heute noch nichts. Morgen kommt hier Neues dazu.' : 'Heute steht nichts an.';
   const wer = `b-${b.id}`;
   return (
-    <section class={`bereich${pausiert ? ' ruht' : ''}`} aria-labelledby={wer}>
-      <Tagring bogen={n > 0 && !pausiert ? bogen : []} anteil={getan && !pausiert ? 1 : 0} g={68}>{pausiert ? <Bildchen n="pause" g={18} /> : n > 0 ? <><b>{minuten}</b>Min.</> : getan ? <Bildchen n="haken" g={24} /> : <b>–</b>}</Tagring>
+    <section ref={kasten} class={`bereich${pausiert ? ' ruht' : ''}`} aria-labelledby={wer}>
+      <Tagring bogen={n > 0 && !pausiert ? bogen : []} anteil={getan && !pausiert ? 1 : 0} g={68}>{pausiert ? <Bildchen n="pause" g={16} /> : n > 0 ? <><b>{minuten}</b>Min.</> : getan ? <Bildchen n="haken" g={20} /> : <b>–</b>}</Tagring>
       <div class="bwas">
         <h2 id={wer}>{b.name}</h2>
         {text ? <p class="satzung">{text}</p> : (
@@ -203,7 +206,7 @@ const bereichVonLeitend = ({ inhalt }: Lage, e: Eintrag) => inhalt.bereichVon(e,
 
 /** Ein Fach mit Lernbereichen: Jeder hat seinen eigenen Knopf, einen für alles zusammen gibt es nicht. */
 function Bereiche({ lager, ueben, lernen, abschluss }: { lager: Lager; ueben: () => void; lernen: () => void; abschluss: () => void }) {
-  const l = lager.lage(), { stand, lerntag } = l, { aufgaben: n, minuten } = lager.rest(), begonnen = stand.tag(lerntag).schritte.length > 0, m = Math.max(1, Math.round(minuten)), gelernt = Math.round(minutenAm(l, lerntag));
+  const l = lager.lage(), { stand, lerntag } = l, { aufgaben: n, minuten } = lager.rest(), alleRuhen = lager.ruht(), eineRuht = lager.bereiche().some((b) => lager.bereichswert<boolean>(lager.fach, b, 'pausiert')), begonnen = stand.tag(lerntag).schritte.length > 0, m = Math.max(1, Math.round(minuten)), gelernt = Math.round(minutenAm(l, lerntag));
   return (
     <div class="seite heute">
       <div>
@@ -211,7 +214,7 @@ function Bereiche({ lager, ueben, lernen, abschluss }: { lager: Lager; ueben: ()
           <p class="datum">{alsDatum(lerntag).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
           <h1>Heute</h1>
           {!lager.online && <p class="leiste ohnenetz">Keine Verbindung. Du kannst trotzdem lernen, übertragen wird später.</p>}
-          <p class="leiste">{n ? `${begonnen ? 'Noch ' : ''}${n} ${mehrzahl(n, ['Aufgabe', 'Aufgaben'])}, etwa ${m} ${mehrzahl(m, ['Minute', 'Minuten'])}.` : begonnen ? 'Alles erledigt. Morgen geht es weiter.' : 'Heute steht nichts an.'}{gelernt > 0 && ` Gelernt hast du heute ${gelernt} ${mehrzahl(gelernt, ['Minute', 'Minuten'])}.`}</p>
+          <p class="leiste">{n ? `${begonnen ? 'Noch etwa' : 'Etwa'} ${m} ${mehrzahl(m, ['Minute', 'Minuten'])}.` : alleRuhen ? 'Alle Bereiche sind pausiert, es wird nichts eingeplant.' : eineRuht ? 'Bis auf das Pausierte steht heute nichts mehr an.' : begonnen ? 'Alles erledigt. Morgen geht es weiter.' : 'Heute steht nichts an.'}{gelernt > 0 && ` Gelernt hast du heute ${gelernt} ${mehrzahl(gelernt, ['Minute', 'Minuten'])}.`}</p>
           <div class="bleiste">{n > 0 && <Schaltleiste lager={lager} />}{stand.eingefuehrt.size > 0 && <button type="button" class="link" onClick={ueben}>Frei üben</button>}</div>
         </div>
         <Faecher lager={lager} />
@@ -245,7 +248,7 @@ export function Heute({ lager, ueben, lernen, abschluss, einstellungen }: { lage
   const uebrig = nichtMehrHeute(p), bleiben = uebrig && ` ${uebrig}`;
   const rest = n === 0 ? (uebrig ? 'Dein Tagesziel ist erreicht.' : begonnen ? 'Alles erledigt. Morgen geht es weiter.' : 'Heute steht nichts an.') : begonnen ? `Noch ${n} ${mehrzahl(n, ['Aufgabe', 'Aufgaben'])}${zuWie}, etwa ${minuten} ${mehrzahl(minuten, ['Minute', 'Minuten'])}.` : `${n} ${mehrzahl(n, ['Aufgabe', 'Aufgaben'])}${zuWie}, etwa ${minuten} ${mehrzahl(minuten, ['Minute', 'Minuten'])}.`;
   const mehr = () => { void lager.schreibe('mehr', { fach: inhalt.fach.id }); lernen(); };
-  const kannMehr = n === 0 && !uebrig && neueEintraege(l, 1, []).length > 0;
+  const kannMehr = n === 0 && !uebrig && mehrNeues(l);
   const knoepfe = (
     <div class="knoepfe">
       {n > 0 && <button type="button" class="go" ref={go} onClick={lernen}><Bildchen n="spiel" g={16} />{begonnen ? 'Weiterlernen' : 'Lernen beginnen'}</button>}

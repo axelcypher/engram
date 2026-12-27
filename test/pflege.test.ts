@@ -345,6 +345,23 @@ describe.skipIf(!url)('Pflege über MCP', () => {
     expect(danach).toEqual(expect.arrayContaining([neu, expect.objectContaining({ art: 'wort', einstieg: 'vokabeln' })]));
   });
 
+  it('nimmt Lernbereiche ganz, wenn sie sich einzeln nicht zusammenführen lassen', async () => {
+    const dekl = async () => (await werkzeug('faecher', {}))[0].deklaration as Paket['manifest']['fach'], { arten } = await dekl();
+    const alles = arten.flatMap((a) => (a.faehigkeiten.length ? [{ art: a.art, faehigkeiten: a.faehigkeiten.map((f) => f.id) }] : []));
+    const hier = [{ id: 'hier', name: 'Hier', haupt: true, umfasst: alles }], dort = [{ id: 'dort', name: 'Dort', haupt: true, umfasst: alles }];
+    await aendere([{ satz: 'fach', id: 'ja', daten: { bereiche: hier } }]);
+    const p = paket();
+    p.manifest.fach = { ...p.manifest.fach, bereiche: dort };
+    expect((await spieleEin(db, ablage, p)).behalten).toEqual(['ja']);
+    expect((await dekl()).bereiche).toEqual(hier);
+    // Passt die Fassung des Servers nicht zu den neuen Arten, gilt die des ZIPs
+    const neu = { art: 'neuart', datei: 'neu', faehigkeiten: [{ ...arten[0]!.faehigkeiten[0]!, id: 'x', leitend: true }] };
+    p.manifest.fach = { ...p.manifest.fach, arten: [...p.manifest.fach.arten, neu], bereiche: [{ ...dort[0]!, umfasst: [...alles, { art: 'neuart', faehigkeiten: ['x'] }] }] };
+    const { fach } = (await spieleEin(db, ablage, p).catch((e: { fehler: string[] }) => ({ fach: e.fehler.join() })));
+    expect(fach).toBe('ja');
+    expect((await dekl()).bereiche?.map((x) => x.id)).toEqual(['dort']);
+  });
+
   it('zeigt gemeldete Fehler ohne Namen, bis sie erledigt sind', async () => {
     const konto = (await db.query<{ id: string }>("insert into konto (aussteller, subjekt, name) values ('t', 't', 'Geheimer Name') returning id")).rows[0]!.id, id = randomUUID();
     await db.query("insert into ereignis (konto, id, lauf, geraet, nr, zeit, lerntag, typ, daten) values ($1, $2, 1, 'pc', 1, now(), current_date, 'meldung', $3)", [konto, id, { eintrag: 'ja:w-02', grund: 'loesung', text: 'stimmt nicht' }]);

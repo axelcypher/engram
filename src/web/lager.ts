@@ -178,6 +178,12 @@ export class Lager {
   bereiche = (fach = this.fach): BereichDeklaration[] => { const f = this.je.get(fach); return f ? bereicheVon(f.inhalt) : []; };
   bereichswert<T>(fach: string, b: BereichDeklaration, feld: string): T | undefined { return this.fachwert<T>(fach, bereichsfeld(b, feld)); }
 
+  /** Pausiert, im Ganzen oder in jedem einzelnen Bereich. */
+  ruht(fach = this.fach): boolean {
+    const alle = this.bereiche(fach);
+    return !!this.fachwert<boolean>(fach, 'pausiert') || (alle.length > 0 && alle.every((b) => this.bereichswert<boolean>(fach, b, 'pausiert')));
+  }
+
   /** Eingestellte Minuten am Tag für ein Fach oder einen Bereich, unabhängig davon, wie viel heute ansteht. */
   zeitziel(fach = this.fach, bereich?: string): number {
     if (bereich) return teileBereiche(this.zeitziel(fach), 0, this.bereichsziele(fach)).get(bereich)?.minuten ?? 0;
