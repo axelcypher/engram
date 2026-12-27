@@ -1,5 +1,6 @@
 import { FSRS, generatorParameters } from 'ts-fsrs';
 import type { Inhalt, Ueberlagerung } from './inhalt.ts';
+import { WERT } from './eigen.ts';
 import { tageZwischen, tagPlus } from './tag.ts';
 import type { AntwortDaten, Bewertung, Eintrag, Ereignis, Grundart } from './types.ts';
 
@@ -69,9 +70,32 @@ function wirkungen(ereignisse: Ereignis[]): Map<string, Wirkung> {
   return m;
 }
 
+/** Wohin zusammengeführte eigene Einträge verweisen. */
+function verweiseAus(ereignisse: Ereignis[], weg: Map<string, Wirkung>): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const e of ereignisse) if (e.typ === 'setze' && e.daten.bereich === 'eigen' && e.daten.feld === 'verweis' && weg.get(e.id)?.typ !== 'rueckgaengig') {
+    if (typeof e.daten.wert === 'string') m.set(e.daten.id, e.daten.wert); else m.delete(e.daten.id);
+  }
+  return m;
+}
+
+/** Dasselbe Ereignis, als hätte es den Eintrag im Kartensatz schon gegeben. */
+function leiteUm(e: Ereignis, verweise: ReadonlyMap<string, string>): Ereignis {
+  if (!verweise.size) return e;
+  const um = (id: string) => verweise.get(id) ?? id, paar = (p: string) => { const [a, b] = String(p).split('~'); return b === undefined ? p : paarId(um(a!), um(b)); };
+  switch (e.typ) {
+    case 'einfuehrung': case 'akzeptiert': case 'meldung': return { ...e, daten: { ...e.daten, eintrag: um(e.daten.eintrag) } } as Ereignis;
+    case 'antwort': return { ...e, daten: { ...e.daten, eintrag: um(e.daten.eintrag), angebot: e.daten.angebot?.map(um), verwechselt: e.daten.verwechselt && um(e.daten.verwechselt), paar: e.daten.paar && paar(e.daten.paar) } };
+    case 'paarschau': return { ...e, daten: { ...e.daten, paar: paar(e.daten.paar) } };
+    case 'verwechslung': return { ...e, daten: { ...e.daten, a: um(e.daten.a), b: um(e.daten.b) } };
+    case 'setze': return e.daten.bereich === 'eintrag' ? { ...e, daten: { ...e.daten, id: um(e.daten.id) } } : e;
+    default: return e;
+  }
+}
+
 /** Eigene Einträge, Änderungen und Antworten aus dem Protokoll. Je Feld gilt die spätere Änderung. */
 export function ueberlagerungAus(ereignisse: Ereignis[], fach: string): Ueberlagerung {
-  const weg = wirkungen(ereignisse);
+  const weg = wirkungen(ereignisse), verweise = verweiseAus(ereignisse, weg);
   const felder = new Map<string, Record<string, unknown>>(), eigene = new Map<string, Record<string, unknown>>(), akzeptiert: Ueberlagerung['akzeptiert'] = new Map();
   const nimm = (eintrag: string, faehigkeit: string, text: string, raus = false, kontext?: string) => {
     const k = kartenId(eintrag, faehigkeit), s = akzeptiert.get(k) ?? new Map<string, { text: string; kontext?: string }>();
@@ -79,22 +103,37 @@ export function ueberlagerungAus(ereignisse: Ereignis[], fach: string): Ueberlag
     akzeptiert.set(k, s);
   };
   const antworten = new Map<string, AntwortDaten>();
+  const entfernt = new Set<string>(), verwiesen = new Map<string, string>();
   for (const e of ereignisse) {
     if (weg.get(e.id)?.typ === 'rueckgaengig') continue;
     if (e.typ === 'antwort') antworten.set(e.id, e.daten);
-    else if (e.typ === 'akzeptiert') nimm(e.daten.eintrag, e.daten.faehigkeit, e.daten.text, e.daten.weg);
-    else if (e.typ === 'korrektur' && e.daten.akzeptiert && weg.get(e.daten.zu) === e) {
+    else if (e.typ === 'akzeptiert') {
+      const k = `${kartenId(e.daten.eintrag, e.daten.faehigkeit)}|${e.daten.text}`;
+      if (e.daten.weg) entfernt.add(k); else entfernt.delete(k);
+      nimm(e.daten.eintrag, e.daten.faehigkeit, e.daten.text, e.daten.weg);
+    } else if (e.typ === 'korrektur' && e.daten.akzeptiert && weg.get(e.daten.zu) === e) {
       const a = antworten.get(e.daten.zu);
       if (a) nimm(a.eintrag, a.faehigkeit, e.daten.akzeptiert, false, a.kontext);
     } else if (e.typ === 'setze' && (e.daten.bereich === 'eintrag' || e.daten.bereich === 'eigen')) {
       const z = e.daten.bereich === 'eigen' ? eigene : felder;
       z.set(e.daten.id, { ...z.get(e.daten.id), [e.daten.feld]: e.daten.wert });
+      if (e.daten.bereich === 'eigen' && e.daten.feld === 'verweis' && typeof e.daten.wert === 'string') verwiesen.set(e.daten.id, e.daten.wert);
+      // Nach dem Zusammenführen steht die Notiz am Ziel; wer sie dort ändert, hat auch die eigene vor sich
+      if (e.daten.bereich === 'eintrag' && e.daten.feld === 'notiz') for (const [von, nach] of verwiesen) if (nach === e.daten.id) felder.set(von, { ...felder.get(von), notiz: null });
     }
   }
+  const text = (x: unknown) => (typeof x === 'string' && x ? x : undefined);
   return {
     felder,
     akzeptiert,
-    eigene: [...eigene].filter(([, f]) => f.fach === fach && !f.geloescht).map(([id, f]) => ({ ...f, id, eigen: true }) as Eintrag),
+    verweise,
+    entfernt,
+    eigene: [...eigene].flatMap(([id, f]) => {
+      const art = text(f.art);
+      if (f.fach !== fach || !art || f.geloescht) return [];
+      const werte = Object.fromEntries(Object.entries(f).flatMap(([k, v]) => (k.startsWith(WERT) && typeof v === 'string' ? [[k.slice(WERT.length), v]] : [])));
+      return [{ id, art, werte, zu: text(f.zu), thema: text(f.thema) }];
+    }),
   };
 }
 
@@ -135,8 +174,9 @@ export class Lernstand {
   }
 
   /** Hängt ein neues, spätestes Ereignis an. Korrekturen und „Rückgängig“ brauchen eine Neuberechnung. */
-  anwenden(e: Ereignis, wirkung?: Wirkung): void {
+  anwenden(roh: Ereignis, wirkung?: Wirkung): void {
     if (wirkung?.typ === 'rueckgaengig') return;
+    const e = leiteUm(roh, this.inhalt.verweise);
     const fach = this.inhalt.fach.id;
     if (e.typ === 'setze') {
       const k = `${e.daten.bereich}|${e.daten.id}`;
@@ -229,6 +269,7 @@ export class Lernstand {
   erinnerung = (k: Karte, tag: string): number => this.fsrs.forgetting_curve(Math.max(0, tageZwischen(k.letzter, tag)), k.s);
 
   private verwechsle(a: string, b: string, tag: string, sofort: boolean): void {
+    if (a === b) return;
     const id = paarId(a, b);
     let p = this.paare.get(id);
     if (!p) this.paare.set(id, (p = { schluessel: id, a: a < b ? a : b, b: a < b ? b : a, ereignisse: [], geschafft: [] }));

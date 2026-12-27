@@ -87,6 +87,8 @@ export interface Darstellung {
   option: (eintragOderText: string, a: Extract<Aufgabe, { art: 'lernen' }>, l: Lage) => Optionstext;
   /** Wie das Fach seine Einträge zählt, zum Beispiel „Wort“ und „Wörter“. */
   einheit: [string, string];
+  /** Knopf zum Anlegen, zum Beispiel „Eigenes Wort“. */
+  eigenes?: string;
   /** Beschriftung im Tagesplan je Fähigkeit, die sich gerade geöffnet hat. */
   erstmals: Record<string, string>;
   /** Steht im Kopf hinter dem Namen des Moduls. */

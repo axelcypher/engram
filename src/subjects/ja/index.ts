@@ -3,6 +3,7 @@ import type { Fachmodul } from '../../core/modul.ts';
 import { abstand } from '../../core/text.ts';
 import type { Eintrag, Lernregeln, Teil } from '../../core/types.ts';
 import { mische } from '../../core/zufall.ts';
+import { wort } from './eigen.ts';
 import { angleichen, langeVokale, mitFehlendemN, nurKana, romajiZuKana } from './kana.ts';
 import { japanisch } from './pruefung.ts';
 
@@ -123,6 +124,7 @@ export const ja: Fachmodul = {
   teilAntworten: (t, was) => [...new Set(was.map((w) => (w === 'lesung' ? teilLesung(t) : t.text)))],
   formen: (e) => (daten(e).formen ?? []).map((f) => ({ form: f.form, texte: [f.text, f.lesung] })),
   kacheln,
+  eigenformen: [wort],
   ungenauHinweis: { kanji_lesen: 'Diese Lesung gibt es auch, hier ist eine andere gemeint.' },
   aehnlichkeit: (a, b) => {
     const x = lesung(a), y = lesung(b), l = Math.max(x.length, y.length);

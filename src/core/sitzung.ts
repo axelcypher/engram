@@ -346,7 +346,7 @@ export function waehleKontext(l: Lage, e: Eintrag, luecke: boolean): Kontextstel
   const bewertet = inhalt.kontexteVon(e.id)
     .filter((k) => !heute.has(k.id))
     .map((k) => stelle(l, k, e, luecke))
-    .filter((x): x is Kontextstelle => !!x && (e.eigen || x.zahl <= hoechstens))
+    .filter((x): x is Kontextstelle => !!x && (x.eintrag.eigen || x.zahl <= hoechstens))
     .map((x) => {
       const zuletzt = stand.kontexte.get(x.eintrag.id), u = x.unbekannt?.eintrag;
       return { x, frisch: !zuletzt || tageZwischen(zuletzt, lerntag) >= inhalt.start.kontextRuheTage, zuletzt: zuletzt ?? '', nuetzlich: !x.unbekannt || (!!u && (stand.eingefuehrt.has(u) || naechste.has(u))) };

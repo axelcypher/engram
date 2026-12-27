@@ -1,9 +1,8 @@
 import { standardregeln } from './inhalt.ts';
 import type { Fachmodul } from './modul.ts';
-import type { Eintrag, FachDeklaration, Lernregeln, Paket } from './types.ts';
+import { EIGEN, type Eintrag, type FachDeklaration, type Lernregeln, type Paket } from './types.ts';
 
 const SCHEMA = 2;
-export const EIGEN = 'eigen:';
 
 /** Was die Datenbank vom bisherigen Stand weiß. */
 export interface Bestand {

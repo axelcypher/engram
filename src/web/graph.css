@@ -506,6 +506,9 @@
   align-items: center;
   gap: 14px;
 }
+.ekopf > svg {
+  flex: none;
+}
 .ekopf > div {
   min-width: 0;
 }
@@ -521,6 +524,7 @@
 .ekopf .etitel.lang {
   font-size: 17px;
   white-space: normal;
+  overflow-wrap: anywhere;
 }
 .ekopf .elesung {
   margin: 0;
@@ -547,6 +551,7 @@
   background: var(--feld);
 }
 .eheisst {
+  overflow-wrap: anywhere;
   margin: 12px 0 0;
   font-size: 16px;
   line-height: 1.4;
@@ -835,6 +840,172 @@ button:hover > .chip {
   width: 16px;
   height: 16px;
 }
+.eigen .efeld {
+  margin-top: 14px;
+}
+.eigen .efeld label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 5px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.eigen .frei {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--mute);
+}
+.eigen summary .frei {
+  margin-left: auto;
+}
+.eigen summary .frei + svg {
+  margin-left: 0;
+}
+.eigen .efeld :is(input, select, textarea) {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+  background: var(--feld);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.eigen .efeld textarea {
+  resize: vertical;
+}
+.eigen .efeld [aria-invalid="true"] {
+  border-color: light-dark(#b32020, #ff8f86);
+}
+.eigen .efeld small,
+.ehin {
+  display: block;
+  margin: 5px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--mute);
+}
+.eigen .evor {
+  margin: 6px 0 0;
+  font-size: 16px;
+}
+.eigen .efehler {
+  margin: 5px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: light-dark(#b32020, #ff8f86);
+}
+.eknoepfe {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 20px;
+}
+.eknoepfe .go {
+  min-height: 40px;
+  padding: 0 20px;
+  font-size: 14px;
+}
+.edoppelt {
+  margin-top: 14px;
+  padding-left: 12px;
+  border-left: 2px solid var(--kante);
+}
+.edoppelt > p {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+.ltext {
+  overflow-wrap: anywhere;
+}
+.estellen {
+  margin: 18px 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.estellen legend {
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.estellen label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 40px;
+  padding: 9px 0;
+  cursor: pointer;
+}
+.estellen label + label {
+  border-top: 1px solid var(--line);
+}
+.estellen input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 3px 0 0;
+}
+.estellen mark {
+  color: inherit;
+  background: none;
+  font-weight: 600;
+  text-decoration: underline 2px;
+  text-underline-offset: 4px;
+}
+.estellen small {
+  display: block;
+  color: var(--mute);
+  font-size: 13px;
+}
+.ezusammen {
+  margin-top: 14px;
+  padding-left: 12px;
+  border-left: 2px solid var(--ink);
+}
+.ezusammen p,
+.efrage p {
+  margin: 0 0 9px;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.efrage {
+  margin-top: 14px;
+}
+.efrage .etun {
+  margin-top: 0;
+  gap: 16px;
+}
+.efrage .go {
+  min-height: 36px;
+  padding: 0 16px;
+  font-size: 13.5px;
+}
+.eeigen .eselbst {
+  margin: 8px 0 0;
+}
+.eselbst {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--mute);
+  font-size: 12.5px;
+}
+.ebneu {
+  margin: 12px 0 0;
+}
+.lwahl .lneu {
+  min-height: 36px;
+  margin-left: auto;
+}
+.lauch {
+  margin: 8px 0 0;
+  font-size: 13px;
+}
 .emelden {
   margin-top: 12px;
 }
@@ -1105,6 +1276,9 @@ button:hover > .chip {
 .lleer {
   color: var(--mute);
 }
+.lleer .kn {
+  margin-top: 4px;
+}
 
 @container (max-width: 1000px) {
   .graph {
@@ -1179,7 +1353,8 @@ button:hover > .chip {
   .gsuche input,
   .emelden input,
   .emelden select,
-  .emelden textarea {
+  .emelden textarea,
+  .eigen .efeld :is(input, select, textarea) {
     font-size: 16px;
   }
   .lkopf {
@@ -1190,6 +1365,9 @@ button:hover > .chip {
   }
   .lwahl .filterkn {
     display: inline-flex;
+  }
+  .lneu span {
+    display: none;
   }
   .lwahl:not(.auf) .wahlfeld {
     display: none;

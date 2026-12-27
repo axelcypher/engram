@@ -3,12 +3,14 @@ import { baueGraph, ZUSTAENDE, type Zustand } from '../core/graph.ts';
 import { kranz, nurTeils } from '../core/kranz.ts';
 import { type Besonders, liste, type Listenfilter } from '../core/liste.ts';
 import { darstellungFuer } from '../subjects/darstellungen.ts';
+import { zusammenfuehrbar } from '../core/eigen.ts';
+import { EigenerEintrag, NEU } from './Eigenes.tsx';
 import { Eintragsseite, wann, ZUSTANDSNAMEN } from './Eintragsseite.tsx';
 import type { Lager } from './lager.ts';
 import { Bildchen, Knotenbild, mehrzahl, Stufe, STUFENTEXT, Wahlfeld, ZustandZeichen } from './teile.tsx';
 
 const ausUrl = () => new URLSearchParams(location.search).get('eintrag') ?? undefined;
-const BESONDERS: Record<Besonders, string> = { schwierig: 'schwierig', gemeldet: 'von mir gemeldet', geaendert: 'mit eigener Notiz oder Antwort' };
+const BESONDERS: Record<Besonders, string> = { schwierig: 'schwierig', gemeldet: 'von mir gemeldet', geaendert: 'mit eigener Notiz oder Antwort', eigen: 'selbst angelegt' };
 /** Suche und Auswahl bleiben, bis das Fenster geschlossen wird, auch nach einem Abstecher in den Graphen. */
 const ABLAGE = 'engram-liste';
 const lies = (fach: string): { f?: Listenfilter; viele?: number; oben?: number } => { try { return (JSON.parse(sessionStorage.getItem(ABLAGE) ?? '{}') as Record<string, object>)[fach] ?? {}; } catch { return {}; } };
@@ -21,11 +23,14 @@ export function Liste({ lager, imGraph }: { lager: Lager; imGraph: (id: string) 
   const lage = lager.lage(), { inhalt, stand, lerntag } = lage, d = darstellungFuer(inhalt.fach.id);
   const alt = useMemo(() => lies(inhalt.fach.id), []);
   const [f, setF] = useState<Listenfilter>(alt.f ?? {}), [viele, setViele] = useState(alt.viele ?? PORTION), [auf, setAuf] = useState(false);
-  const [gewaehlt, setGewaehlt] = useState<string | undefined>(() => { const u = ausUrl(); return u && inhalt.eintrag(u) ? u : undefined; });
+  const [offen, setGewaehlt] = useState<string | undefined>(() => { const u = ausUrl(); return u && (u === NEU || inhalt.eintrag(inhalt.verweise.get(u) ?? u)) ? u : undefined; });
+  // Ein zusammengeführter eigener Eintrag führt zu dem im Kartensatz
+  const gewaehlt = offen && (inhalt.verweise.get(offen) ?? offen);
   const feld = useRef<HTMLInputElement>(null), rollt = useRef<HTMLDivElement>(null), ende = useRef<HTMLDivElement>(null);
   const paare = [...stand.paare.values()].filter((p) => p.aktivSeit && !p.beendet).map((p) => p.schluessel).join();
   const graph = useMemo(() => baueGraph(inhalt, stand), [inhalt, paare]);
   const zeilen = liste(inhalt, stand, lerntag, f, lager.gemeldet()), gefiltert = Object.values(f).some(Boolean);
+  const auchDa = useMemo(() => zusammenfuehrbar(inhalt), [inhalt]);
   /** Gesetzte Auswahlfelder, für den Knopf, der sie am Handy ausklappt. */
   const gewaehlte = [f.zustand, f.gruppe, f.art, f.besonders, f.nach].filter(Boolean).length;
   const themaVon = (id: string) => { const b = inhalt.beziehungenVon(id).find((x) => x.von === id && inhalt.rolle(x.nach) === 'gruppe'); return b && inhalt.eintrag(b.nach)?.titel; };
@@ -42,7 +47,7 @@ export function Liste({ lager, imGraph }: { lager: Lager; imGraph: (id: string) 
     if (i >= viele) setViele(i + PORTION);
     else if (i >= 0) rollt.current?.querySelector(`[data-id="${CSS.escape(gewaehlt!)}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [gewaehlt, viele]);
-  const oeffne = (id?: string) => {
+  const oeffne = (id?: string, ersetze = false) => {
     // Der eigene Schritt im Verlauf wird zurückgenommen, sonst führte „Zurück“ später mehrmals ins Leere
     const von = history.state as { liste?: boolean; fokus?: boolean } | null;
     if (!id && (von?.liste || von?.fokus)) return history.back();
@@ -50,12 +55,12 @@ export function Liste({ lager, imGraph }: { lager: Lager; imGraph: (id: string) 
     setGewaehlt(id);
     const ziel = id ? `/woerter?eintrag=${encodeURIComponent(id)}` : '/woerter';
     // Von Eintrag zu Eintrag bleibt es ein Schritt, damit „Zurück“ zur Liste führt
-    if (location.pathname + location.search !== ziel) history[id && !gewaehlt ? 'pushState' : 'replaceState'](id && (!gewaehlt || von?.liste) ? { liste: true } : id && von?.fokus ? von : null, '', ziel);
+    if (location.pathname + location.search !== ziel) history[id && !ersetze && (!gewaehlt || gewaehlt === NEU) ? 'pushState' : 'replaceState'](id && (!gewaehlt || von?.liste) ? { liste: true } : id && von?.fokus ? von : null, '', ziel);
   };
   // Mit der Seite geht der Fokus auf, mit dem Schließen zurück in die Zeile
   const fokus = useRef<string>(undefined), seite = useRef<HTMLElement>(null);
   useEffect(() => { if ((history.state as { fokus?: boolean } | null)?.fokus) seite.current?.focus({ preventScroll: true }); }, []);
-  useEffect(() => { if (!fokus.current) return; if (gewaehlt) seite.current?.focus({ preventScroll: true }); else rollt.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(fokus.current)}"]`)?.focus({ preventScroll: true }); }, [!gewaehlt]);
+  useEffect(() => { if (!fokus.current) return; if (gewaehlt === NEU) return; if (gewaehlt) seite.current?.focus({ preventScroll: true }); else rollt.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(fokus.current)}"]`)?.focus({ preventScroll: true }); }, [!gewaehlt, gewaehlt === NEU]);
   useEffect(() => {
     const p = () => { if (location.pathname === '/woerter') setGewaehlt(ausUrl()); };
     const t = (e: KeyboardEvent) => {
@@ -87,7 +92,9 @@ export function Liste({ lager, imGraph }: { lager: Lager; imGraph: (id: string) 
           {gruppen.length > 0 && <Wahlfeld name="Alle Themen" wert={f.gruppe} werte={gruppen.map((g) => [g.id, g.titel ?? ''])} nimm={(w) => setze({ gruppe: w })} />}
           {arten.length > 1 && <Wahlfeld name="Alle Arten" wert={f.art} werte={arten.map((a) => [a.art, d.arten[a.art] ?? a.art])} nimm={(w) => setze({ art: w })} />}
           <Wahlfeld name="Alle Merkmale" wert={f.besonders} werte={Object.entries(BESONDERS)} nimm={(w) => setze({ besonders: w as Besonders | undefined })} />
+          <button type="button" class="kn lneu" aria-label={`${d.eigenes ?? 'Eigener Eintrag'} anlegen`} title={`${d.eigenes ?? 'Eigener Eintrag'} anlegen`} onClick={() => oeffne(NEU)}><Bildchen n="plus" g={15} /><span>{d.eigenes ?? 'Eigener Eintrag'}</span></button>
         </div>
+        {auchDa.length > 0 && <p class="lauch">Steht jetzt auch im Kartensatz: {auchDa.map(({ eigen }, i) => <>{i > 0 && ', '}<button type="button" class="link" lang={d.kurz(eigen.id, lage).lang} onClick={() => oeffne(eigen.id)}>{eigen.titel}</button></>)}</p>}
         <p class="lzahl" role="status">{zeilen.length} {f.text || f.art || f.gruppe || f.zustand || f.besonders ? 'Treffer' : mehrzahl(zeilen.length, d.einheit)}{gefiltert && <> <button type="button" class="link" onClick={() => { setF({}); setViele(PORTION); }}>Auswahl aufheben</button></>}<Wahlfeld name={f.text ? 'Sortiert: beste Treffer zuerst' : 'Sortiert: Lernreihenfolge'} wert={f.nach} werte={[['termin', 'Sortiert: was bald dran ist']]} nimm={(w) => setze({ nach: w as 'termin' | undefined })} /></p>
       </div>
       <div class="lrollt" ref={rollt} onScrollEnd={sichere}>
@@ -107,9 +114,10 @@ export function Liste({ lager, imGraph }: { lager: Lager; imGraph: (id: string) 
             );
           })}
         </ul>
-        {!zeilen.length && <p class="lleer">Nichts gefunden</p>}
+        {!zeilen.length && <div class="lleer"><p>{f.text && Object.keys(f).some((k) => k !== 'text' && k !== 'nach' && f[k as keyof Listenfilter]) ? 'Mit dieser Auswahl nichts gefunden' : 'Nichts gefunden'}</p>{f.text && <button type="button" class="kn" onClick={() => oeffne(NEU)}><Bildchen n="plus" g={15} />„{f.text}“ selbst anlegen</button>}</div>}
         {viele < zeilen.length && <div ref={ende} />}
       </div>
+      {gewaehlt === NEU && <aside class="gtafel" aria-label={d.eigenes ?? 'Eigener Eintrag'} ref={seite} tabIndex={-1}><EigenerEintrag lager={lager} text={zeilen.length ? undefined : f.text} fertig={(id) => oeffne(id, true)} abbrechen={() => oeffne(undefined)} oeffne={oeffne} /></aside>}
       {gewaehlt && inhalt.eintrag(gewaehlt) && <aside class="gtafel" aria-label="Eintrag" ref={seite} tabIndex={-1}><Eintragsseite lager={lager} graph={graph} id={gewaehlt} oeffne={oeffne} schliesse={() => oeffne(undefined)} imGraph={(id) => { sichere(); imGraph(id); }} /></aside>}
     </section>
   );

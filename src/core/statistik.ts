@@ -220,7 +220,7 @@ const unbekanntes = (k: Eintrag, stand: Lernstand): Set<string> => new Set((k.te
 export function schluessel(inhalt: Inhalt, stand: Lernstand, hoechstens = 6): { id: string; beispiele: number }[] {
   const je = new Map<string, number>();
   for (const k of inhalt.eintraege.values()) {
-    if (k.entfallen || inhalt.rolle(k.id) !== 'kontext' || !k.teile) continue;
+    if (k.entfallen || k.eigen || inhalt.rolle(k.id) !== 'kontext' || !k.teile) continue;
     const [id, noch] = unbekanntes(k, stand);
     if (id && !noch && inhalt.eintrag(id) && !inhalt.eintrag(id)!.entfallen) je.set(id, (je.get(id) ?? 0) + 1);
   }
@@ -231,7 +231,7 @@ export function schluessel(inhalt: Inhalt, stand: Lernstand, hoechstens = 6): { 
 export function verstaendlich(inhalt: Inhalt, stand: Lernstand): Verstaendlich[] {
   const alle: Verstaendlich = { gesamt: 0, ganz: 0, fast: 0 }, je = new Map<string, Verstaendlich>();
   for (const k of inhalt.eintraege.values()) {
-    if (k.entfallen || inhalt.rolle(k.id) !== 'kontext' || !k.teile) continue;
+    if (k.entfallen || k.eigen || inhalt.rolle(k.id) !== 'kontext' || !k.teile) continue;
     const unbekannt = unbekanntes(k, stand).size;
     const gruppen = new Set(k.teile.filter((t) => t.haupt && t.eintrag).flatMap((t) => inhalt.beziehungenVon(t.eintrag!).filter((b) => b.von === t.eintrag && inhalt.rolle(b.nach) === 'gruppe').map((b) => b.nach)));
     const ziele = [alle];

@@ -4,6 +4,7 @@ import { type Aufgabe, type Lage, mengen, naechsteAufgabe, neueEintraege, type S
 import { STARTWERTE } from '../core/startwerte.ts';
 import { lerntagVon, tagPlus } from '../core/tag.ts';
 import { fragenFuer, restminuten, teileAuf } from '../core/tagesziel.ts';
+import type { Neu } from '../core/eigen.ts';
 import type { Ereignis, Ereignistyp, Medium, Paket } from '../core/types.ts';
 import { modulFuer } from '../subjects/index.ts';
 import { type Fachinfo, Speicher } from './speicher.ts';
@@ -138,7 +139,7 @@ export class Lager {
     const alt = this.je.get(fach), p = paket ?? alt?.paket;
     if (!p) return;
     const u = ueberlagerungAus(this.ereignisse, fach);
-    const ueber = JSON.stringify([[...u.felder], u.eigene, [...u.akzeptiert].map(([k, v]) => [k, [...v.values()]])]);
+    const ueber = JSON.stringify([[...u.felder], u.eigene, [...u.akzeptiert].map(([k, v]) => [k, [...v.values()]]), [...u.verweise], [...u.entfernt]]);
     const inhalt = alt && !paket && alt.ueber === ueber ? alt.inhalt : new Inhalt(p, modulFuer(fach), u);
     this.je.set(fach, { paket: p, inhalt, stand: new Lernstand(inhalt, this.ereignisse), ueber });
   }
@@ -215,7 +216,24 @@ export class Lager {
   }
 
   /** Hält ein Ereignis fest und rechnet es ein. Fertig, wenn es auf dem Gerät gespeichert ist. */
-  async schreibe<T extends Ereignistyp>(typ: T, daten: Extract<Ereignis, { typ: T }>['daten']): Promise<Ereignis> {
+  schreibe = async <T extends Ereignistyp>(typ: T, daten: Extract<Ereignis, { typ: T }>['daten']): Promise<Ereignis> => (await this.schreibeAlle([{ typ, daten } as Neu]))[0]!;
+
+  /** Mehrere zusammengehörende Ereignisse, mit nur einer Neuberechnung. */
+  async schreibeAlle(neue: Neu[]): Promise<Ereignis[]> {
+    const es = neue.map((n) => this.haengeAn(n));
+    if (neue.some((n) => WIRKT_ZURUECK.has(n.typ))) this.berechneAlle();
+    else for (const e of es) for (const f of this.je.values()) f.stand.anwenden(e);
+    this.melde();
+    try { await (this.warten = this.warten.catch(() => {}).then(async () => (await this.wach())!.neu(es))); this.fehler = ''; } catch {
+      this.fehler = 'Die letzte Antwort ließ sich auf diesem Gerät nicht speichern. Bitte Speicherplatz prüfen und die Seite offen lassen.';
+      this.melde();
+    }
+    clearTimeout(this.wecker);
+    this.wecker = setTimeout(() => void this.gleicheAb(), 1500);
+    return es;
+  }
+
+  private haengeAn({ typ, daten }: Neu): Ereignis {
     const letzte = this.ereignisse.at(-1), jetzt = new Date().toISOString();
     const e = {
       id: crypto.randomUUID(), geraet: this.geraet, nr: ++this.nr, zeit: letzte && letzte.zeit > jetzt ? new Date(Date.parse(letzte.zeit) + 1).toISOString() : jetzt,
@@ -224,15 +242,6 @@ export class Lager {
     this.bekannt.set(e.id, e);
     this.offene.add(e.id);
     this.ereignisse.push(e);
-    if (WIRKT_ZURUECK.has(typ)) this.berechneAlle();
-    else for (const f of this.je.values()) f.stand.anwenden(e);
-    this.melde();
-    try { await (this.warten = this.warten.catch(() => {}).then(async () => (await this.wach())!.neu(e))); this.fehler = ''; } catch {
-      this.fehler = 'Die letzte Antwort ließ sich auf diesem Gerät nicht speichern. Bitte Speicherplatz prüfen und die Seite offen lassen.';
-      this.melde();
-    }
-    clearTimeout(this.wecker);
-    this.wecker = setTimeout(() => void this.gleicheAb(), 1500);
     return e;
   }
 

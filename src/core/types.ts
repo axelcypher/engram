@@ -38,6 +38,13 @@ export interface Eintrag {
   [feld: string]: unknown;
 }
 
+/** Vorsilbe der IDs eigener Einträge. Der Kartensatz benutzt sie nie. */
+export const EIGEN = 'eigen:';
+/** Am Beispiel: `zuordnung.<Text>` nennt den eigenen Eintrag für einen Teil, der im Kartensatz keinen hat. */
+export const ZUORDNUNG = 'zuordnung.';
+/** Form eines Teils, die nicht die Grundform ist und im Kartensatz keinen Namen hat. */
+export const EIGENE_FORM = 'andere';
+
 export interface Beziehung {
   id: string;
   art: string;

@@ -136,6 +136,7 @@ function bild(a: Parameters<Darstellung['bild']>[0], { lage, phase, hilfen, unte
 
 export const darstellung: Darstellung = {
   einheit: ['Wort', 'Wörter'],
+  eigenes: 'Eigenes Wort',
   erstmals: { abrufen: 'Erstmals auf Japanisch antworten', kanji_lesen: 'Erstmals Kanji lesen' },
   zusatz: { text: '言の葉', lang: 'ja' },
   faehigkeiten: { verstehen: 'Verstehen', abrufen: 'Auf Japanisch antworten', kanji_lesen: 'Kanji lesen' },

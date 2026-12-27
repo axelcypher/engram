@@ -7,7 +7,9 @@ import { heuteDran } from '../core/sitzung.ts';
 import { warSchwierig } from '../core/statistik.ts';
 import { tageZwischen, tagPlus } from '../core/tag.ts';
 import { darstellungFuer } from '../subjects/darstellungen.ts';
+import { formFuer, zusammenfuehrbar } from '../core/eigen.ts';
 import { Bearbeiten } from './Bearbeiten.tsx';
+import { EigeneKnoepfe, EigenerEintrag, EigenesBeispiel } from './Eigenes.tsx';
 import type { Lager } from './lager.ts';
 import { Bildchen, Knotenbild, Linienbild, mehrzahl, Satz, Stufe, TonKnopf, ZustandZeichen } from './teile.tsx';
 import { spiele } from './ton.ts';
@@ -36,11 +38,15 @@ export function Eintragsseite({ lager, graph, id, oeffne, schliesse, imLernen, i
   const [mehr, setMehr] = useState<ReadonlySet<string>>(new Set());
   const [melden, setMelden] = useState<'zu' | 'auf' | 'getan'>('zu');
   const [getan, setGetan] = useState<{ text: string; zurueck?: () => void } | null>(null);
+  const [aendert, setAendert] = useState(false), [beispiel, setBeispiel] = useState('');
   const oben = useRef<HTMLDivElement>(null);
-  useEffect(() => { setMehr(new Set()); setMelden('zu'); setGetan(null); oben.current?.closest('.gtafel')?.scrollTo(0, 0); }, [id]);
+  useEffect(() => { setMehr(new Set()); setMelden('zu'); setGetan(null); setAendert(false); setBeispiel(''); oben.current?.closest('.gtafel')?.scrollTo(0, 0); }, [id]);
   // Jedes Ereignis zeichnet neu, der Lernstand bleibt dabei oft dasselbe Objekt
   const heute = heuteDran(lage);
   if (!e) return null;
+  // Die Seite rückt wieder an die Stelle des Formulars, der Fokus mit ihr
+  const zurSeite = () => { const t = document.querySelector<HTMLElement>('.gtafel'); setAendert(false); t?.focus({ preventScroll: true }); };
+  if (aendert && e.eigen) return <EigenerEintrag key={id} lager={lager} e={e} fertig={zurSeite} abbrechen={zurSeite} oeffne={oeffne} />;
   const k = d.kurz(id, lage), a = d.angaben(id, lage), z = zustand(inhalt, stand, e, lerntag), rolle = inhalt.rolle(id), gruppe = rolle === 'gruppe';
   const setze = (feld: string, wert: unknown) => lager.schreibe('setze', { bereich: 'eintrag', id, feld, wert });
   const aus = stand.einstellung('eintrag', id, 'ausgesetzt'), selbst = aus === true || (typeof aus === 'string' && aus > lerntag), themaAus = stand.ausgesetztesThema(id, lerntag);
@@ -49,8 +55,13 @@ export function Eintragsseite({ lager, graph, id, oeffne, schliesse, imLernen, i
   const schwierig = !!z && inhalt.faehigkeiten(e).some((f) => warSchwierig(stand.karten.get(kartenId(id, f.id)), lerntag));
   const meldungen = lager.meldungen(id);
   // Was aufeinander aufbaut, steht im Baum; ein zweites Grundwort hat dort keinen Platz und bleibt bei den Verbindungen
-  const verwandte = verwandtschaft(graph, id), baum = aufbau(graph, id, mehr.has('baum') ? Infinity : BAUM), steht = new Set(imBaum(baum && aufbau(graph, id, Infinity))), neben = verwandte.map((v) => (v.linie.pfeil === 'vor' ? { ...v, ids: v.ids.filter((x) => !steht.has(x)) } : v)).filter((v) => v.ids.length), saetze = inhalt.kontexteVon(id);
+  const verwandte = verwandtschaft(graph, id), baum = aufbau(graph, id, mehr.has('baum') ? Infinity : BAUM), steht = new Set(imBaum(baum && aufbau(graph, id, Infinity))), neben = verwandte.map((v) => (v.linie.pfeil === 'vor' ? { ...v, ids: v.ids.filter((x) => !steht.has(x)) } : v)).filter((v) => v.ids.length), saetze = [...inhalt.kontexteVon(id)].sort((a, b) => Number(!!b.eigen) - Number(!!a.eigen));
   const klappe = (s: string) => setMehr(new Set([...mehr, s]));
+  const loescheBeispiel = (s: string) => {
+    const geloescht = (wert: boolean) => void lager.schreibe('setze', { bereich: 'eigen', id: s, feld: 'geloescht', wert });
+    geloescht(true);
+    setGetan({ text: 'Dein Beispiel ist gelöscht.', zurueck: () => { geloescht(false); setGetan(null); } });
+  };
   const kenne = async () => {
     const x = await lager.schreibe('einfuehrung', { fach, eintrag: id, wahl: 'kenne', dauerMs: 0 });
     setGetan({ text: 'Beim nächsten Lernen kommt dazu eine kurze Prüfung.', zurueck: () => { void lager.schreibe('rueckgaengig', { zu: x.id }); setGetan(null); } });
@@ -76,7 +87,7 @@ export function Eintragsseite({ lager, graph, id, oeffne, schliesse, imLernen, i
       </div>
       {k.text && <p class="eheisst">{k.text}</p>}
       <p class="emeta">
-        {a.marken.map((m, i) => <span key={m}>{i === 0 && <i class="punktfarbe" />}{m}</span>)}
+        {[...a.marken, ...(e.eigen ? ['selbst angelegt'] : [])].map((m, i) => <span key={m}>{i === 0 && <i class="punktfarbe" />}{m}</span>)}
         {z && <span><ZustandZeichen z={z} teils={nurTeils(z, teile)} />{nurTeils(z, teile) && 'teils '}{ZUSTANDSNAMEN[z]}</span>}
         {(verschoben || dran) && <strong>{verschoben ? 'auf morgen verschoben' : 'heute dran'}</strong>}
       </p>
@@ -96,6 +107,7 @@ export function Eintragsseite({ lager, graph, id, oeffne, schliesse, imLernen, i
           {imGraph && <button type="button" class="kn" onClick={() => imGraph(id)}><Bildchen n="graph" g={15} />Im Graph</button>}
         </div>
       )}
+      {e.eigen && !imLernen && <EigeneKnoepfe key={id} lager={lager} e={e} ziel={zusammenfuehrbar(inhalt).find((x) => x.eigen.id === id)?.ziel} aendern={() => setAendert(true)} oeffne={oeffne} geloescht={() => schliesse?.()} />}
       <div aria-live="polite">{getan && <p class="egetan">{getan.text}{getan.zurueck && <> <button type="button" class="link" onClick={getan.zurueck}>Zurücknehmen</button></>}</p>}</div>
 
       {baum && <Teil name="Lernreihenfolge" zahl={zaehle(baum) + versteckt(baum)}><ul class="baum">{ast(baum)}</ul>{versteckt(baum) > 0 && <button type="button" class="link" onClick={() => klappe('baum')}>{versteckt(baum)} weitere zeigen</button>}</Teil>}
@@ -127,13 +139,16 @@ export function Eintragsseite({ lager, graph, id, oeffne, schliesse, imLernen, i
         <Teil name={mehrzahl(saetze.length, ['Beispiel', 'Beispiele'])} zahl={saetze.length}>
           {(mehr.has('saetze') ? saetze : saetze.slice(0, SAETZE)).map((s) => {
             const b = d.kontext!(s, id, lage), sha = inhalt.tonVon(s.id)?.sha256;
-            return <div key={s.id} class="esatz"><div><p class="satz2 rb" lang={b.lang}><Satz segmente={b.segmente} zielklasse={k.klasse} /></p>{b.text && <p class="de">{b.text}</p>}</div>{sha && <TonKnopf name="Satz anhören" spiele={() => void spiele(sha)} />}</div>;
+            if (beispiel === s.id) return <EigenesBeispiel key={s.id} lager={lager} e={e} k={s} zu={() => setBeispiel('')} />;
+            return <div key={s.id} class="esatz"><div><p class="satz2 rb" lang={b.lang}><Satz segmente={b.segmente} zielklasse={k.klasse} /></p>{b.text && <p class="de">{b.text}</p>}{s.eigen && !imLernen && <p class="eselbst">Von dir <button type="button" class="link" onClick={() => setBeispiel(s.id)}>Ändern</button><button type="button" class="link" onClick={() => loescheBeispiel(s.id)}>Löschen</button></p>}</div>{sha && <TonKnopf name="Satz anhören" spiele={() => void spiele(sha)} />}</div>;
           })}
           {saetze.length > SAETZE && !mehr.has('saetze') && <button type="button" class="link" onClick={() => klappe('saetze')}>{saetze.length - SAETZE} weitere zeigen</button>}
         </Teil>
       )}
+      {z && !imLernen && formFuer(inhalt, e.art)?.beispiel && (beispiel === 'neu' ? <div class="eteil"><h3>Eigenes Beispiel</h3><EigenesBeispiel lager={lager} e={e} zu={() => setBeispiel('')} /></div>
+        : <p class="ebneu"><button type="button" class="kn" onClick={() => setBeispiel('neu')}><Bildchen n="plus" g={15} />Eigenes Beispiel</button></p>)}
       {z && <Bearbeiten key={id} lager={lager} e={e} melde={(text, zurueck) => setGetan({ text, zurueck: () => { zurueck(); setGetan(null); } })} />}
-      <div class="eteil">
+      {!e.eigen && <div class="eteil">
         <div role="status">{melden === 'getan' && <p>Danke, der Fehler ist gemeldet.</p>}</div>
         {melden !== 'getan' && meldungen.length > 0 && <p class="egemeldet">Von dir gemeldet: {meldungen.map((m) => `${m.grund} (${datum(m.tag)})`).join(', ')}</p>}
         {melden !== 'auf' ? <button type="button" class="kn" onClick={() => setMelden('auf')}><Bildchen n="fahne" g={15} />{melden === 'getan' ? 'Noch einen Fehler melden' : 'Fehler melden'}</button> : (
@@ -148,7 +163,7 @@ export function Eintragsseite({ lager, graph, id, oeffne, schliesse, imLernen, i
             <div><button type="submit" class="go">Melden</button><button type="button" class="link" onClick={() => setMelden('zu')}>Abbrechen</button></div>
           </form>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

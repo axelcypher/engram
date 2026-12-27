@@ -69,10 +69,10 @@ export class Speicher {
     await t.done;
   }
 
-  /** Schreibt ein neues Ereignis samt Laufnummer. Erst danach gilt eine Antwort als gegeben. */
-  async neu(e: Ereignis): Promise<void> {
+  /** Schreibt neue Ereignisse samt Laufnummer, alle oder keines. Erst danach gilt eine Antwort als gegeben. */
+  async neu(es: Ereignis[]): Promise<void> {
     const t = this.db.transaction(['ereignis', 'meta'], 'readwrite', { durability: 'strict' });
-    await Promise.all([t.objectStore('ereignis').put({ id: e.id, e, offen: 1 }), t.objectStore('meta').put(e.nr, 'nr'), t.done]);
+    await Promise.all([...es.map((e) => t.objectStore('ereignis').put({ id: e.id, e, offen: 1 })), t.objectStore('meta').put(es.at(-1)!.nr, 'nr'), t.done]);
   }
 
   /** Übernimmt eine Antwort des Servers in einem Zug: Bestätigtes, Neues und den Stand. */
