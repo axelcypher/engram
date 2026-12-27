@@ -8,6 +8,7 @@ import { nichtMehrHeute } from './Heute.tsx';
 import { kranz } from '../core/kranz.ts';
 import { zustand } from '../core/graph.ts';
 import { Anteil, Anteilsring, datum, Kalender, Tagessaeulen, Verlauf, zahl } from './diagramme.tsx';
+import type { Listenfilter } from '../core/liste.ts';
 import type { Lager } from './lager.ts';
 import { Bildchen, type Bildname, Knotenbild, mehrzahl } from './teile.tsx';
 
@@ -29,10 +30,12 @@ interface Wege {
   /** Zur Seite eines Eintrags in der Liste. */
   zumEintrag: (id: string) => void;
   einstellungen: () => void;
+  /** Freies Üben mit dieser Auswahl. */
+  ueben: (f: Listenfilter) => void;
 }
 
 /** Vier Auswertungen auf der ersten Seite, die übrigen eine Ebene tiefer. */
-export function Statistik({ lager, zumEintrag: oeffneEintrag, einstellungen: zuEinstellungen }: Wege) {
+export function Statistik({ lager, zumEintrag: oeffneEintrag, einstellungen: zuEinstellungen, ueben: zumUeben }: Wege) {
   const l = lager.lage(), { inhalt, stand, lerntag } = l, d = darstellungFuer(inhalt.fach.id);
   const [teil, setTeil] = useState<Teil | undefined>(ausUrl), titel = useRef<HTMLHeadingElement>(null), erstes = useRef(true);
   const rollt = () => titel.current?.closest('.main');
@@ -48,6 +51,7 @@ export function Statistik({ lager, zumEintrag: oeffneEintrag, einstellungen: zuE
   /** Merkt sich im Verlauf, von wo aus es weitergeht. */
   const verlasse = (von: string) => history.replaceState({ ...(history.state as Schritt | null), oben: rollt()?.scrollTop ?? 0, von }, '');
   const zumEintrag = (id: string) => { verlasse(id); oeffneEintrag(id); }, einstellungen = () => { verlasse('menge'); zuEinstellungen(); };
+  const ueben = (f: Listenfilter) => { verlasse('ueben'); zumUeben(f); };
   const oeffne = (t: Teil) => { verlasse(t); history.pushState({ statistik: true }, '', `/statistik?teil=${t}`); setTeil(t); };
   const zurueck = () => { if ((history.state as Schritt | null)?.statistik) return history.back(); history.replaceState(null, '', '/statistik'); setTeil(undefined); };
   const name = (t: Teil) => (t === 'saetze' ? (d.verstaendlich ?? '') : TEILE[t]);
@@ -56,7 +60,7 @@ export function Statistik({ lager, zumEintrag: oeffneEintrag, einstellungen: zuE
       <div class="seite stat">
         <button type="button" class="link zurueck" onClick={zurueck}><Bildchen n="weiter" g={15} />Statistik</button>
         <h1 ref={titel} tabIndex={-1}>{name(teil)}</h1>
-        {teil === 'schwierig' ? <Schwierig lager={lager} zumEintrag={zumEintrag} /> : teil === 'verwechslungen' ? <Verwechselt lager={lager} zumEintrag={zumEintrag} /> : teil === 'typen' ? <Typen lager={lager} zumEintrag={zumEintrag} /> : teil === 'zeit' ? <Zeit lager={lager} einstellungen={einstellungen} /> : <Saetze lager={lager} zumEintrag={zumEintrag} />}
+        {teil === 'schwierig' ? <Schwierig lager={lager} zumEintrag={zumEintrag} ueben={ueben} /> : teil === 'verwechslungen' ? <Verwechselt lager={lager} zumEintrag={zumEintrag} /> : teil === 'typen' ? <Typen lager={lager} zumEintrag={zumEintrag} /> : teil === 'zeit' ? <Zeit lager={lager} einstellungen={einstellungen} /> : <Saetze lager={lager} zumEintrag={zumEintrag} />}
       </div>
     );
   }
@@ -140,12 +144,12 @@ function Eintragszeile({ lager, id, zumEintrag, children }: { lager: Lager; id: 
   return <button type="button" data-von={id} onClick={() => zumEintrag(id)}><Knotenbild klasse={k.klasse} teile={kranz(l.inhalt, l.stand, e)} z={zustand(l.inhalt, l.stand, e, l.lerntag)} g={34} /><span class="swas"><span class="wort1" lang={k.lang}>{k.titel}{k.neben && <small>{k.neben}</small>}</span><span class="wort2">{k.text}</span></span>{children && <small>{children}</small>}<Bildchen n="weiter" g={14} /></button>;
 }
 
-function Schwierig({ lager, zumEintrag }: Pick<Wege, 'lager' | 'zumEintrag'>) {
+function Schwierig({ lager, zumEintrag, ueben }: Pick<Wege, 'lager' | 'zumEintrag' | 'ueben'>) {
   const l = lager.lage(), d = darstellungFuer(l.inhalt.fach.id), liste = schwierige(l), s = l.inhalt.start;
   if (!liste.length) return <p class="leiste">Zurzeit nichts. Hier steht {ZEITRAUM} Tage lang, was du schon konntest und dann {s.schwierigAb}-mal nicht gewusst hast.</p>;
   return (
     <>
-      <p class="leiste">Hier hilft oft eine Eselsbrücke. Auf der Seite eines Eintrags kannst du sie notieren, angeben, womit du ihn verwechselst, oder ihn für 30 Tage aussetzen.</p>
+      <p class="leiste">Hier hilft oft eine Eselsbrücke. Auf der Seite eines Eintrags kannst du sie notieren, angeben, womit du ihn verwechselst, oder ihn für 30 Tage aussetzen. <button type="button" class="link" data-von="ueben" onClick={() => ueben({ besonders: 'schwierig' })}>Frei üben</button></p>
       {([['Zuletzt falsch', false], ['Zuletzt richtig', true]] as const).map(([name, richtig]) => { const x = liste.filter((y) => y.zuletztRichtig === richtig); return x.length > 0 && <section key={name}><h2>{name}</h2><div class="szeilen">{x.map((y) => <Eintragszeile key={y.eintrag.id} lager={lager} id={y.eintrag.id} zumEintrag={zumEintrag}>{zahl(y.fehler)} von {zahl(y.antworten)} Mal nicht gewusst<span class="trenn"> · </span><br />{y.faehigkeiten.map((f) => d.faehigkeiten[f] ?? f).join(', ')}</Eintragszeile>)}</div></section>; })}
     </>
   );
@@ -184,11 +188,14 @@ function Zeit({ lager, einstellungen }: Pick<Wege, 'lager' | 'einstellungen'>) {
     const m = Array.from({ length: 7 }, (_, k) => zeiten.get(tagPlus(t, k)) ?? 0);
     return { name: i === 0 ? 'Diese Woche' : i === 1 ? 'Letzte Woche' : `ab ${datum(t, { day: 'numeric', month: 'long' })}`, summe: m.reduce((a, b) => a + b, 0), tage: m.filter((x) => x > 0).length };
   }), hoch = Math.max(1, ...wochen.map((w) => w.summe));
-  if (!zeiten.size) return <p class="leiste">Noch keine Lernzeit{wer}.</p>;
+  const geuebt = [...l.stand.freiMs].reduce((n, [t, ms]) => n + (t >= seit && t <= l.lerntag ? ms : 0), 0) / 60_000;
+  const frei = geuebt > 0 && <p class="satzung">Freies Üben kommt dazu: {minutenText(geuebt)} in den letzten {ZEITRAUM} Tagen. Es zählt nicht zum Ziel.</p>;
+  if (!zeiten.size) return <p class="leiste">Noch keine Lernzeit{wer}. {geuebt > 0 && `Frei geübt hast du ${minutenText(geuebt)}.`}</p>;
   return (
     <>
       <p class="leiste">Letzte {ZEITRAUM} Tage{wer}: gelernt an {jetzt.length} {mehrzahl(jetzt.length, ['Tag', 'Tagen'])}{jetzt.length > 0 && `, im Schnitt ${minutenText(summe / jetzt.length)}`}. Seit dem {datum([...zeiten.keys()].sort()[0]!, { day: 'numeric', month: 'long' })} waren es {alle >= 120 ? `${zahl(Math.round(alle / 60))} Stunden` : minutenText(alle)}. Dein Ziel: {ziel} {mehrzahl(ziel, ['Minute', 'Minuten'])} am Tag. <button type="button" class="link" data-von="menge" onClick={einstellungen}>Ziel ändern</button></p>
       <Kalender name="Lernzeit je Tag" minuten={zeiten} heute={l.lerntag} ab={[Math.round(ziel / 2), Math.max(Math.round(ziel / 2) + 1, Math.round(ziel * 0.9))]} />
+      {frei}
       <h2>Je Woche</h2>
       <Balken zeilen={wochen.map((w) => ({ name: w.name, wert: w.summe / hoch, text: `${zahl(Math.round(w.summe))} Min.`, dazu: w.tage ? `an ${w.tage} ${mehrzahl(w.tage, ['Tag', 'Tagen'])}` : 'nicht gelernt' }))} />
     </>

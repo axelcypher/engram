@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.8.0
+
+Freies Üben: Fragen für zwischendurch, ohne dass sich am Lernplan etwas ändert.
+
+- **Auswahl:** alles Gelernte, was schwerfällt, ein Thema oder die Auswahl aus der Liste, dazu die Arten zu fragen und wie viele Fragen es werden.
+- **Lernplan:** Was heute noch drankommt oder neu ist, bleibt draußen, bis man es dazunimmt. Antworten zählen nicht für Wiederholungen, Verwechslungen, Tagesziel und Trefferquote.
+- **Danach:** Falsches steht mit der eigenen Antwort da und lässt sich gleich noch einmal üben. Die Zeit steht in der Statistik getrennt von der Lernzeit.
+
 ## 0.7.0
 
 Eigene Wörter: Was im Kartensatz fehlt, lässt sich selbst anlegen, auch ohne Verbindung.

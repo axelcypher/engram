@@ -151,6 +151,8 @@ export class Lernstand {
   readonly paare = new Map<string, Paar>();
   readonly tage = new Map<string, Tagesdaten>();
   readonly einstellungen = new Map<string, Record<string, unknown>>();
+  /** Zeit mit freiem Üben je Lerntag. Mehr merkt sich der Lernstand davon nicht. */
+  readonly freiMs = new Map<string, number>();
   /** Dauer je Aufgabentyp in ms, für die Schätzung. */
   readonly dauern = new Map<string, number[]>();
   readonly inhalt: Inhalt;
@@ -197,7 +199,7 @@ export class Lernstand {
     }
     if (e.typ !== 'einfuehrung' && e.typ !== 'antwort' && e.typ !== 'paarschau') return;
     if (e.daten.fach !== fach) return;
-    if (e.typ === 'antwort' && e.daten.modus === 'frei') return;
+    if (e.typ === 'antwort' && e.daten.modus === 'frei') { this.freiMs.set(e.lerntag, (this.freiMs.get(e.lerntag) ?? 0) + gezaehlteDauer(e)); return; }
 
     let schritt: Schritt = e;
     if (e.typ === 'antwort' && wirkung?.typ === 'korrektur') {

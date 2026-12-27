@@ -4,16 +4,18 @@ import { Abschluss } from './Abschluss.tsx';
 import { Einstellungen } from './Einstellungen.tsx';
 import { Graph } from './Graph.tsx';
 import { Heute } from './Heute.tsx';
+import type { Listenfilter } from '../core/liste.ts';
 import type { Lager } from './lager.ts';
 import { Lernen } from './Lernen.tsx';
 import { Liste } from './Liste.tsx';
 import { Lizenzen } from './Lizenzen.tsx';
 import { Statistik } from './Statistik.tsx';
+import { Ueben } from './Ueben.tsx';
 import { Bildchen, Mond, Sonne } from './teile.tsx';
 import { lade } from './ton.ts';
 
-type Ansicht = 'heute' | 'lernen' | 'abschluss' | 'graph' | 'woerter' | 'statistik' | 'einstellungen' | 'lizenzen';
-const PFADE: Record<Ansicht, string> = { heute: '/', lernen: '/lernen', abschluss: '/abschluss', graph: '/graph', woerter: '/woerter', statistik: '/statistik', einstellungen: '/einstellungen', lizenzen: '/lizenzen' };
+type Ansicht = 'heute' | 'lernen' | 'ueben' | 'abschluss' | 'graph' | 'woerter' | 'statistik' | 'einstellungen' | 'lizenzen';
+const PFADE: Record<Ansicht, string> = { heute: '/', lernen: '/lernen', ueben: '/ueben', abschluss: '/abschluss', graph: '/graph', woerter: '/woerter', statistik: '/statistik', einstellungen: '/einstellungen', lizenzen: '/lizenzen' };
 const ansichtAus = (pfad: string): Ansicht => (Object.keys(PFADE) as Ansicht[]).find((a) => PFADE[a] === pfad) ?? 'heute';
 const DUNKEL = 'engram-dunkel';
 /** Ohne eigene Wahl gilt die Einstellung des Geräts. */
@@ -41,19 +43,22 @@ export function App({ lager }: { lager: Lager }) {
     setAnsicht(a);
   }, []);
   const einheit = lager.hat() ? darstellungFuer(lager.fach).einheit[1] : 'Einträge';
-  useEffect(() => { const name = { heute: 'Heute', lernen: 'Lernen', abschluss: 'Tagesabschluss', graph: 'Graph', woerter: einheit, statistik: 'Statistik', einstellungen: 'Einstellungen', lizenzen: 'Lizenzen' }[ansicht]; document.title = `${name} · Engram`; }, [ansicht, einheit]);
+  useEffect(() => { const name = { heute: 'Heute', lernen: 'Lernen', ueben: 'Freies Üben', abschluss: 'Tagesabschluss', graph: 'Graph', woerter: einheit, statistik: 'Statistik', einstellungen: 'Einstellungen', lizenzen: 'Lizenzen' }[ansicht]; document.title = `${name} · Engram`; }, [ansicht, einheit]);
   const heim = useCallback(() => gehe('heute'), [gehe]), fertig = useCallback(() => gehe('abschluss', true), [gehe]);
 
+  const ueben = useCallback((filter?: Listenfilter) => { history.pushState({ filter }, '', PFADE.ueben); setAnsicht('ueben'); }, []);
+  /** Eine Übungsrunde nimmt wie das Lernen den ganzen Bildschirm. */
+  const [inRunde, setInRunde] = useState(false);
   const zumEintrag = useCallback((id: string) => { history.pushState({ fokus: true }, '', `/woerter?eintrag=${encodeURIComponent(id)}`); setAnsicht('woerter'); }, []);
 
   // Ton für die nächsten Tage laden, sobald gerade nicht gelernt wird
   const bereit = lager.phase === 'bereit' && lager.hat() && lager.online && !lager.abgelaufen;
   useEffect(() => {
-    if (!bereit || ansicht === 'lernen') return;
+    if (!bereit || ansicht === 'lernen' || inRunde) return;
     let an = true;
     const t = setTimeout(() => { void lager.ladeSchrift(); void lade(lager.vorrat(), undefined, () => an); }, 1500);
     return () => { an = false; clearTimeout(t); };
-  }, [bereit, ansicht, lager.fremd]);
+  }, [bereit, ansicht, inRunde, lager.fremd]);
 
   const rahmen = `rahmen${dunkel ? ' dunkel' : ''}`;
   if (lager.phase === 'laedt') return <div class={rahmen} />;
@@ -65,10 +70,10 @@ export function App({ lager }: { lager: Lager }) {
       </main></div>
     );
   }
-  const f = lager.faecher.find((x) => x.id === lager.fach), zusatz = f && darstellungFuer(f.id).zusatz, lernt = ansicht === 'lernen' && lager.hat();
+  const f = lager.faecher.find((x) => x.id === lager.fach), zusatz = f && darstellungFuer(f.id).zusatz, lernt = ansicht === 'lernen' && lager.hat(), voll = lernt || (ansicht === 'ueben' && inRunde);
   const nav: ['heute' | 'woerter' | 'graph' | 'statistik' | 'einstellungen', string][] = [['heute', 'Heute'], ['woerter', f && lager.hat() ? darstellungFuer(f.id).einheit[1] : 'Einträge'], ['graph', 'Graph'], ['statistik', 'Statistik'], ['einstellungen', 'Einstellungen']];
   return (
-    <div class={`${rahmen}${lernt ? ' lernt' : ''}`}><div class="app">
+    <div class={`${rahmen}${voll ? ' lernt' : ''}`}><div class="app">
       <header class="top">
         <svg class="marke" width="24" height="24" viewBox="-12 -12 24 24" aria-hidden="true"><circle r="9.6" fill="none" stroke="currentColor" stroke-width="1.4" />{Array.from({ length: 10 }, (_, i) => <circle key={i} cx={6.4 * Math.sin((i * Math.PI) / 5)} cy={-6.4 * Math.cos((i * Math.PI) / 5)} r="0.95" fill="currentColor" opacity={i < 7 ? 1 : 0.35} />)}<circle r="3.1" fill="currentColor" /></svg>
         <strong class="name">Engram</strong>
@@ -79,17 +84,18 @@ export function App({ lager }: { lager: Lager }) {
         {nav.map(([a, name]) => <button key={a} type="button" aria-current={(ansicht === 'lizenzen' ? 'einstellungen' : ['graph', 'woerter', 'statistik', 'einstellungen'].includes(ansicht) ? ansicht : 'heute') === a ? 'page' : undefined} onClick={() => gehe(a)}><Bildchen n={a} g={19} /><span>{name}</span></button>)}
       </nav>
       <main class="main" key={lernt ? 'l' : ansicht}>
-        {(lager.abgelaufen || lager.fehler) && !lernt && (
+        {(lager.abgelaufen || lager.fehler) && !voll && (
           <p class="balken" role="alert">{lager.fehler || 'Deine Anmeldung ist abgelaufen. Du kannst weiterlernen, übertragen wird nach dem Anmelden.'} {lager.abgelaufen && <a href="/auth/login">Anmelden</a>}</p>
         )}
         {ansicht === 'einstellungen' ? <Einstellungen lager={lager} lizenzen={() => gehe('lizenzen')} />
           : ansicht === 'lizenzen' ? <Lizenzen lager={lager} zurueck={() => gehe('einstellungen')} />
           : ansicht === 'graph' && lager.hat() ? <Graph key={lager.fach} lager={lager} dunkel={dunkel} />
-          : ansicht === 'woerter' && lager.hat() ? <Liste key={lager.fach} lager={lager} imGraph={(id) => { history.pushState(null, '', `/graph?eintrag=${encodeURIComponent(id)}`); setAnsicht('graph'); }} />
-          : ansicht === 'statistik' && lager.hat() ? <Statistik lager={lager} zumEintrag={zumEintrag} einstellungen={() => gehe('einstellungen')} />
+          : ansicht === 'woerter' && lager.hat() ? <Liste key={lager.fach} lager={lager} ueben={ueben} imGraph={(id) => { history.pushState(null, '', `/graph?eintrag=${encodeURIComponent(id)}`); setAnsicht('graph'); }} />
+          : ansicht === 'statistik' && lager.hat() ? <Statistik lager={lager} ueben={ueben} zumEintrag={zumEintrag} einstellungen={() => gehe('einstellungen')} />
+          : ansicht === 'ueben' && lager.hat() ? <Ueben key={lager.fach} lager={lager} dunkel={dunkel} setInRunde={setInRunde} heim={heim} zumEintrag={zumEintrag} />
           : lernt ? <Lernen key={lager.fach} lager={lager} dunkel={dunkel} beenden={heim} fertig={fertig} />
             : ansicht === 'abschluss' && lager.hat() && lager.lage().stand.tag(lager.lerntag).schritte.length ? <Abschluss lager={lager} zumEintrag={zumEintrag} heim={heim} lernen={() => gehe('lernen')} />
-              : <Heute lager={lager} lernen={() => gehe('lernen')} abschluss={() => gehe('abschluss')} einstellungen={() => gehe('einstellungen')} />}
+              : <Heute lager={lager} ueben={() => ueben()} lernen={() => gehe('lernen')} abschluss={() => gehe('abschluss')} einstellungen={() => gehe('einstellungen')} />}
       </main>
     </div></div>
   );

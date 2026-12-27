@@ -16,6 +16,7 @@ Der Code benutzt diese deutschen Wörter.
 - **gekonnt**: Der Eintrag war in seiner leitenden Fähigkeit erstmals bei S ≥ 7. Das öffnet die übrigen Fähigkeiten.
 - **Aufgabentyp**: wie gefragt wird. Seine *Grundart* ist Einführung, Auswahl, Kacheln, Tippen, Lücke oder Aufdecken. Nur die freien (die letzten drei) werden bewertet.
 - **Paar**: zwei Einträge, die verwechselt wurden und deshalb nebeneinander geübt werden.
+- **Freies Üben**: eine Runde Fragen nach eigener Wahl. Die Antworten stehen im Protokoll, ändern aber den Lernstand nicht; nur ihre Dauer wird gezählt.
 - **Lerntag**: Kalendertag in Ortszeit, der um 04:00 Uhr beginnt.
 - **Schritt**: beantwortete Aufgabe oder Einführung an einem Lerntag.
 - **Ereignis**: Zeile im Protokoll eines Kontos. Das Protokoll wird nur fortgeschrieben.

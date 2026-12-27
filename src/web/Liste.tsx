@@ -19,7 +19,7 @@ const merke = (fach: string, x: object) => { try { sessionStorage.setItem(ABLAGE
 const PORTION = 120;
 
 /** Alle lernbaren Einträge eines Fachs mit Suche und Auswahl, daneben die Seite des gewählten Eintrags. */
-export function Liste({ lager, imGraph }: { lager: Lager; imGraph: (id: string) => void }) {
+export function Liste({ lager, ueben, imGraph }: { lager: Lager; ueben: (f: Listenfilter) => void; imGraph: (id: string) => void }) {
   const lage = lager.lage(), { inhalt, stand, lerntag } = lage, d = darstellungFuer(inhalt.fach.id);
   const alt = useMemo(() => lies(inhalt.fach.id), []);
   const [f, setF] = useState<Listenfilter>(alt.f ?? {}), [viele, setViele] = useState(alt.viele ?? PORTION), [auf, setAuf] = useState(false);
@@ -95,7 +95,7 @@ export function Liste({ lager, imGraph }: { lager: Lager; imGraph: (id: string) 
           <button type="button" class="kn lneu" aria-label={`${d.eigenes ?? 'Eigener Eintrag'} anlegen`} title={`${d.eigenes ?? 'Eigener Eintrag'} anlegen`} onClick={() => oeffne(NEU)}><Bildchen n="plus" g={15} /><span>{d.eigenes ?? 'Eigener Eintrag'}</span></button>
         </div>
         {auchDa.length > 0 && <p class="lauch">Steht jetzt auch im Kartensatz: {auchDa.map(({ eigen }, i) => <>{i > 0 && ', '}<button type="button" class="link" lang={d.kurz(eigen.id, lage).lang} onClick={() => oeffne(eigen.id)}>{eigen.titel}</button></>)}</p>}
-        <p class="lzahl" role="status">{zeilen.length} {f.text || f.art || f.gruppe || f.zustand || f.besonders ? 'Treffer' : mehrzahl(zeilen.length, d.einheit)}{gefiltert && <> <button type="button" class="link" onClick={() => { setF({}); setViele(PORTION); }}>Auswahl aufheben</button></>}<Wahlfeld name={f.text ? 'Sortiert: beste Treffer zuerst' : 'Sortiert: Lernreihenfolge'} wert={f.nach} werte={[['termin', 'Sortiert: was bald dran ist']]} nimm={(w) => setze({ nach: w as 'termin' | undefined })} /></p>
+        <p class="lzahl" role="status">{zeilen.length} {f.text || f.art || f.gruppe || f.zustand || f.besonders ? 'Treffer' : mehrzahl(zeilen.length, d.einheit)}{gefiltert && <> <button type="button" class="link" onClick={() => { setF({}); setViele(PORTION); }}>Auswahl aufheben</button></>}{zeilen.length > 0 && <> <button type="button" class="link" onClick={() => { const { nach: _, ...filter } = f; sichere(); ueben(filter); }}>{gefiltert ? 'Diese üben' : 'Frei üben'}</button></>}<Wahlfeld name={f.text ? 'Sortiert: beste Treffer zuerst' : 'Sortiert: Lernreihenfolge'} wert={f.nach} werte={[['termin', 'Sortiert: was bald dran ist']]} nimm={(w) => setze({ nach: w as 'termin' | undefined })} /></p>
       </div>
       <div class="lrollt" ref={rollt} onScrollEnd={sichere}>
         {zeilen.length > 0 && <div class="lspalten"><span /><button type="button" aria-pressed={!f.nach} title="In Lernreihenfolge" onClick={() => setze({ nach: undefined })}>{d.einheit[0]}</button><span>Bedeutung</span><span class="lart">Art und Thema</span><span class="lricht">{richtungen.map((r) => <span key={r} title={d.faehigkeiten[r]}>{d.faehigkeitenKurz?.[r] ?? d.faehigkeiten[r]}</span>)}</span><span class="lstand"><button type="button" aria-pressed={f.nach === 'termin'} title="Was bald dran ist" onClick={() => setze({ nach: 'termin' })}>Nächster Termin<Bildchen n="auf" g={13} /></button><span class="lz">Lernstand</span></span></div>}
