@@ -27,7 +27,8 @@ Kartensätze und Aufnahmen gehören nicht zu diesem Repo. Sie werden in der App 
 | `ADMIN_SUBJECTS` | Kennungen (`sub`), die Kartensätze einspielen dürfen, mit Komma getrennt. Ohne Angabe ist es das erste Konto |
 | `MEDIA_DIR` | Ablage der Aufnahmen, im Image `/medien` |
 | `TRUST_PROXY` | `true`, wenn ein Proxy `X-Forwarded-*` setzt |
-| `MCP_API_KEY`, `MCP_INSTRUCTIONS` | Zugang für Agenten, die Kartensätze pflegen, siehe [docs/mcp.md](docs/mcp.md). Ohne Schlüssel aus |
+| `MCP_API_KEY`, `MCP_INSTRUCTIONS`, `MCP_PACKAGE_HOSTS` | Zugang für Agenten, siehe [docs/mcp.md](docs/mcp.md). Ohne Schlüssel aus |
+| `TZ` | Zeitzone, nach der für Agenten der Lerntag wechselt, zum Beispiel `Europe/Berlin` |
 | `PORT`, `HOST` | Standard `8080`, `0.0.0.0` |
 
 Jede Variable gibt es auch als `<NAME>_FILE` mit dem Pfad einer Datei. Gesichert werden müssen die Datenbank und `MEDIA_DIR`. `/health` antwortet mit 200, wenn die Datenbank erreichbar ist.

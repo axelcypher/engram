@@ -158,3 +158,26 @@ export function teileBereiche(minuten: number, fragen: number, bereiche: Bereich
 /** Wartende Fähigkeiten, für Anzeige und Umschaltung der Mengen. */
 export const warteliste = (l: Lage): number => wartende(l).length;
 export { kartenId, mengen };
+
+/** Der Plan in Gruppen: was wiederholt wird, was neu ist und was erstmals in einer weiteren Richtung kommt. */
+export function gliederung({ inhalt, stand, lerntag }: Lage, p: Rest) {
+  // Ausgesetztes und Verschobenes hat heute keine Aufgaben mehr.
+  const faeden = p.faeden.filter((f) => p.je.karten.has(kartenId(f.eintrag, f.faehigkeit)));
+  // Was heute eingeführt wurde und noch eine Antwort braucht, zählt weiter als neu.
+  const heuteNeu = faeden.map((f) => inhalt.eintrag(f.eintrag)!).filter((e) => stand.eingefuehrt.get(e.id) === lerntag && !stand.karten.has(kartenId(e.id, inhalt.leitend(e))));
+  const neu = [...new Set([...heuteNeu, ...p.neu])];
+  const angefangen = faeden.filter((f) => !neu.some((e) => e.id === f.eintrag));
+  const erst = new Map<string, Eintrag[]>();
+  const dazu = (f: string, e: Eintrag) => { const x = erst.get(f) ?? []; if (!x.includes(e)) x.push(e); erst.set(f, x); };
+  for (const f of angefangen) { const e = inhalt.eintrag(f.eintrag)!; if (f.faehigkeit !== inhalt.leitend(e) && !stand.karten.has(kartenId(f.eintrag, f.faehigkeit))) dazu(f.faehigkeit, e); }
+  for (const x of p.neueFaehigkeiten) dazu(x.faehigkeit, x.eintrag);
+  /** Schon einmal beantwortet, oder an einem früheren Tag kennengelernt und noch zu prüfen. */
+  const nochmal = angefangen.filter((f) => stand.karten.has(kartenId(f.eintrag, f.faehigkeit)) || f.faehigkeit === inhalt.leitend(inhalt.eintrag(f.eintrag)!));
+  const wieder = new Set([...p.faellig.map((k) => k.eintrag), ...p.nachholen.map((x) => x.eintrag.id), ...nochmal.map((f) => f.eintrag)]).size;
+  /** Wiederholungen je Fähigkeit; was am selben Eintrag hängt, zählt hier einzeln. */
+  const jeRichtung = new Map<string, number>();
+  for (const id of new Set([...p.faellig.map((k) => kartenId(k.eintrag, k.faehigkeit)), ...p.nachholen.map((x) => kartenId(x.eintrag.id, x.faehigkeit)), ...nochmal.map((x) => kartenId(x.eintrag, x.faehigkeit))])) { const f = id.slice(id.lastIndexOf('|') + 1), z = p.je.karten.get(id); if (z) jeRichtung.set(f, (jeRichtung.get(f) ?? 0) + z); }
+  const zuTun = [...jeRichtung.values()].reduce((n, z) => n + z, 0);
+  const mit = (liste: Eintrag[], f?: string) => liste.reduce((n, e) => n + (p.je.karten.get(kartenId(e.id, f ?? inhalt.leitend(e)!)) ?? 0), 0);
+  return { faeden, neu, erst, wieder, jeRichtung, zuTun, mit };
+}

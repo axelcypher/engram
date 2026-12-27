@@ -5,7 +5,7 @@ import { anteil, aufgabentypen, bestand, lernzeit, MINDESTENS, MINDESTENS_TYP, o
 import { tagPlus, tageZwischen } from '../core/tag.ts';
 import { heute } from '../core/tagesziel.ts';
 import { darstellungFuer, einheitVon } from '../subjects/darstellungen.ts';
-import { nichtMehrHeute } from './Heute.tsx';
+import { nichtMehrHeute } from '../subjects/rueckblick.ts';
 import { kranz } from '../core/kranz.ts';
 import { zustand } from '../core/graph.ts';
 import { Anteil, Anteilsring, datum, Kalender, Tagessaeulen, Verlauf, zahl } from './diagramme.tsx';

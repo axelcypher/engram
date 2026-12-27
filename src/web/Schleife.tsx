@@ -4,12 +4,12 @@ import { antwortDaten } from '../core/antwort.ts';
 import { kartenId } from '../core/lernstand.ts';
 import type { Pruefung } from '../core/pruefung.ts';
 import {
-  aufbau, einstufung, gleicherLaut, gruppeVon, mitglieder, naechsteInSchleife, naechsteLektion, nurImWort, offenIn, type Schleifenaufgabe, type Schleifenstand, type Wortaufgabe, serie, tippbar, wortantwort, zaehle,
+  abschrift, einstufung, gleicherLaut, gruppeVon, mitglieder, naechsteInSchleife, naechsteLektion, nurImWort, offenIn, pruefeInSchleife, type Schleifenaufgabe, type Schleifenstand, type Wortaufgabe, serie, tippbar, wortantwort, zaehle,
 } from '../core/schleife.ts';
 import type { Lage, Lernaufgabe } from '../core/sitzung.ts';
 import type { AntwortDaten, Eintrag, Ergebnis } from '../core/types.ts';
 import { mische, zufall } from '../core/zufall.ts';
-import { darstellungFuer } from '../subjects/darstellungen.ts';
+import { darstellungFuer, wortbild } from '../subjects/darstellungen.ts';
 import type { Lager } from './lager.ts';
 import { Bildchen, fokussiere, Haken, Kreuz, mehrzahl, sperre, SPERRE_MS, TonKnopf } from './teile.tsx';
 import { Serienzeichen, Tafel } from './Tafel.tsx';
@@ -25,8 +25,8 @@ const WORT_ZEIGEN_MS = 1700, GEHOER_ZEIGEN_MS = 700, LEER_SPERRE_MS = 700, FRAGT
 const kreislage = (lager: Lager): Lage => lager.lage(lager.fach, lager.kreis()!.id);
 
 export function Schleife({ lager, beenden }: { lager: Lager; beenden: () => void }) {
-  const [lauf, setLauf] = useState<Lauf>(() => (history.state as { lauf?: Lauf } | null)?.lauf ?? { art: 'lernen', gruppe: lager.gruppe }), [zug, setZug] = useState(0);
-  const beginne = (neu: Lauf) => { halt(); history.replaceState({ ...(history.state as object | null), lauf: neu }, ''); if (neu.gruppe !== lager.gruppe) lager.waehleGruppe(neu.gruppe); setLauf(neu); setZug((n) => n + 1); };
+  const [lauf, setLauf] = useState<Lauf>(() => (history.state as { lauf?: Lauf } | null)?.lauf ?? { art: 'lernen', gruppe: lager.gruppe() }), [zug, setZug] = useState(0);
+  const beginne = (neu: Lauf) => { halt(); history.replaceState({ ...(history.state as object | null), lauf: neu }, ''); if (neu.gruppe !== lager.gruppe()) lager.waehleGruppe(neu.gruppe); setLauf(neu); setZug((n) => n + 1); };
   useEffect(() => halt, []);
   return lauf.art === 'einstufung' ? <Einstufung key={zug} lager={lager} lauf={lauf} beginne={beginne} beenden={beenden} /> : <Runde key={zug} lager={lager} lauf={lauf} beginne={beginne} beenden={beenden} />;
 }
@@ -122,16 +122,10 @@ function Runde({ lager, lauf, beginne, beenden }: Rahmen<Extract<Lauf, { art: 'l
     <Lesen lager={lager} l={l} nr={nr} a={a} spur={spur} zurueck={zurueck} beruehre={() => { beruehrt.current = true; }} weiter={weiter}
       label={a.art === 'wort' ? 'Wort' : a.paar ? 'Leicht zu verwechseln' : faellig ? 'Wiederholung' : ''}
       antworte={(p, eingabe, dauerMs) => {
-        if (a.art === 'wort') { schreibe(wortantwort(inhalt, a, { eingabe, richtig: p.ergebnis === 'richtig', leer: p.ergebnis === 'leer', abweichend: p.abweichend ?? [], dauerMs })); const w = wortbild(l, a.wort); merke(w.silben.map((s) => s.text).join(''), w.silben.map((s) => s.laut).join(''), p.ergebnis === 'richtig'); }
+        if (a.art === 'wort') { schreibe(wortantwort(inhalt, a, { eingabe, richtig: p.ergebnis === 'richtig', leer: p.ergebnis === 'leer', abweichend: p.abweichend ?? [], dauerMs })); const w = wortbild(inhalt, a.wort); merke(w.silben.map((s) => s.text).join(''), w.silben.map((s) => s.laut).join(''), p.ergebnis === 'richtig'); }
         else { schreibe(antwortDaten(fach, a, { eingaben: [eingabe], ergebnis: p.ergebnis, anderer: p.anderer, dauerMs })); merke(a.eintrag.titel!, d.laut(a.eintrag) ?? '', p.ergebnis === 'richtig'); }
       }} />,
   );
-}
-const abschrift = (s: Schleifenstand): Schleifenstand => ({ ...s, je: new Map(s.je), worte: new Map(s.worte) });
-
-function wortbild({ inhalt }: Lage, wort: Eintrag) {
-  const aus = inhalt.modul.schleife!, gruppe = [...new Set(inhalt.schleifenreihe.map((e) => gruppeVon(inhalt, e)))].find((g) => aufbau(inhalt, g).worte.some((x) => x.wort.id === wort.id)), b = aufbau(inhalt, gruppe ?? '');
-  return { ...darstellungFuer(inhalt.fach.id).schleife!.wort(wort, (aus.zerlege(wort, b.nachTitel) ?? []).flatMap((id) => inhalt.eintrag(id) ?? [])), nachTitel: b.nachTitel };
 }
 
 /** Die Zeichen der Lektion mit ihren Serien. Lesungen stehen hier nicht. */
@@ -154,7 +148,7 @@ function Lesen({ lager, l, nr, a, label, spur, ohneLoesung, antworte, weiter, zu
   lager: Lager; l: Lage; nr: number; a: Lernaufgabe | Wortaufgabe; label: string; spur?: Spur[]; ohneLoesung?: boolean;
   antworte: (p: Wertung, eingabe: string, dauerMs: number) => void; weiter: () => void; zurueck?: () => void; beruehre: () => void;
 }) {
-  const { inhalt } = l, d = darstellungFuer(inhalt.fach.id).schleife!, e = a.art === 'wort' ? a.wort : a.eintrag, w = a.art === 'wort' ? wortbild(l, a.wort) : undefined, r = inhalt.schleife!;
+  const { inhalt } = l, d = darstellungFuer(inhalt.fach.id).schleife!, e = a.art === 'wort' ? a.wort : a.eintrag, w = a.art === 'wort' ? wortbild(inhalt, a.wort) : undefined, r = inhalt.schleife!;
   interface Zustand { nr: number; phase: 'frage' | 'gezeigt' | 'richtig' | 'falsch'; text: string; hinweis: string; versuche: number; wertung?: Wertung; eingabe: string }
   const [z, setZ] = useState<Zustand>({ nr: -1, phase: 'frage', text: '', hinweis: '', versuche: 0, eingabe: '' }), jetzt: Zustand = z.nr === nr ? z : { nr, phase: 'frage', text: '', hinweis: '', versuche: 0, eingabe: '' };
   const setze = (x: Partial<Zustand>) => setZ({ ...jetzt, ...x }), { phase } = jetzt, aufdecken = a.typ.art === 'aufdecken';
@@ -165,7 +159,7 @@ function Lesen({ lager, l, nr, a, label, spur, ohneLoesung, antworte, weiter, zu
   // Nach einem richtigen Wort bleibt die Bedeutung kurz stehen
   useEffect(() => { if (phase !== 'richtig') return; const t = setTimeout(weiter, WORT_ZEIGEN_MS); return () => clearTimeout(t); }, [phase, nr]);
 
-  const werte = (text: string): Wertung => (w ? inhalt.modul.schleife!.pruefeWort(text, e, w.nachTitel) : inhalt.pruefregel(e, r.faehigkeit).pruefe(text, inhalt.soll(e, r.faehigkeit, (id) => (l.stand.eingefuehrt.has(id) ? 0 : 1))));
+  const werte = (text: string): Wertung => pruefeInSchleife(l, a, text);
   const schliesse = (p: Wertung, eingabe: string) => {
     antworte(p, eingabe, Date.now() - beginn.current.zeit);
     if (ohneLoesung) return weiter();

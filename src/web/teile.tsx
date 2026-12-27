@@ -63,7 +63,7 @@ export const sperre = () => {
 /** Setzt den Fokus für die Bedienung mit der Tastatur. Am Handy bliebe davon nur ein Rahmen um den Knopf. */
 export const fokussiere = (e?: HTMLElement | null): void => { if (matchMedia('(hover: hover)').matches) e?.focus({ preventScroll: true }); };
 
-export const mehrzahl = (n: number, [eins, viele]: [string, string]): string => (n === 1 ? eins : viele);
+export { mehrzahl } from '../subjects/rueckblick.ts';
 
 /** Lernstand als Zeichen; dieselben Formen malt der Graph. */
 export function ZustandZeichen({ z, name, teils }: { z: Zustand; name?: boolean; teils?: boolean }) {

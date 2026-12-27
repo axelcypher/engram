@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { bereichsfeld } from '../core/bereiche.ts';
 import { fuehrtEin, mengen, wartende } from '../core/sitzung.ts';
 import type { BereichDeklaration } from '../core/types.ts';
-import { STARTWERTE } from '../core/startwerte.ts';
+import { GRENZEN, STARTWERTE } from '../core/startwerte.ts';
 import type { Lager } from './lager.ts';
 import { modulname } from './speicher.ts';
 import { nennungen } from './Lizenzen.tsx';
@@ -58,9 +58,9 @@ function Lernziel({ lager }: { lager: Lager }) {
     const f = vonSelbst('faehigkeiten'), minuten = b ? !b.haupt : aktiv.length > 1 && fach !== hauptfach;
     const kreis = b && lager.kreis(fach)?.id === b.id;
     return <>
-      {ein && !kreis && <Zahl name="Neue Einträge am Tag" hilfe={vonSelbst('eintraege') ?? 'leer: passt sich der Warteliste an'} leer="von selbst" wert={wert('neueEintraege')} von={0} bis={50} setze={(n) => setze('fach', fach, feld('neueEintraege'), n)} />}
-      {!kreis && <Zahl name={ein ? 'Neue Richtungen am Tag' : 'Neues am Tag'} hilfe={ein ? `Bekanntes erstmals selbst anwenden oder nennen${f ? `, ${f}` : ''}` : (f ?? 'leer: passt sich der Warteliste an')} leer="von selbst" wert={wert('neueFaehigkeiten')} von={0} bis={50} setze={(n) => setze('fach', fach, feld('neueFaehigkeiten'), n)} />}
-      {minuten && <Zahl name="Höchstens Minuten am Tag" hilfe={kreis ? 'für Wiederholungen. Neue Lektionen zählen nicht zur Tageszeit' : b ? zeithilfe(Math.round(lager.zeitziel(fach, b.id)), wert('minuten') ?? b.minuten ?? l.inhalt.start.minutenBereich) : undefined} leer="von selbst" wert={wert('minuten')} von={1} bis={120} setze={(n) => setze('fach', fach, feld('minuten'), n)} />}
+      {ein && !kreis && <Zahl name="Neue Einträge am Tag" hilfe={vonSelbst('eintraege') ?? 'leer: passt sich der Warteliste an'} leer="von selbst" wert={wert('neueEintraege')} von={GRENZEN.neues[0]} bis={GRENZEN.neues[1]} setze={(n) => setze('fach', fach, feld('neueEintraege'), n)} />}
+      {!kreis && <Zahl name={ein ? 'Neue Richtungen am Tag' : 'Neues am Tag'} hilfe={ein ? `Bekanntes erstmals selbst anwenden oder nennen${f ? `, ${f}` : ''}` : (f ?? 'leer: passt sich der Warteliste an')} leer="von selbst" wert={wert('neueFaehigkeiten')} von={GRENZEN.neues[0]} bis={GRENZEN.neues[1]} setze={(n) => setze('fach', fach, feld('neueFaehigkeiten'), n)} />}
+      {minuten && <Zahl name="Höchstens Minuten am Tag" hilfe={kreis ? 'für Wiederholungen. Neue Lektionen zählen nicht zur Tageszeit' : b ? zeithilfe(Math.round(lager.zeitziel(fach, b.id)), wert('minuten') ?? b.minuten ?? l.inhalt.start.minutenBereich) : undefined} leer="von selbst" wert={wert('minuten')} von={GRENZEN.minuten[0]} bis={GRENZEN.minuten[1]} setze={(n) => setze('fach', fach, feld('minuten'), n)} />}
       {(b || aktiv.length > 1) && <label><span>Pausieren<small>{b ? 'kommt nicht dran, bis du es fortsetzt' : 'zählt nicht zur Tageszeit'}</small></span><input type="checkbox" checked={!!lager.fachwert<boolean>(fach, feld('pausiert'))} onChange={(e) => setze('fach', fach, feld('pausiert'), e.currentTarget.checked)} /></label>}
     </>;
   };
@@ -68,14 +68,14 @@ function Lernziel({ lager }: { lager: Lager }) {
     <>
       <h2>Lernen</h2>
       <div class="zeilen">
-        <Zahl name="Minuten am Tag" hilfe={`${aktiv.length > 1 ? 'für alle Fächer zusammen, ' : ''}begrenzt den Tag. Wie viel Neues kommt, steht darunter.`} wert={lager.minutenTag} von={5} bis={180} setze={(n) => setze('konto', 'konto', 'minutenTag', n ?? STARTWERTE.minutenTag)} />
+        <Zahl name="Minuten am Tag" hilfe={`${aktiv.length > 1 ? 'für alle Fächer zusammen, ' : ''}begrenzt den Tag. Wie viel Neues kommt, steht darunter.`} wert={lager.minutenTag} von={GRENZEN.minutenTag[0]} bis={GRENZEN.minutenTag[1]} setze={(n) => setze('konto', 'konto', 'minutenTag', n ?? STARTWERTE.minutenTag)} />
         {aktiv.length > 1 && <label><span>Hauptfach<small>bekommt die Zeit, die die anderen übrig lassen</small></span><select value={hauptfach} onChange={(e) => setze('konto', 'konto', 'hauptfach', e.currentTarget.value)}>{aktiv.map((f) => <option key={f.id} value={f.id}>{modulname(f)}</option>)}</select></label>}
       </div>
       {aktiv.map((f) => (
         <div class="zeilen" key={f.id}>
           {aktiv.length > 1 && <h3>{modulname(f)}</h3>}
           {lager.bereiche(f.id).length ? <>
-            {aktiv.length > 1 && f.id !== hauptfach && <Zahl name="Höchstens Minuten am Tag" hilfe="für alle Bereiche zusammen" leer="von selbst" wert={lager.fachwert<number>(f.id, 'minuten') ?? undefined} von={1} bis={120} setze={(n) => setze('fach', f.id, 'minuten', n)} />}
+            {aktiv.length > 1 && f.id !== hauptfach && <Zahl name="Höchstens Minuten am Tag" hilfe="für alle Bereiche zusammen" leer="von selbst" wert={lager.fachwert<number>(f.id, 'minuten') ?? undefined} von={GRENZEN.minuten[0]} bis={GRENZEN.minuten[1]} setze={(n) => setze('fach', f.id, 'minuten', n)} />}
             {aktiv.length > 1 && <label><span>{modulname(f)} pausieren<small>zählt nicht zur Tageszeit</small></span><input type="checkbox" checked={!!lager.fachwert<boolean>(f.id, 'pausiert')} onChange={(e) => setze('fach', f.id, 'pausiert', e.currentTarget.checked)} /></label>}
             {lager.bereiche(f.id).map((b) => <div class="zeilen zbereich" key={b.id} role="group" aria-label={b.name}><h4>{b.name}{b.haupt && <small>bekommt die Zeit, die die anderen übrig lassen</small>}</h4>{regler(f.id, b)}</div>)}
           </> : regler(f.id)}

@@ -1,3 +1,4 @@
+import { Component, type ComponentChildren } from 'preact';
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'preact/hooks';
 import { darstellungFuer } from '../subjects/darstellungen.ts';
 import { Abschluss } from './Abschluss.tsx';
@@ -25,6 +26,16 @@ const DUNKEL = 'engram-dunkel';
 /** Ohne eigene Wahl gilt die Einstellung des Geräts. */
 const warDunkel = () => { try { const w = localStorage.getItem(DUNKEL); if (w !== null) return w === '1'; } catch { /* ohne Ablage */ } return matchMedia('(prefers-color-scheme: dark)').matches; };
 const merkeDunkel = (an: boolean) => { try { localStorage.setItem(DUNKEL, an ? '1' : '0'); } catch { /* nur für diese Sitzung */ } };
+
+/** Lässt sich eine Seite nicht zeichnen, steht das da statt einer leeren Fläche. */
+class Auffang extends Component<{ children: ComponentChildren }, { kaputt?: boolean }> {
+  static override getDerivedStateFromError = () => ({ kaputt: true });
+  override componentDidCatch(e: unknown) { console.error(e); }
+  override render() {
+    if (!this.state.kaputt) return this.props.children;
+    return <div class="seite" role="alert"><h1>Diese Seite ließ sich nicht anzeigen</h1><p class="leiste">Deine Antworten sind gespeichert. Oft hilft es, neu zu laden.</p><div class="knoepfe"><button type="button" class="go" onClick={() => location.reload()}>Neu laden</button><button type="button" class="link" onClick={() => location.assign('/')}>Zu „Heute“</button></div></div>;
+  }
+}
 
 export function App({ lager }: { lager: Lager }) {
   const [, zeichne] = useReducer((n: number) => n + 1, 0);
@@ -116,7 +127,7 @@ export function App({ lager }: { lager: Lager }) {
         {(lager.abgelaufen || lager.fehler) && !voll && (
           <p class="balken" role="alert">{lager.fehler || 'Deine Anmeldung ist abgelaufen. Du kannst weiterlernen, übertragen wird nach dem Anmelden.'} {lager.abgelaufen && <a href="/auth/login">Anmelden</a>}</p>
         )}
-        {ansicht === 'einstellungen' ? <Einstellungen lager={lager} lizenzen={() => gehe('lizenzen')} />
+        <Auffang>{ansicht === 'einstellungen' ? <Einstellungen lager={lager} lizenzen={() => gehe('lizenzen')} />
           : ansicht === 'lizenzen' ? <Lizenzen lager={lager} zurueck={() => gehe('einstellungen')} />
           : ansicht === 'graph' && lager.hat() ? <Graph key={lager.fach} lager={lager} dunkel={dunkel} />
           : ansicht === 'woerter' && lager.hat() ? <Liste key={lager.fach} lager={lager} ueben={ueben} imGraph={(id) => { history.pushState(null, '', `/graph?eintrag=${encodeURIComponent(id)}`); setAnsicht('graph'); }} />
@@ -126,7 +137,7 @@ export function App({ lager }: { lager: Lager }) {
           : ansicht === 'zeichen' && kreis ? <Zeichen key={lager.fach} lager={lager} starte={starte} />
           : lernt ? <Lernen key={lager.fach} lager={lager} dunkel={dunkel} beenden={heim} fertig={fertig} />
             : ansicht === 'abschluss' && lager.hat() && (!kreis || kreis.id !== lager.lernbereich) && lager.lernlage().stand.tag(lager.lerntag).schritte.length ? <Abschluss lager={lager} zumEintrag={zumEintrag} heim={heim} lernen={() => gehe('lernen')} />
-              : <Heute lager={lager} nachschlagen={(art) => { waehleVor(lager.fach, { art }); gehe('woerter'); }} ueben={() => ueben()} lernen={() => gehe('lernen')} abschluss={() => gehe('abschluss')} einstellungen={() => gehe('einstellungen')} uebersicht={() => gehe('zeichen')} />}
+              : <Heute lager={lager} nachschlagen={(art) => { waehleVor(lager.fach, { art }); gehe('woerter'); }} ueben={() => ueben()} lernen={() => gehe('lernen')} abschluss={() => gehe('abschluss')} einstellungen={() => gehe('einstellungen')} uebersicht={() => gehe('zeichen')} />}</Auffang>
       </main>
     </div></div>
   );

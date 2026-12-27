@@ -25,3 +25,8 @@ export const STARTWERTE: Startwerte = {
   tageswechselStunde: 4,
   mehrEintraege: 3,
 };
+
+/** Kleinster und größter Wert, der sich einstellen lässt. */
+export const GRENZEN = { minutenTag: [5, 180], neues: [0, 50], minuten: [1, 120] } as const;
+/** Womit sich ein Fehler im Kartensatz melden lässt. */
+export const MELDEGRUENDE = ['Ton', 'Übersetzung', 'Satz', 'Antwort', 'Beziehung'];

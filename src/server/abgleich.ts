@@ -30,6 +30,9 @@ export function pruefeEreignisse(liste: unknown): { gut: Ereignis[]; abgelehnt: 
   return { gut, abgelehnt };
 }
 
+/** Auf einem anderen Gerät ging es weiter, während hier gerechnet wurde. */
+export class Zwischendurch extends Error {}
+
 export interface Abgleich {
   ereignisse: Ereignis[];
   /** Bis hierhin kennt das Gerät das Protokoll. */
@@ -43,9 +46,10 @@ export interface Abgleich {
  * Hängt neue Ereignisse an und liefert alles seit `seit`. Dieselbe ID zählt einmal.
  * Zeitpunkte nach dem Empfang gelten als Empfangszeit; `nr` hält die Reihenfolge des Geräts. Der Lerntag geht
  * um dieselben Tage zurück, sonst würde eine falsch gestellte Uhr Karten bis in die Zukunft sperren.
+ * Mit `nurAktuell` gilt `neu` nur, wenn seit `seit` nichts dazukam.
  * `null`: Das Gerät kennt ein anderes Protokoll und muss von vorn abgleichen.
  */
-export async function gleicheAb(db: Db, konto: string, seit: number, marke: string | null, neu: Ereignis[]): Promise<Abgleich | null> {
+export async function gleicheAb(db: Db, konto: string, seit: number, marke: string | null, neu: Ereignis[], nurAktuell = false): Promise<Abgleich | null> {
   return transaktion(db, async (v) => {
     // Je Konto nacheinander, sonst könnte ein Gerät eine Laufnummer überspringen.
     await v.query('select 1 from konto where id = $1 for update', [konto]);
@@ -53,6 +57,7 @@ export async function gleicheAb(db: Db, konto: string, seit: number, marke: stri
       const r = await v.query<{ id: string }>('select id from ereignis where konto = $1 and lauf = $2', [konto, seit]);
       if (r.rows[0]?.id !== marke) return null;
     }
+    if (nurAktuell && (await v.query('select 1 from ereignis where konto = $1 and lauf > $2 limit 1', [konto, seit])).rowCount) throw new Zwischendurch();
     if (neu.length) {
       await v.query(
         `insert into ereignis (konto, id, lauf, geraet, nr, zeit, lerntag, typ, daten)

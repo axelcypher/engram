@@ -1,6 +1,6 @@
 # 5. Agenten pflegen Kartensätze über MCP, der Server ist führend
 
-Unter `/mcp` lassen sich Sätze des Kartensatzes suchen, lesen, anlegen und ändern. Der Zugang hat einen eigenen Schlüssel und erreicht weder Konten noch Lernstände.
+Unter `/mcp` lassen sich Sätze des Kartensatzes suchen, lesen, anlegen und ändern. Der Zugang hat einen eigenen Schlüssel. Seit [ADR 9](0009-agenten-koennen-was-die-app-kann.md) erreicht er auch Lernstände.
 
 **Warum:** Kleine Berichtigungen brauchten sonst jedes Mal ein vollständiges ZIP und jemanden, der es einspielt.
 

@@ -5,6 +5,7 @@ import { type Ast, aufbau, imBaum, kranz, nurTeils } from '../core/kranz.ts';
 import { kartenId } from '../core/lernstand.ts';
 import { heuteDran } from '../core/sitzung.ts';
 import { warSchwierig } from '../core/statistik.ts';
+import { MELDEGRUENDE } from '../core/startwerte.ts';
 import { tageZwischen, tagPlus } from '../core/tag.ts';
 import { darstellungFuer } from '../subjects/darstellungen.ts';
 import { formFuer, zusammenfuehrbar } from '../core/eigen.ts';
@@ -18,7 +19,6 @@ import { spiele } from './ton.ts';
 
 export const ZUSTANDSNAMEN: Record<Zustand, string> = { neu: 'neu', arbeit: 'in Arbeit', gekonnt: 'gekonnt', gefestigt: 'gefestigt', wackelt: 'wackelt', ausgesetzt: 'ausgesetzt' };
 const gross = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const GRUENDE = ['Ton', 'Übersetzung', 'Satz', 'Antwort', 'Beziehung'];
 const SAETZE = 3, MITGLIEDER = 12, BAUM = 9;
 const datum = (tag: string) => new Date(`${tag}T12:00:00`).toLocaleDateString('de-DE', { day: 'numeric', month: innerWidth < 360 ? 'short' : 'long' });
 
@@ -162,7 +162,7 @@ export function Eintragsseite({ lager, graph, id, oeffne, schliesse, imLernen, i
             void lager.schreibe('meldung', { eintrag: id, grund: String(f.get('grund')), ...(text ? { text } : {}) });
             setMelden('getan');
           }}>
-            <label>Was stimmt nicht?<select name="grund" required><option value="">bitte wählen</option>{GRUENDE.map((g) => <option key={g}>{g}</option>)}</select></label>
+            <label>Was stimmt nicht?<select name="grund" required><option value="">bitte wählen</option>{MELDEGRUENDE.map((g) => <option key={g}>{g}</option>)}</select></label>
             <label>Genauer (freiwillig)<input name="text" maxLength={500} autocomplete="off" /></label>
             <div><button type="submit" class="go">Melden</button><button type="button" class="link" onClick={() => setMelden('zu')}>Abbrechen</button></div>
           </form>
