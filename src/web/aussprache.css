@@ -10,13 +10,13 @@
   align-items: center;
   justify-content: center;
   gap: 6px 22px;
-  min-height: 40px;
+  min-height: 44px;
 }
 .sknoepfe button:not(.link) {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  min-height: 40px;
+  min-height: 44px;
   font-weight: 500;
 }
 .sknoepfe svg {
@@ -41,7 +41,7 @@
   margin: 0 5px;
   border-radius: 50%;
   background: #d43a3a;
-  box-shadow: 0 0 0 calc(2px + var(--p, 0) * 9px) #d43a3a40;
+  box-shadow: 0 0 0 calc(2px + var(--p, 0) * 5px) #d43a3a40;
   transition: box-shadow 80ms linear;
 }
 .sfertig {
@@ -49,6 +49,9 @@
   text-underline-offset: 4px;
 }
 /* Enter gehört jetzt der Aufnahme */
+.app:has(.sprechen.laeuft) .fuss .go {
+  opacity: 0.5;
+}
 .app:has(.sprechen.laeuft) .fuss kbd {
   display: none;
 }
@@ -58,7 +61,7 @@
   bottom: 0;
   display: grid;
   place-items: center;
-  width: 32px;
+  width: 40px;
   height: 44px;
   color: var(--mute);
 }
@@ -67,7 +70,7 @@
 }
 .wellen {
   position: relative;
-  padding-right: 34px;
+  padding-right: 40px;
   max-width: 440px;
   margin: 0 auto 4px;
 }
@@ -91,7 +94,7 @@
 .welle path {
   stroke: var(--e);
   stroke-width: 2px;
-  opacity: 0.55;
+  opacity: 0.65;
 }
 .welle:hover path,
 .welle.an path {
@@ -108,8 +111,12 @@
   margin: 4px auto 0;
   max-width: 52ch;
   text-align: center;
+  text-wrap: balance;
   color: var(--mute);
   font-size: 13px;
+}
+.shilfe.fehlt {
+  color: var(--ink);
 }
 .eintrag .sprechen {
   margin: 8px 0 14px;

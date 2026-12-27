@@ -31,11 +31,13 @@ async function alsStueck(daten: ArrayBuffer): Promise<Stueck | undefined> {
 }
 
 /** Vorlage hören, selbst sprechen, beides nacheinander vergleichen. Verglichen wird mit den Ohren, eine Note gibt es nicht. */
-export function Aussprache({ lager, eintrag, vorlage, hilfe, name, taste }: { lager: Lager; eintrag: string; vorlage: string; hilfe?: string; /** Was nachgesprochen wird, wenn es sonst unklar wäre. */ name?: string; taste?: boolean }) {
+export function Aussprache({ lager, eintrag, vorlage, hilfe, name, taste, aktiv }: { lager: Lager; eintrag: string; vorlage: string; hilfe?: string; /** Was nachgesprochen wird, wenn es sonst unklar wäre. */ name?: string; taste?: boolean; /** Es wird gerade aufgenommen oder verglichen. */ aktiv?: (an: boolean) => void }) {
   const konto = lager.konto!.id;
   const [da, setDa] = useState(false), [alt, setAlt] = useState<Blob>(), [stand, setStand] = useState<Stand>('ruhe'), [fehler, setFehler] = useState(''), [spielt, setSpielt] = useState<Seite | null>(null);
   const [paar, setPaar] = useState<{ vorlage: Stueck; eigene: Stueck }>(), [pegel, setPegel] = useState(0);
-  const arbeitet = stand !== 'ruhe';
+  const [geloescht, setGeloescht] = useState<{ alt?: Blob; paar?: typeof paar }>();
+  const arbeitet = stand !== 'ruhe', beansprucht = arbeitet || spielt !== null;
+  useLayoutEffect(() => { if (beansprucht) { aktiv?.(true); return () => aktiv?.(false); } }, [beansprucht]);
   // Jeder neue Schritt macht die vorigen ungültig, auch der Wechsel zur nächsten Frage
   const lauf = useRef(0), quelle = useRef<AudioScheduledSourceNode>(undefined), strom = useRef<MediaStream>(undefined), rekorder = useRef<MediaRecorder>(undefined), beschaeftigt = useRef(false);
   beschaeftigt.current = arbeitet;
@@ -51,13 +53,13 @@ export function Aussprache({ lager, eintrag, vorlage, hilfe, name, taste }: { la
     const versteckt = () => { if (document.hidden && beschaeftigt.current) brichAb(); };
     stoere.add(stoert);
     document.addEventListener('visibilitychange', versteckt);
-    return () => { an = false; stoere.delete(stoert); document.removeEventListener('visibilitychange', versteckt); brichAb(); };
+    return () => { an = false; stoere.delete(stoert); document.removeEventListener('visibilitychange', versteckt); brichAb(); void kontext?.suspend(); };
   }, []);
 
-  // Der angetippte Knopf verschwindet mit jedem Schritt; mit der Tastatur geht es beim nächsten weiter
+  // Der angetippte Knopf verschwindet mit jedem Schritt; mit der Tastatur geht es beim nächsten weiter. Beim Lernen gehört Enter danach wieder „Weiter“.
   const huelle = useRef<HTMLDivElement>(null), fokus = useRef(false);
   const behalteFokus = () => { fokus.current = !!huelle.current?.contains(document.activeElement); };
-  useLayoutEffect(() => { if (fokus.current && (document.activeElement === document.body || !document.activeElement)) huelle.current?.querySelector<HTMLElement>('.sknoepfe button')?.focus({ preventScroll: true }); }, [stand]);
+  useLayoutEffect(() => { if (fokus.current && !taste && (document.activeElement === document.body || !document.activeElement)) huelle.current?.querySelector<HTMLElement>('.sknoepfe button')?.focus({ preventScroll: true }); }, [stand]);
   useEffect(() => { if (paar && !arbeitet) huelle.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [paar]);
 
   /** Spielt die Stücke nacheinander, nur den Teil, in dem gesprochen wird. */
@@ -72,8 +74,7 @@ export function Aussprache({ lager, eintrag, vorlage, hilfe, name, taste }: { la
     q.connect(v).connect(a.destination);
     const ende = () => {
       if (quelle.current !== q) return;
-      quelle.current = undefined;
-      setSpielt(null);
+      still();
       if (rest.length) setTimeout(() => void spiele(rest, n).then(fertig), PAUSE_MS); else fertig();
     };
     q.onended = ende;
@@ -83,7 +84,7 @@ export function Aussprache({ lager, eintrag, vorlage, hilfe, name, taste }: { la
     // Hält das Gerät den Ton an, kommt das Ende nie
     setTimeout(ende, (s.bis - s.von) * 1000 + 1500);
   });
-  const hoere = (p: NonNullable<typeof paar>, welche: Seite[]) => { halt(); setFehler(''); const n = ++lauf.current; void audio().resume(); void spiele(welche.map((w) => [w, p[w]]), n); };
+  const hoere = (p: NonNullable<typeof paar>, welche: Seite[]) => { halt(); setFehler(''); setGeloescht(undefined); const n = ++lauf.current; void audio().resume(); void spiele(welche.map((w) => [w, p[w]]), n); };
   /** Die Vorlage, oder warum es sie gerade nicht gibt. */
   const holeVorlage = async (): Promise<Stueck | string> => {
     if (paar) return paar.vorlage;
@@ -116,6 +117,7 @@ export function Aussprache({ lager, eintrag, vorlage, hilfe, name, taste }: { la
     const n = lauf.current;
     void audio().resume();
     setFehler('');
+    setGeloescht(undefined);
     setStand('laedt');
     const v = await holeVorlage();
     if (n !== lauf.current) return;
@@ -125,8 +127,7 @@ export function Aussprache({ lager, eintrag, vorlage, hilfe, name, taste }: { la
     try { s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch (e) {
       if (n !== lauf.current) return;
       const was = (e as DOMException).name;
-      scheitere(was === 'NotAllowedError' ? 'Der Browser lässt das Mikrofon hier nicht zu. In seinen Einstellungen für diese Seite kannst du es erlauben.' : 'Das Mikrofon ist gerade nicht erreichbar. Benutzt es ein anderes Programm?');
-      if (was === 'NotFoundError') setDa(false);
+      scheitere(was === 'NotFoundError' ? 'Es ist gerade kein Mikrofon da.' : was === 'NotAllowedError' ? 'Der Browser lässt das Mikrofon hier nicht zu. In seinen Einstellungen für diese Seite kannst du es erlauben.' : 'Das Mikrofon ist gerade nicht erreichbar. Benutzt es ein anderes Programm?');
       return;
     }
     if (n !== lauf.current) { for (const t of s.getTracks()) t.stop(); return; }
@@ -164,7 +165,8 @@ export function Aussprache({ lager, eintrag, vorlage, hilfe, name, taste }: { la
     setStand('nimmt');
   };
   const fertig = () => { behalteFokus(); if (rekorder.current?.state === 'recording') rekorder.current.stop(); };
-  const loesche = () => { behalteFokus(); brichAb(); setFehler(''); setPaar(undefined); setAlt(undefined); void loescheAufnahme(konto, eintrag); };
+  const loesche = () => { behalteFokus(); brichAb(); setFehler(''); setGeloescht({ alt, paar }); setPaar(undefined); setAlt(undefined); void loescheAufnahme(konto, eintrag); };
+  const holeZurueck = () => { setPaar(geloescht?.paar); setAlt(geloescht?.alt); if (geloescht?.alt && lager.angemeldet()) void merkeAufnahme(konto, eintrag, geloescht.alt); setGeloescht(undefined); };
 
   // Solange aufgenommen wird, gehört die Tastatur hierher: Enter beendet die Aufnahme, statt zur nächsten Frage zu gehen
   const tu = useRef<(e: KeyboardEvent) => void>(() => {}), geschluckt = useRef('');
@@ -172,6 +174,7 @@ export function Aussprache({ lager, eintrag, vorlage, hilfe, name, taste }: { la
     if (e.type === 'keyup') { if (e.key === geschluckt.current) { geschluckt.current = ''; e.preventDefault(); e.stopPropagation(); } return; }
     if (!da || e.ctrlKey || e.metaKey || e.altKey || e.key === 'Tab' || (e.target as HTMLElement).closest('input, textarea, [inert]')) return;
     const r = e.key.toLowerCase() === 'r', bestaetigt = e.key === 'Enter' || e.key === ' ', hier = huelle.current?.contains(e.target as Node);
+    if (spielt && !arbeitet && e.key === 'Escape' && (taste || hier)) { e.preventDefault(); e.stopPropagation(); return brichAb(); }
     if (arbeitet ? !taste && !hier : !r || !taste) return;
     if (arbeitet && bestaetigt && (e.target as HTMLElement).closest('.sweg')) return;
     e.preventDefault();
@@ -191,7 +194,7 @@ export function Aussprache({ lager, eintrag, vorlage, hilfe, name, taste }: { la
   const zeile = (was: Seite, titel: string) => {
     const s = paar![was], striche = balken(s.kanal, s.puffer.sampleRate, s, STRICHE / lang!);
     return (
-      <button type="button" class={`welle${spielt === was ? ' an' : ''}`} onClick={() => hoere(paar!, [was])} aria-label={`${titel} anhören`}>
+      <button type="button" class={`welle${spielt === was ? ' an' : ''}`} onClick={() => (spielt === was ? brichAb() : hoere(paar!, [was]))} aria-label={`${titel} ${spielt === was ? 'anhalten' : 'anhören'}`}>
         <span>{titel}</span>
         <svg viewBox={`0 0 ${STRICHE} 24`} preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d={striche.map((h, i) => `M${i + 0.5} ${12 - Math.max(0.5, h * 11)}v${Math.max(1, h * 22)}`).join('')} /></svg>
         <small>{(s.bis - s.von).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s</small>
@@ -201,17 +204,18 @@ export function Aussprache({ lager, eintrag, vorlage, hilfe, name, taste }: { la
   const abbrechen = <button type="button" class="link sweg" onClick={() => { behalteFokus(); brichAb(); }}>Abbrechen</button>;
   return (
     <div class={`sprechen${arbeitet ? ' laeuft' : ''}`} ref={huelle}>
-      {paar && !arbeitet && <div class="wellen">{zeile('vorlage', 'Vorlage')}{zeile('eigene', 'Du')}<button type="button" class="sloesch" onClick={loesche} aria-label="Aufnahme löschen" title="Aufnahme löschen"><Bildchen n="zu" g={13} /></button></div>}
+      {paar && !arbeitet && <div class="wellen">{zeile('vorlage', 'Vorlage')}{zeile('eigene', 'Du')}<button type="button" class="sloesch" onClick={loesche} aria-label="Aufnahme löschen" title="Aufnahme löschen"><Bildchen n="korb" g={15} /></button></div>}
       <div class="sknoepfe">
         {stand === 'nimmt' ? <><span class="nimmt" role="status"><i style={{ '--p': pegel }} />Sprich jetzt</span><button type="button" class="sfertig" onClick={fertig}>Fertig{taste && <kbd>Enter</kbd>}</button>{abbrechen}</>
           : arbeitet ? <><span class="swarte" role="status">{WARTET[stand] ?? 'Einen Moment …'}</span>{abbrechen}</>
           : <>
-            {paar && <button type="button" onClick={() => hoere(paar, ['vorlage', 'eigene'])}><Bildchen n="spiel" g={16} />Beide hören</button>}
+            {paar && <button type="button" onClick={() => (spielt ? brichAb() : hoere(paar, ['vorlage', 'eigene']))}><Bildchen n={spielt ? 'pause' : 'spiel'} g={16} />{spielt ? 'Anhalten' : 'Beide hören'}</button>}
             {!paar && alt && <button type="button" onClick={() => { behalteFokus(); void audio().resume(); void vergleiche(alt, ++lauf.current, false); }}><Bildchen n="spiel" g={16} />Letzter Vergleich</button>}
             <button type="button" onClick={() => void nimmAuf()}><Bildchen n="mikrofon" g={16} />{paar || alt ? 'Neu aufnehmen' : name ? `${name} nachsprechen` : 'Nachsprechen'}{taste && <kbd>R</kbd>}</button>
           </>}
       </div>
-      {fehler && !arbeitet && <p class="shilfe" role="alert">{fehler}</p>}
+      {fehler && !arbeitet && <p class="shilfe fehlt" role="alert">{fehler}</p>}
+      {geloescht && !arbeitet && <p class="shilfe" role="status">Aufnahme gelöscht. <button type="button" class="link" onClick={holeZurueck}>Zurücknehmen</button></p>}
       {paar && !arbeitet && !fehler && <p class="shilfe">{hilfe ?? 'Hör auf Länge und Betonung.'}</p>}
     </div>
   );

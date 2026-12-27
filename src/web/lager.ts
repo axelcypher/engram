@@ -372,8 +372,8 @@ export class Lager {
     merke(KONTO, null);
     s?.schliesse();
     this.speicher = undefined;
-    if (!offen && !this.offene.size) await Speicher.loesche(id);
     await loescheAufnahmen(id);
+    if (!offen && !this.offene.size) await Speicher.loesche(id);
     await leereTon();
     location.assign(ziel);
   }

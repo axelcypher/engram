@@ -58,7 +58,7 @@ export function aussprache(e: Eintrag): string {
   // Das う am Ende eines Verbs ist eine eigene Silbe, kein langer Vokal
   if (langeVokale(fd(e).wortart === 'verb' ? l.replace(/う$/, '') : l).includes('ー')) worauf.push('den langen Vokal');
   if (l.includes('っ')) worauf.push('die kleine Pause beim っ');
-  return `Hör ${worauf.length ? `auf ${worauf.join(', auf ')} und ` : ''}darauf, wo die Stimme sinkt.`;
+  return `Hör ${worauf.length ? `auf ${worauf.join(', auf ')} und ` : ''}darauf, ob und wo die Stimme sinkt.`;
 }
 
 const gross = (text: string): Bild['frage'] => ({ art: 'text', zeichen: [{ text }], lang: 'ja' });

@@ -41,8 +41,8 @@ describe('Wellenbild', () => {
 describe('Hilfe zum Vergleich', () => {
   const zu = (titel: string, wortart = 'nomen') => aussprache({ id: 'x', art: 'wort', titel, fachdaten: { lesungen: [titel], wortart } } as Eintrag);
   it('nennt nur, was im Wort vorkommt', () => {
-    expect(zu('いす')).toBe('Hör darauf, wo die Stimme sinkt.');
-    expect(zu('がっこう')).toBe('Hör auf den langen Vokal, auf die kleine Pause beim っ und darauf, wo die Stimme sinkt.');
+    expect(zu('いす')).toBe('Hör darauf, ob und wo die Stimme sinkt.');
+    expect(zu('がっこう')).toBe('Hör auf den langen Vokal, auf die kleine Pause beim っ und darauf, ob und wo die Stimme sinkt.');
     expect(zu('コーヒー')).toContain('langen Vokal');
     expect(zu('おもう', 'verb')).not.toContain('langen Vokal');
   });
