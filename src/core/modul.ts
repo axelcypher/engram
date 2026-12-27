@@ -1,3 +1,4 @@
+import type { Eigenform } from './eigen.ts';
 import type { Linienregel } from './graph.ts';
 import type { Pruefregel } from './pruefung.ts';
 import type { Eintrag, Lernregeln, Teil } from './types.ts';
@@ -26,4 +27,6 @@ export interface Fachmodul {
   suchfrage?: (text: string) => string[];
   /** Verbindungen im Graphen, in der Reihenfolge der Anzeige. */
   linien?: Linienregel[];
+  /** Welche Arten man selbst anlegen kann. Ohne Angabe Titel und Bedeutung für jede lernbare Art. */
+  eigenformen?: Eigenform[];
 }

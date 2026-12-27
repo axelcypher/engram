@@ -1,9 +1,10 @@
 import { deutsch } from './deutsch.ts';
+import { baueBeispiel, formFuer, themenart, type Werte } from './eigen.ts';
 import type { Fachmodul } from './modul.ts';
 import type { Fund, Pruefregel, Soll } from './pruefung.ts';
 import { STARTWERTE } from './startwerte.ts';
-import type {
-  ArtDeklaration, Aufgabentyp, Beziehung, Eintrag, FachDeklaration, FaehigkeitDeklaration, Faehigkeitsregel, Lernregeln, Manifest, Medium, Paket, Startwerte, Teil,
+import {
+  EIGENE_FORM, ZUORDNUNG, type ArtDeklaration, Aufgabentyp, Beziehung, Eintrag, FachDeklaration, FaehigkeitDeklaration, Faehigkeitsregel, Lernregeln, Manifest, Medium, Paket, Startwerte, Teil,
 } from './types.ts';
 
 const MAX_ANGEBOT = 3;
@@ -17,12 +18,27 @@ const alsTexte = (v: unknown): string[] => (typeof v === 'string' ? [v] : Array.
 /** Eigene Fassung eines Kontos: Felder über dem Kartensatz, eigene Einträge, selbst akzeptierte Antworten. */
 export interface Ueberlagerung {
   felder: Map<string, Record<string, unknown>>;
-  eigene: Eintrag[];
+  /** In der Reihenfolge des Anlegens. Der Eintrag entsteht daraus erst mit den Regeln des Fachs. */
+  eigene: Eigenes[];
   /** Schlüssel `eintrag|faehigkeit`, dann Text und Beispiel. Aus dem Beispiel folgt die Form, für die der Text gilt. */
   akzeptiert: Map<string, Map<string, { text: string; kontext?: string }>>;
+  /** Zusammengeführte eigene Einträge: eigene ID, dann der Eintrag im Kartensatz. */
+  verweise: Map<string, string>;
+  /** Wieder entfernte Antworten, `eintrag|faehigkeit|text`. */
+  entfernt: Set<string>;
 }
 
-export const leereUeberlagerung = (): Ueberlagerung => ({ felder: new Map(), eigene: [], akzeptiert: new Map() });
+/** Was jemand selbst angelegt hat, so wie es im Formular stand. */
+export interface Eigenes {
+  id: string;
+  art: string;
+  werte: Werte;
+  /** Bei Beispielen der Eintrag, zu dem sie gehören. */
+  zu?: string;
+  thema?: string;
+}
+
+export const leereUeberlagerung = (): Ueberlagerung => ({ felder: new Map(), eigene: [], akzeptiert: new Map(), verweise: new Map(), entfernt: new Set() });
 
 /** Felder, die ein Konto über den Kartensatz legen darf. */
 export const UEBERLAGERBAR = ['titel', 'bedeutungen', 'merkhilfe', 'antworten', 'fachdaten', 'notiz'];
@@ -51,10 +67,13 @@ export class Inhalt {
 
   readonly paket: Paket;
   readonly ueber: Ueberlagerung;
+  /** Eigene Einträge ohne Beispiele und ohne zusammengeführte. */
+  readonly eigene: Eintrag[] = [];
+  /** Verweise, deren Ziel dieses Gerät schon kennt. Bis dahin bleibt der eigene Eintrag. */
+  readonly verweise = new Map<string, string>();
 
   constructor(paket: Paket, modul: Fachmodul, ueber: Ueberlagerung = leereUeberlagerung()) {
     this.paket = paket;
-    this.ueber = ueber;
     this.manifest = paket.manifest;
     this.fach = paket.manifest.fach;
     this.modul = modul;
@@ -67,13 +86,25 @@ export class Inhalt {
     for (const t of this.regeln.typen) this.typen.set(t.id, t);
     for (const r of this.regeln.faehigkeiten) this.regelIndex.set(`${r.art}|${r.faehigkeit}`, r);
 
+    const ziele = new Set(ueber.verweise.values()), da = ziele.size ? new Set(paket.eintraege.filter((e) => ziele.has(e.id) && !e.entfallen).map((e) => e.id)) : ziele;
+    for (const [von, nach] of ueber.verweise) if (da.has(nach)) this.verweise.set(von, nach);
+    this.ueber = ueber = this.verweise.size ? vereint(ueber, this.verweise) : ueber;
     for (const e of paket.eintraege) {
       const f = ueber.felder.get(e.id);
       this.eintraege.set(e.id, f ? { ...e, ...Object.fromEntries(Object.entries(f).filter(([k]) => UEBERLAGERBAR.includes(k))) } : e);
     }
-    for (const e of ueber.eigene) this.eintraege.set(e.id, e);
+    const themen = ueber.eigene.length ? themenart(this) : undefined, beziehungen: Beziehung[] = [];
+    // Erst die Einträge, dann ihre Beispiele
+    for (const x of [...ueber.eigene].sort((a, b) => Number(!!a.zu) - Number(!!b.zu))) this.nimmEigenes(x, beziehungen, themen);
+    for (const [id, f] of ueber.felder) {
+      const e = this.eintraege.get(id), zu = Object.entries(f).filter(([k]) => k.startsWith(ZUORDNUNG));
+      if (e?.teile && zu.length) this.eintraege.set(id, { ...e, teile: e.teile.map((t) => this.ordneZu(t, zu)) });
+    }
 
-    this.beziehungen = paket.beziehungen.filter((b) => !b.entfallen);
+    this.beziehungen = [
+      ...paket.beziehungen.filter((b) => !b.entfallen),
+      ...beziehungen,
+    ];
     const wirkung = new Map(this.fach.beziehungsarten.map((b) => [b.art, b.wirkung]));
     for (const b of this.beziehungen) {
       haenge(this.beziehungIndex, b.von, b);
@@ -103,6 +134,42 @@ export class Inhalt {
       for (const f of a.faehigkeiten) this.verzeichne(e, f);
     }
     this.reihe.sort((a, b) => Number(b.eigen ?? false) - Number(a.eigen ?? false) || (a.position ?? 1e9) - (b.position ?? 1e9) || (a.id < b.id ? -1 : 1));
+  }
+
+  private ordneZu(t: Teil, zu: [string, unknown][]): Teil {
+    const id = !t.eintrag && t.inhaltswort ? zu.find(([k]) => k === ZUORDNUNG + t.text)?.[1] : undefined, e = typeof id === 'string' ? this.eintraege.get(this.verweise.get(id) ?? id) : undefined;
+    if (!e || e.entfallen) return t;
+    const mehr = formFuer(this, e.art)?.teil?.(e, t.text);
+    return { ...t, eintrag: e.id, form: (typeof mehr === 'object' && mehr.form) || (t.text === e.titel ? 'grundform' : EIGENE_FORM) };
+  }
+
+  /** Was sich mit den Regeln des Fachs nicht bauen lässt, fehlt, statt das ganze Fach aufzuhalten. */
+  private nimmEigenes(x: Eigenes, beziehungen: Beziehung[], themen?: string): void {
+    const ziel = this.verweise.get(x.id), position = this.ueber.eigene.indexOf(x) + 1, notiz = this.ueber.felder.get(x.id)?.notiz;
+    if (x.zu) {
+      const zu = this.eintraege.get(this.verweise.get(x.zu) ?? x.zu), b = zu && this.arten.get(x.art)?.rolle === 'kontext' && baueBeispiel(formFuer(this, zu.art), zu, x.werte, true);
+      if (b && b.wert) this.eintraege.set(x.id, { ...b.wert, id: x.id, art: x.art, position, eigen: true });
+      return;
+    }
+    const wert = formFuer(this, x.art)?.baue(x.werte).wert;
+    if (!wert) return;
+    const e: Eintrag = { ...wert, id: x.id, art: x.art, position, eigen: true, ...(typeof notiz === 'string' && notiz && { notiz }) };
+    if (ziel) return this.nimmAntworten(e, this.eintraege.get(ziel)!);
+    this.eintraege.set(x.id, e);
+    this.eigene.push(e);
+    if (themen && x.thema && this.rolle(x.thema) === 'gruppe') beziehungen.push({ id: `${x.id}|${themen}`, art: themen, von: x.id, nach: x.thema });
+  }
+
+  /** Antworten, die nur der zusammengeführte eigene Eintrag kennt, gelten am Ziel als selbst ergänzte. */
+  private nimmAntworten(e: Eintrag, ziel: Eintrag): void {
+    for (const f of this.faehigkeiten(ziel)) {
+      if (!this.faehigkeiten(e).some((x) => x.id === f.id)) continue;
+      const regel = this.pruefregel(ziel, f.id), da = new Set(this.akzeptiert(ziel, f.id).flatMap(regel.schluessel)), k = kartenschluessel(ziel.id, f.id);
+      for (const text of [...this.loesung(e, f.id), ...(e.antworten?.[f.id] ?? [])]) {
+        if (regel.schluessel(text).some((s) => da.has(s)) || this.ueber.entfernt.has(`${k}|${text}`)) continue;
+        this.ueber.akzeptiert.set(k, new Map(this.ueber.akzeptiert.get(k)).set(`${text}|`, { text }));
+      }
+    }
   }
 
   private verzeichne(e: Eintrag, f: FaehigkeitDeklaration): void {
@@ -202,7 +269,7 @@ export class Inhalt {
     let akzeptiert: string[], andereFormen: string[] = [];
     if (teil && !muttersprache && this.modul.teilAntworten) {
       // Die Zusätze nennen nur Grundformen und gelten deshalb nur dort.
-      const zusatz = form === 'grundform' || !formen.length ? this.akzeptiert(e, faehigkeit) : [];
+      const zusatz = form === 'grundform' || (!formen.length && form !== EIGENE_FORM) ? this.akzeptiert(e, faehigkeit) : [];
       akzeptiert = [...new Set([...this.modul.teilAntworten(teil, this.lueckenfelder(d)), ...zusatz, ...eigene])];
       andereFormen = [...this.akzeptiert(e, faehigkeit), ...formen.flatMap((f) => f.texte)];
     } else {
@@ -301,6 +368,17 @@ function menge(m: Map<string, Set<string>>, k: string): Set<string> {
   let s = m.get(k);
   if (!s) m.set(k, (s = new Set()));
   return s;
+}
+
+/** Änderungen an zusammengeführten eigenen Einträgen gelten am Ziel. Dessen eigene Angaben gehen vor, Notizen stehen untereinander. */
+function vereint(u: Ueberlagerung, verweise: ReadonlyMap<string, string>): Ueberlagerung {
+  const felder = new Map(u.felder), akzeptiert = new Map(u.akzeptiert);
+  for (const [von, nach] of verweise) {
+    const a = felder.get(von), b = felder.get(nach);
+    if (a) felder.set(nach, { ...a, ...b, notiz: [...new Set([b?.notiz, a.notiz].filter((x) => typeof x === 'string' && x))].join('\n') || null });
+    for (const [k, m] of u.akzeptiert) if (k.startsWith(`${von}|`)) { const z = nach + k.slice(von.length); akzeptiert.set(z, new Map([...[...m].filter(([, x]) => !u.entfernt.has(`${z}|${x.text}`)), ...(akzeptiert.get(z) ?? [])])); }
+  }
+  return { ...u, felder, akzeptiert };
 }
 
 /** Regeln für ein Fach ohne eigenes Modul: zeigen, auswählen, tippen. */

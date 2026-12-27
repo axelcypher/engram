@@ -20,6 +20,8 @@ Der Code benutzt diese deutschen Wörter.
 - **Schritt**: beantwortete Aufgabe oder Einführung an einem Lerntag.
 - **Ereignis**: Zeile im Protokoll eines Kontos. Das Protokoll wird nur fortgeschrieben.
 - **Lernstand**: alles, was aus Protokoll und Kartensatz berechnet wird. Er wird nirgends gespeichert.
+- **Eigener Eintrag**: von einem Konto selbst angelegt, ID beginnt mit `eigen:`. Im Protokoll stehen nur die Formularfelder, den Eintrag baut das Fach daraus.
+- **Verweis**: ein eigener Eintrag, der mit dem gleichen im Kartensatz zusammengeführt ist.
 - **Überlagerung**: eigene Änderungen, Einträge und akzeptierte Antworten eines Kontos über dem Kartensatz.
 - **Abgleich**: Gerät und Server tauschen Ereignisse aus.
 - **Lager**: Zustand der App im Browser.

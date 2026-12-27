@@ -1,5 +1,14 @@
 # Änderungen
 
+## 0.7.0
+
+Eigene Wörter: Was im Kartensatz fehlt, lässt sich selbst anlegen, auch ohne Verbindung.
+
+- **Anlegen:** Lesung und Bedeutung genügen. Kanji, Wortart, weitere Antworten, Thema, Notiz und ein Beispielsatz sind freiwillig. Schon beim Tippen zeigt die App, was es gleich oder ähnlich schon gibt.
+- **Lernen:** Eigene Einträge kommen vor dem übrigen Neuen und folgen denselben Regeln.
+- **Beispiele:** Eigene Beispiele gibt es zu jedem Wort. Die Stelle im Satz findet die App auch gebeugt.
+- **Neue Kartensätze** ändern eigene Einträge nie. Steht einer später auch im Kartensatz, lassen sich beide zusammenführen; Lernstand, Notiz, Beispiele und Antworten bleiben.
+
 ## 0.6.0
 
 Die Statistik ist da.

@@ -6,7 +6,7 @@ import { heuteDran } from './sitzung.ts';
 import { tagPlus } from './tag.ts';
 import type { Eintrag } from './types.ts';
 
-export type Besonders = 'schwierig' | 'gemeldet' | 'geaendert';
+export type Besonders = 'schwierig' | 'gemeldet' | 'geaendert' | 'eigen';
 export interface Listenfilter {
   text?: string;
   art?: string;
@@ -40,6 +40,7 @@ export function liste(inhalt: Inhalt, stand: Lernstand, lerntag: string, f: List
   const passt: Record<Besonders, (e: Eintrag) => boolean> = {
     schwierig: (e) => inhalt.faehigkeiten(e).some((x) => warSchwierig(stand.karten.get(kartenId(e.id, x.id)), lerntag)),
     gemeldet: (e) => gemeldet.has(e.id),
+    eigen: (e) => !!e.eigen,
     geaendert: (e) => !!e.notiz || inhalt.faehigkeiten(e).some((x) => (inhalt.ueber.akzeptiert.get(kartenId(e.id, x.id))?.size ?? 0) > 0),
   };
   const aus: Zeile[] = [], heute = heuteDran({ inhalt, stand, lerntag });
