@@ -36,7 +36,10 @@ export interface Paar {
 }
 
 /** Ein Schritt des Lerntags, in Reihenfolge. */
-export type Schritt = Extract<Ereignis, { typ: 'antwort' | 'einfuehrung' | 'paarschau' }>;
+export type Schritt = Extract<Ereignis, { typ: 'antwort' | 'einfuehrung' | 'paarschau' }> & {
+  /** Schleife: War etwas Fälliges gefragt? Nur das zählt zum Tag. */
+  faellig?: boolean;
+};
 
 export interface Tagesdaten {
   schritte: Schritt[];
@@ -230,7 +233,8 @@ export class Lernstand {
       if (bisher.length && !rundenstand(bisher).bewertung) schritt = { ...schritt, daten: { ...schritt.daten, bewertung: undefined } };
     }
     if (schritt.typ === 'antwort' && schritt.daten.modus === 'schleife') {
-      this.oeffne(e.lerntag).schritte.push({ ...schritt, daten: { ...schritt.daten, bewertung: this.inSchleife(schritt.daten, e.lerntag) } });
+      const { bewertung, faellig } = this.inSchleife(schritt.daten, e.lerntag);
+      this.oeffne(e.lerntag).schritte.push({ ...schritt, faellig, daten: { ...schritt.daten, bewertung } });
       return;
     }
     this.oeffne(e.lerntag).schritte.push(schritt);
@@ -248,21 +252,22 @@ export class Lernstand {
    * Eine Antwort in der Schleife. Bewertet wird, was zum ersten Mal sitzt, und bei Fälligem die erste Antwort des Tages.
    * Das Ergebnis ist die Bewertung des gefragten Eintrags; bei einem Wort haben sie nur die Einträge darin.
    */
-  private inSchleife(a: AntwortDaten, tag: string): Bewertung | undefined {
+  private inSchleife(a: AntwortDaten, tag: string): { bewertung?: Bewertung; faellig: boolean } {
     const r = this.inhalt.schleife;
     this.merkeDauer(a);
-    if (!r) return undefined;
-    let eigene: Bewertung | undefined;
+    if (!r) return { faellig: false };
+    let eigene: Bewertung | undefined, faellig = false;
     // Ein Wort könnte man erraten haben: Es bewertet nur, was sich allein nicht fragen lässt
     const zaehlt = (id: string) => a.typ !== r.typen.wort || !!this.inhalt.eintrag(id)?.fachdaten?.[r.nurImWort];
     for (const { eintrag, richtig } of zaehle(this.schleife, a, r)) {
       const k = this.karten.get(kartenId(eintrag, r.faehigkeit)), s = serie(this.schleife, eintrag);
       const bewertung: Bewertung | undefined = k ? (k.faellig <= tag && k.letzter < tag ? (richtig ? 3 : 1) : undefined) : s.n >= r.sitztAb ? (s.fehler ? 2 : 3) : undefined;
       if (bewertung && zaehlt(eintrag)) this.antwort({ ...a, eintrag, faehigkeit: r.faehigkeit, bewertung, verwechselt: undefined }, tag, true);
+      if (bewertung && k && zaehlt(eintrag)) faellig = true;
       if (eintrag === a.eintrag) eigene = bewertung;
     }
     if (a.verwechselt) this.verwechsle(a.eintrag, a.verwechselt, tag, false);
-    return eigene;
+    return { bewertung: eigene, faellig };
   }
 
   private merkeDauer(a: AntwortDaten): void {

@@ -46,6 +46,7 @@ async function hole(pfad: string, init?: RequestInit): Promise<Response> {
 export class Lager {
   konto: Konto | null = null;
   phase: 'laedt' | 'anmelden' | 'bereit' = 'laedt';
+  private wartetSeit?: number;
   online = true;
   /** Die Anmeldung ist abgelaufen; gelernt wird mit dem Vorrat weiter. */
   abgelaufen = false;
@@ -84,7 +85,8 @@ export class Lager {
     const letztes = erinnere(KONTO);
     if (letztes) await this.oeffne(JSON.parse(letztes) as Konto);
     addEventListener('online', () => void this.gleicheAb());
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void this.gleicheAb(); });
+    addEventListener('offline', () => { this.online = false; this.melde(); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' || this.offene.size) void this.gleicheAb(); });
     setInterval(() => { if (document.visibilityState === 'visible') void this.gleicheAb(); }, 5 * 60_000);
     await this.pruefeKonto();
   }
@@ -285,7 +287,9 @@ export class Lager {
       this.melde();
     }
     clearTimeout(this.wecker);
-    this.wecker = setTimeout(() => void this.gleicheAb(), 1500);
+    // Wer schnell antwortet, macht nie eine Pause: Spätestens nach zehn Sekunden wird trotzdem übertragen
+    this.wartetSeit ??= Date.now();
+    this.wecker = setTimeout(() => void this.gleicheAb(), Math.max(0, Math.min(1500, this.wartetSeit + 10_000 - Date.now())));
     return es;
   }
 
@@ -303,6 +307,8 @@ export class Lager {
 
   /** Überträgt offene Antworten und holt die der anderen Geräte. */
   gleicheAb = (): Promise<void> => {
+    clearTimeout(this.wecker);
+    this.wartetSeit = undefined;
     if (this.laeuft) { this.wieder = true; return this.laeuft; }
     this.laeuft = (async () => {
       try { do { this.wieder = false; await this.runde(); } while (this.wieder); } catch (e) {

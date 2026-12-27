@@ -42,7 +42,7 @@ export const fragenFuer = (minuten: number): number => Math.max(STARTWERTE.frage
 /** In einer Schleife zählt nur Fälliges zum Tag, bis zur eigenen Zeit des Bereichs. Neues ist freiwillig. */
 function heuteInSchleife(l: Lage): Rest {
   const { inhalt, stand, lerntag } = l, alle = faellige(l), je: Rest['je'] = { karten: new Map(), paare: 0 };
-  let minuten = 0, uhr = stand.tag(lerntag).schritte.reduce((n, s) => n + (s.typ === 'antwort' && s.daten.bewertung ? gezaehlteDauer(s) : 0), 0) / 60_000;
+  let minuten = 0, uhr = stand.tag(lerntag).schritte.reduce((n, s) => n + (s.typ === 'antwort' && s.faellig ? gezaehlteDauer(s) : 0), 0) / 60_000;
   const faellig = alle.filter((k) => {
     if (uhr >= l.minuten) return false;
     const m = kartenminuten(inhalt, stand, k);

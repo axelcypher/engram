@@ -145,6 +145,44 @@ describe('Serie und Bewertung', () => {
     expect([serie('き'), karte('き')]).toEqual([0, undefined]);
     for (let n = 0; n < 40; n++) { const a = S.naechsteInSchleife(lage(), { gruppe: 'hiragana' }); if (a?.art === 'lernen') { expect(a.eintrag.titel).not.toBe('っ'); tippe(T, a.eintrag.titel!, n % 3 > 0); } else break; }
   });
+  it('setzt っ mit „Weiß nicht“ zurück, statt endlos danach zu fragen, und bewertet Fälliges als vergessen', () => {
+    sitzen(T, ...'あいうえお', ...'かきくけこ', 'て');
+    fuehreEin(T, 'っ');
+    const wort = i.eintrag('ja:w-03')!, a = { art: 'wort', wort, typ: i.typ('WORT-KANA') } as const, w = { eingabe: '', abweichend: [], dauerMs: 4000 };
+    for (let n = 0; n < 3; n++) l.schreibe(T, 'antwort', S.wortantwort(i, a, { ...w, richtig: true }));
+    const f = karte('っ')!.faellig;
+    l.schreibe(f, 'antwort', S.wortantwort(i, a, { ...w, richtig: false, leer: true }));
+    expect(serie('っ')).toBe(0);
+    expect(karte('っ')!.warRichtig).toBe(true);
+    expect(karte('っ')!.fehlerNachRichtig).toBe(1);
+    // Auch wer selbst urteilt oder ganz andere Silben tippt, hat っ nicht gewusst
+    expect(S.wortantwort(i, { ...a, fuer: z('っ').id }, { ...w, richtig: false }).einzeln).toEqual([{ eintrag: z('っ').id, richtig: false }]);
+    let hintereinander = 0;
+    for (let n = 0; n < 30; n++) {
+      const x = S.naechsteInSchleife(lage(f), { gruppe: 'hiragana' })!;
+      hintereinander = x.art === 'wort' && x.fuer === z('っ').id ? hintereinander + 1 : 0;
+      expect(hintereinander).toBeLessThan(2);
+      if (x.art === 'wort') l.schreibe(f, 'antwort', S.wortantwort(i, x, { ...w, richtig: !x.fuer, leer: !!x.fuer }));
+      else if (x.art === 'lernen') l.schreibe(f, 'antwort', antwortDaten('ja', x, { eingaben: [''], ergebnis: 'richtig', dauerMs: 2000 }));
+    }
+  });
+  it('fragt öfter nach dem Rest, wenn in einer Lektion nur ein Zeichen fehlt', () => {
+    sitzen(T, ...'あいうえお', ...'かきくけ');
+    const x = lerne(T).filter((y) => y.art !== 'lektion' && y.art !== 'geschafft');
+    expect(x.length).toBeLessThan(16);
+  });
+  it('zählt Einstufung und neue Lektionen nicht als Zeit für Fälliges', () => {
+    sitzen(T, ...'あいうえお');
+    const f = karte('あ')!.faellig, n = heute(lage(f)).aufgaben;
+    for (const t of 'かきくけこ') l.schreibe(f, 'antwort', antwortDaten('ja', { ...aufgabe(t), zweck: 'pruefung' }, { eingaben: [''], ergebnis: 'richtig', bewertung: 3, dauerMs: 60_000 }));
+    expect(heute(lage(f)).aufgaben).toBe(n);
+    tippe(f, 'あ');
+    expect(heute(lage(f)).aufgaben).toBe(n - 1);
+  });
+  it('hält kaputte Einzelangaben im Protokoll aus', () => {
+    for (const einzeln of [5, {}, [null]]) l.schreibe(T, 'antwort', { ...S.wortantwort(i, { art: 'wort', wort: i.eintrag('ja:w-31')!, typ: i.typ('WORT-KANA') }, { eingabe: '', richtig: true, abweichend: [], dauerMs: 1 }), einzeln: einzeln as never });
+    expect(l.stand.schleife.nr).toBe(3);
+  });
   it('übt Verwechseltes nebeneinander: beide ansehen, dann vier Fragen', () => {
     sitzen(T, ...'あいうえお');
     tippe(T, 'あ', false, 'お'); tippe(T, 'う'); tippe(T, 'え'); tippe(T, 'い'); tippe(T, 'あ', false, 'お'); tippe(T, 'う'); tippe(T, 'え'); tippe(T, 'い');
@@ -254,6 +292,9 @@ describe('Einspielen von Zeichen', () => {
     ['ohne Lesung', (p) => { e(p, 'ja:z-01').fachdaten!.lesungen = []; }, 'lesen'],
     ['doppelt', (p) => { e(p, 'ja:z-02').titel = 'あ'; }, 'schon'],
     ['Lektion ohne Erklärung', (p) => { delete e(p, 'ja:l-1').fachdaten!.erklaerung; }, 'erklaerung'],
+    ['nur im Hauptbereich', (p) => { const b = p.manifest.fach.bereiche!; b[0]!.umfasst.push(...b.pop()!.umfasst); }, 'eigenen Lernbereich'],
+    ['unbekannte Schrift', (p) => { e(p, 'ja:z-01').fachdaten!.schrift = 'Kana'; }, 'schrift'],
+    ['Lesewort ohne lesbare Lesung', (p) => { e(p, 'ja:y-1').fachdaten!.lesungen = [5]; }, 'lesungen'],
     ['Wort, das keins ist', (p) => { (e(p, 'ja:l-1').fachdaten!.woerter as string[]).push('ja:z-02'); }, 'passt nicht'],
   ])('lehnt ab: %s', (_, f, soll) => expect(fehler(f)).toContain(soll));
 });

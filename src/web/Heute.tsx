@@ -6,7 +6,7 @@ import { kranz } from '../core/kranz.ts';
 import { gezaehlteDauer, kartenId } from '../core/lernstand.ts';
 import { fuehrtEin, type Lage, mehrNeues, wartende } from '../core/sitzung.ts';
 import { tagPlus } from '../core/tag.ts';
-import { aufbau, faelligIn, gruppen, naechsteLektion } from '../core/schleife.ts';
+import { aufbau, faelligIn, gruppen, gruppeVon, naechsteLektion, schleifenzustand } from '../core/schleife.ts';
 import { heute, type Rest } from '../core/tagesziel.ts';
 import type { BereichDeklaration, Eintrag } from '../core/types.ts';
 import { darstellungFuer, einheitVon } from '../subjects/darstellungen.ts';
@@ -210,20 +210,22 @@ function Bereich({ lager, b, lernen, abschluss, nachschlagen }: { lager: Lager; 
 /** Der Bereich, in dem in einer Schleife gelernt wird: fällig ist hier wenig, neue Lektionen gibt es so viele, wie man mag. */
 function Kreisbereich({ lager, b, lernen, uebersicht }: { lager: Lager; b: BereichDeklaration; lernen: () => void; uebersicht: () => void }) {
   const l = lager.lage(lager.fach, b.id), p = heute(l), pausiert = !!lager.bereichswert<boolean>(lager.fach, b, 'pausiert'), d = darstellungFuer(lager.fach).schleife!, { bogen } = gliedere(l, p);
-  const alle = gruppen(l.inhalt), je = alle.map((g) => ({ g, n: faelligIn(l, g).length })).filter((x) => x.n), neu = !l.inhalt.reihe.some((e) => l.stand.eingefuehrt.has(e.id)), naechste = naechsteLektion(l, lager.gruppe);
+  const alle = gruppen(l.inhalt), je = alle.map((g) => ({ g, n: faelligIn(l, g).length })).filter((x) => x.n), neu = !l.inhalt.reihe.some((e) => l.stand.eingefuehrt.has(e.id)), hier = naechsteLektion(l, lager.gruppe);
+  // Ist eine Gruppe fertig, geht es in der anderen weiter
+  const gruppe = hier ? lager.gruppe : (alle.find((g) => naechsteLektion(l, g)) ?? lager.gruppe), naechste = hier ?? naechsteLektion(l, gruppe), zeichen = l.inhalt.schleifenreihe.filter((e) => gruppeVon(l.inhalt, e) === gruppe), sitzen = zeichen.filter((e) => ['sitzt', 'gekonnt'].includes(schleifenzustand(l.inhalt, l.stand, e.id))).length;
   const getan = l.stand.tag(l.lerntag).schritte.length > 0, minuten = Math.max(1, Math.round(p.minuten)), wer = `b-${b.id}`;
   // Steht nur in der anderen Gruppe etwas an, geht es dort weiter
-  const wo = !je.length || je.some((x) => x.g === lager.gruppe) ? undefined : je[0]!.g;
+  const wo = !je.length ? gruppe : je.some((x) => x.g === lager.gruppe) ? undefined : je[0]!.g;
   const los = () => { lager.waehleBereich(b.id); if (wo) lager.waehleGruppe(wo); lernen(); };
   return (
     <section class={`bereich${pausiert ? ' ruht' : ''}`} aria-labelledby={wer}>
-      <Tagring bogen={p.aufgaben && !pausiert ? bogen : []} anteil={getan && !pausiert ? 1 : 0} g={68}>{pausiert ? <Bildchen n="pause" g={16} /> : p.aufgaben ? <><b>{minuten}</b>Min.</> : getan ? <Bildchen n="haken" g={20} /> : <span lang={d.lang} class="zring">{aufbau(l.inhalt, lager.gruppe).nachTitel.keys().next().value}</span>}</Tagring>
+      <Tagring bogen={p.aufgaben && !pausiert ? bogen : []} anteil={pausiert ? 0 : p.aufgaben ? (getan ? 1 : 0) : sitzen / Math.max(1, zeichen.length)} g={68}>{pausiert ? <Bildchen n="pause" g={16} /> : p.aufgaben ? <><b>{minuten}</b>Min.</> : <span lang={d.lang} class="zring">{aufbau(l.inhalt, gruppe).nachTitel.keys().next().value}</span>}</Tagring>
       <div class="bwas">
         <h2 id={wer}>{b.name}</h2>
         {pausiert ? <p class="satzung">Pausiert, es wird nichts eingeplant.</p> : neu ? <p class="satzung">Lesen lernen, Lektion für Lektion. Was du schon kannst, überspringst du.</p> : (
           <ul class="aufteilung">
             {je.map(({ g, n }) => <li key={g} class="p-wieder"><b>{n}</b> {alle.length > 1 && `${d.gruppen[g]} `}wiederholen</li>)}
-            <li>{naechste ? <>{d.gruppen[lager.gruppe]}, {naechste.titel}</> : `Alle ${d.gruppen[lager.gruppe]} sitzen`}</li>
+            <li>{naechste ? <>{d.gruppen[gruppe]}, {naechste.titel}, <b>{sitzen}</b> von {zeichen.length} sitzen</> : alle.length > 1 ? `Alle Lektionen in ${alle.map((g) => d.gruppen[g]).join(' und ')} geschafft` : 'Alle Lektionen geschafft'}</li>
           </ul>
         )}
       </div>

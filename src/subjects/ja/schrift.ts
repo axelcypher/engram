@@ -84,36 +84,38 @@ export const wortregeln: NonNullable<Fachmodul['schleife']> = {
     if (arten.some((x) => klang(x) === klang(l))) return { ergebnis: 'richtig', abweichend: [] };
     if (GRUSS.test(l) && arten.some((x) => x === angleichen(l).replace(/は$/, 'わ'))) return { ergebnis: 'richtig', hinweis: 'Als Partikel spricht man は wie wa.', abweichend: [] };
     if (p.ergebnis === 'fast') return { ...p, abweichend: [] };
-    return { ergebnis: 'falsch', hinweis: p.hinweis, abweichend: abweichend(arten, l, nachTitel) };
+    return { ergebnis: 'falsch', hinweis: p.hinweis, ...abweichend(arten, l, nachTitel) };
   },
 };
 
 /** An welchen Zeichen es lag. Nur bei gleich vielen Silben lässt sich das sagen, sonst höchstens bei っ und ー. */
-function abweichend(arten: string[], l: string, nachTitel: ReadonlyMap<string, Eintrag>): string[] {
+function abweichend(arten: string[], l: string, nachTitel: ReadonlyMap<string, Eintrag>): { abweichend: string[]; stellen?: number[] } {
   const kata = /[ァ-ヶ]/.test(l), soll = teile(l, nachTitel) ?? [];
   const einzeln = (z: string) => soll.filter((e) => e.titel === z).map((e) => e.id);
-  let beste: string[] | undefined;
+  let beste: number[] | undefined;
   for (const x of arten) {
     const ist = teile(kata ? katakana(x) : x, nachTitel);
     if (!ist || ist.length !== soll.length) continue;
     const lang = (i: number) => soll[i]!.titel === 'ー' && i > 0 && langeVokale(angleichen(soll[i - 1]!.titel! + ist[i]!.titel!)).endsWith('ー');
-    const ab = soll.filter((e, i) => fd(ist[i]!).lesungen?.[0] !== fd(e).lesungen?.[0] && !lang(i)).map((e) => e.id);
+    const ab = soll.flatMap((e, i) => (fd(ist[i]!).lesungen?.[0] !== fd(e).lesungen?.[0] && !lang(i) ? [i] : []));
     if (!beste || ab.length < beste.length) beste = ab;
   }
-  if (beste) return [...new Set(beste)];
+  if (beste) return { abweichend: [...new Set(beste.map((i) => soll[i]!.id))], stellen: beste };
   const ohneTsu = (s: string) => angleichen(s).replace(TSU, ''), kurz = (s: string) => langeVokale(angleichen(s)).replace(/ー/g, '');
-  if (arten.some((x) => ohneTsu(x) === ohneTsu(l))) return [...new Set([...einzeln('っ'), ...einzeln('ッ')])];
-  return arten.some((x) => kurz(x) === kurz(l)) ? [...new Set(einzeln('ー'))] : [];
+  if (arten.some((x) => ohneTsu(x) === ohneTsu(l))) return { abweichend: [...new Set([...einzeln('っ'), ...einzeln('ッ')])] };
+  return { abweichend: arten.some((x) => kurz(x) === kurz(l)) ? [...new Set(einzeln('ー'))] : [] };
 }
 
 const istText = (x: unknown): x is string => typeof x === 'string' && x.trim() !== '';
+const textliste = (x: unknown): boolean => Array.isArray(x) && x.length > 0 && x.every(istText);
 
 /** Prüft Zeichen und Lektionen beim Einspielen. */
 export function pruefeDaten(p: Paket): string[] {
   const f: string[] = [], da = new Map(p.eintraege.map((e) => [e.id, e])), zeichen = p.eintraege.filter((e) => e.art === 'zeichen' && !e.entfallen), genannt = new Map<string, string>(), titel = new Set<string>();
   if (!zeichen.length) return f;
-  if (!p.manifest.fach.bereiche?.some((b) => b.umfasst.some((u) => u.art === 'zeichen'))) f.push('Zeichen brauchen einen eigenen Lernbereich.');
+  if (!p.manifest.fach.bereiche?.some((b) => !b.haupt && b.umfasst?.length && b.umfasst.every((u) => u.art === 'zeichen'))) f.push('Zeichen brauchen einen eigenen Lernbereich, der nur sie umfasst und nicht der Hauptbereich ist.');
   for (const e of p.eintraege) {
+    if (e.art === 'lesewort' && !e.entfallen && (!istText(e.titel) || !textliste(fd(e).lesungen))) f.push(`${e.id}: Titel oder „lesungen“ fehlt.`);
     if (e.art !== 'kanalektion' || e.entfallen) continue;
     const d = (e.fachdaten ?? {}) as Record<string, unknown>;
     for (const k of ['schrift', 'gruppe', 'erklaerung']) if (!istText(d[k])) f.push(`${e.id}: „${k}“ fehlt.`);
@@ -136,8 +138,8 @@ export function pruefeDaten(p: Paket): string[] {
     if (!istText(e.titel) || e.titel.length > 2) f.push(`${e.id}: Titel ist kein einzelnes Zeichen.`);
     if (titel.has(t)) f.push(`${e.id}: Das Zeichen gibt es in dieser Schrift schon.`);
     titel.add(t);
-    if (!istText(d.schrift)) f.push(`${e.id}: „schrift“ fehlt.`);
-    if (!Array.isArray(d.lesungen) || !d.lesungen.length || !d.lesungen.every(istText)) f.push(`${e.id}: „lesungen“ ist keine Textliste.`);
+    if (!Object.hasOwn(schleifenbild.gruppen, String(d.schrift))) f.push(`${e.id}: „schrift“ ist weder ${Object.keys(schleifenbild.gruppen).join(' noch ')}.`);
+    if (!textliste(d.lesungen)) f.push(`${e.id}: „lesungen“ ist keine Textliste.`);
     if (d.nurImWort !== undefined && typeof d.nurImWort !== 'boolean') f.push(`${e.id}: „nurImWort“ ist weder true noch false.`);
     if (!genannt.has(e.id)) f.push(`${e.id}: steht in keiner Lektion.`);
   }

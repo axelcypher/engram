@@ -17,6 +17,7 @@ export function Zeichen({ lager, starte }: { lager: Lager; starte: (l: Lauf) => 
   const [id, setId] = useState(ausAdresse), e = id ? inhalt.eintrag(id) : undefined, gewaehlt = e?.art === inhalt.schleife!.art ? e : undefined, [eigene, setEigene] = useState<string>();
   const gruppe = gewaehlt ? gruppeVon(inhalt, gewaehlt) : (eigene ?? lager.gruppe), alle = inhalt.schleifenreihe.filter((x) => gruppeVon(inhalt, x) === gruppe);
   useEffect(() => { const f = () => setId(ausAdresse()); addEventListener('popstate', f); return () => removeEventListener('popstate', f); }, []);
+  useEffect(() => { const f = (e: KeyboardEvent) => { if (e.key === 'Escape' && id) setze(undefined); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); });
   const setze = (neu?: string) => {
     const adresse = neu ? `${location.pathname}?eintrag=${encodeURIComponent(neu)}` : location.pathname;
     if (!neu && (history.state as { tafel?: boolean } | null)?.tafel) return history.back();
@@ -27,6 +28,7 @@ export function Zeichen({ lager, starte }: { lager: Lager; starte: (l: Lauf) => 
   const je = new Map<Schleifenzustand, number>();
   for (const x of alle) { const z = schleifenzustand(inhalt, stand, x.id); je.set(z, (je.get(z) ?? 0) + 1); }
   const sitzen = (je.get('sitzt') ?? 0) + (je.get('gekonnt') ?? 0), unberuehrt = (je.get('neu') ?? 0) === alle.length, faellig = faelligIn(l, gruppe).length, naechste = naechsteLektion(l, gruppe), pruefbar = einstufung(l, gruppe), offen = pruefbar.grundlage.length + pruefbar.rest.length;
+  const andere = naechste || faellig ? undefined : gruppen(inhalt).find((g) => g !== gruppe && naechsteLektion(l, g)), lektionen = useRef<HTMLElement>(null);
   const go = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (!id) fokussiere(go.current); }, [gruppe]);
   const pruefe = () => starte({ art: 'einstufung', gruppe, rest: !pruefbar.grundlage.length || undefined });
@@ -47,12 +49,14 @@ export function Zeichen({ lager, starte }: { lager: Lager; starte: (l: Lauf) => 
             <p class="leiste"><b>{sitzen}</b> von {alle.length} sitzen{faellig > 0 && <>, <b>{faellig}</b> {mehrzahl(faellig, ['ist', 'sind'])} zum Wiederholen dran</>}.{naechste && ` Als Nächstes: ${naechste.titel}.`}</p>
             <div class="knoepfe">
               {(naechste || faellig > 0) && <button type="button" class="go" ref={go} onClick={() => starte({ art: 'lernen', gruppe })}><Bildchen n="spiel" g={16} />{naechste ? 'Weiter lernen' : 'Wiederholen'}</button>}
+              {andere && <button type="button" class="go" ref={go} onClick={() => wechsle(andere)}>Weiter mit {d.gruppen[andere]}</button>}
               <button type="button" class="link" onClick={() => starte({ art: 'frei', gruppe })}>Frei üben</button>
               <button type="button" class="link" onClick={() => starte({ art: 'frei', gruppe, woerter: true })}>Nur Wörter</button>
               {offen > 0 && <button type="button" class="link" onClick={pruefe}>Zeig, was ich schon kann</button>}
             </div>
           </>
         )}
+        {!gewaehlt && <p class="zsprung"><button type="button" class="link" onClick={() => lektionen.current?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}>Zu den Lektionen</button></p>}
         <div class="schalter">
           <label><input type="checkbox" checked={!!lager.schalter.ohneTippen} onChange={(x) => lager.setzeSchalter({ ohneTippen: x.currentTarget.checked })} />Ohne Tippen</label>
           <label><input type="checkbox" checked={!!lager.schalter.ohneTon} onChange={(x) => lager.setzeSchalter({ ohneTon: x.currentTarget.checked })} />Ohne Ton</label>
@@ -60,7 +64,7 @@ export function Zeichen({ lager, starte }: { lager: Lager; starte: (l: Lauf) => 
         <ul class="zstand2">{(['neu', 'arbeit', 'sitzt', 'gekonnt'] as const).map((z) => <li key={z}><span class={`szeichen s-${z}`} aria-hidden="true">{z === 'gekonnt' ? <i /> : [0, 1, 2].map((i) => <i key={i} class={i < { neu: 0, arbeit: 1, sitzt: 3 }[z] ? 'an' : ''} />)}</span>{ZUSTANDSTEXT[z]}<b>{je.get(z) ?? 0}</b></li>)}</ul>
         <Tafel l={l} gruppe={gruppe} gewaehlt={gewaehlt?.id} waehle={(x) => setze(x === id ? undefined : x)} />
       </div>
-      <aside class="neben2 zneben">{gewaehlt ? <Zeichenseite key={gewaehlt.id} l={l} e={gewaehlt} gehe={setze} starte={starte} /> : <Lektionen l={l} gruppe={gruppe} naechste={naechste} starte={starte} />}</aside>
+      <aside class="neben2 zneben" ref={lektionen}>{gewaehlt ? <Zeichenseite key={gewaehlt.id} l={l} e={gewaehlt} gehe={setze} starte={starte} /> : <Lektionen l={l} gruppe={gruppe} naechste={naechste} starte={starte} />}</aside>
     </div>
   );
 }

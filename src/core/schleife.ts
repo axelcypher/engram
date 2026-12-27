@@ -40,7 +40,7 @@ export function zaehle(s: Schleifenstand, a: AntwortDaten, r: Schleifenregel): {
   s.nr++;
   const setze = (id: string, w: Partial<Serie>) => s.je.set(id, { ...serie(s, id), ...w });
   if (a.typ === r.typen.hoeren) { setze(a.eintrag, { gehoert: true }); return []; }
-  const wort = a.typ === r.typen.wort, gefragt = a.einzeln ?? (wort ? [] : [{ eintrag: a.eintrag, richtig: a.ergebnis === 'richtig' }]);
+  const wort = a.typ === r.typen.wort, gefragt = Array.isArray(a.einzeln) ? a.einzeln.filter((x) => typeof x?.eintrag === 'string') : (wort ? [] : [{ eintrag: a.eintrag, richtig: a.ergebnis === 'richtig' }]);
   if (wort) { s.worte.set(a.eintrag, s.nr); s.seitWort = 0; } else s.seitWort++;
   for (const { eintrag, richtig } of gefragt) {
     const alt = serie(s, eintrag);
@@ -104,7 +104,7 @@ export function schleifenzustand(inhalt: Inhalt, stand: Lernstand, id: string): 
 /** Einträge, die eine Lektion noch offen halten. Hat einer einmal gesessen, öffnet ein späterer Fehler sie nicht wieder. */
 export function offenIn(l: Pick<Lage, 'inhalt' | 'stand' | 'lerntag'>, lektion: Eintrag): Eintrag[] {
   const { inhalt, stand, lerntag } = l, { worte } = aufbau(inhalt, gruppeVon(inhalt, lektion)), alle = mitglieder(inhalt, lektion), hier = new Set(alle.map((e) => e.id));
-  const lesbar = (id: string) => stand.eingefuehrt.has(id) || hier.has(id);
+  const lesbar = (id: string) => stand.eingefuehrt.has(id) || (hier.has(id) && !stand.ausgesetzt(id, undefined, lerntag));
   return alle.filter((e) => !stand.karten.has(kartenId(e.id, inhalt.schleife!.faehigkeit)) && !stand.ausgesetzt(e.id, undefined, lerntag)
     // Ohne ein Wort, das ihn enthält, gäbe es keine Frage danach
     && (!nurImWort(inhalt, e) || worte.some((w) => w.aus.includes(e.id) && w.aus.every(lesbar))));
@@ -132,7 +132,8 @@ export function einstufung(l: Pick<Lage, 'inhalt' | 'stand' | 'lerntag'>, gruppe
 
 // --- Die nächste Aufgabe --------------------------------------------------------
 
-export interface Wortaufgabe { art: 'wort'; wort: Eintrag; typ: Aufgabentyp }
+/** `fuer`: Eintrag, der sich allein nicht fragen lässt und deshalb mit diesem Wort gefragt wird. */
+export interface Wortaufgabe { art: 'wort'; wort: Eintrag; typ: Aufgabentyp; fuer?: string }
 export type Schleifenaufgabe = Lernaufgabe | Wortaufgabe
   | { art: 'paarschau'; paar: Paar }
   /** Erklärung, bevor die ersten neuen Einträge einer Lektion kommen. */
@@ -149,7 +150,7 @@ export interface Schleifenwahl {
   nur?: { lektion?: string; woerter?: boolean };
 }
 
-const KOMMT_WIEDER = 2;
+const KOMMT_WIEDER = 2, WENIGE = 3;
 
 /** `l` ist die Sicht auf den Bereich. `schleife`: anderer Stand als der aus dem Protokoll, fürs freie Üben. */
 export function naechsteInSchleife(l: Lage, w: Schleifenwahl, s: Schleifenstand = l.stand.schleife, zuletzt?: string): Schleifenaufgabe | null {
@@ -167,7 +168,7 @@ export function naechsteInSchleife(l: Lage, w: Schleifenwahl, s: Schleifenstand 
     const wann = (x: (typeof worte)[number]) => s.worte.get(x.wort.id) ?? 0;
     passt.sort((a, b) => Number(b.lektion === lektion) - Number(a.lektion === lektion) || wann(a) - wann(b));
     const x = passt.find((y) => y.wort.id !== letzterEintrag) ?? passt[0];
-    return x ? { art: 'wort', wort: x.wort, typ: tippbar(l, r.typen.wort) } : null;
+    return x ? { art: 'wort', wort: x.wort, typ: tippbar(l, r.typen.wort), ...(mit && { fuer: mit }) } : null;
   };
   const frage = (e: Eintrag): Schleifenaufgabe | null => (nurImWort(inhalt, e) ? wort(e.id, lektionVon.get(e.id)?.id) : { art: 'lernen', zweck: 'schleife', eintrag: e, faehigkeit: r.faehigkeit, typ: tippbar(l, r.typen.tippen) });
   /** Was falsch war, kommt nach zwei oder drei anderen Fragen wieder. */
@@ -178,7 +179,8 @@ export function naechsteInSchleife(l: Lage, w: Schleifenwahl, s: Schleifenstand 
     const andere = moeglich.filter((e) => e.id !== letzterEintrag), dran = andere.filter(reif);
     const liste = dran.length ? dran : andere.length ? andere : moeglich;
     const unsicher = [...liste].sort((a, b) => serie(s, a.id).n - serie(s, b.id).n || serie(s, a.id).zuletzt - serie(s, b.id).zuletzt).slice(0, r.auswahl);
-    const e = mische(unsicher, rnd)[0];
+    // Fehlen nur noch wenige, kommen sie öfter dran als das, was schon sitzt
+    const fehlt = unsicher.filter((e) => serie(s, e.id).n < r.sitztAb), e = mische(fehlt.length && fehlt.length < WENIGE && rnd() < 2 / 3 ? fehlt : unsicher, rnd)[0];
     return e ? frage(e) : null;
   };
   const zurueck = (aus: Eintrag[]) => aus.filter((e) => serie(s, e.id).falschBei !== undefined && reif(e) && e.id !== letzterEintrag).sort((a, b) => serie(s, a.id).falschBei! - serie(s, b.id).falschBei!);
@@ -252,6 +254,9 @@ function paarfrage(l: Lage, r: Schleifenregel, p: Paar, nr: number): Schleifenau
 /** Ergebnis eines ganzen Worts: Richtig zählt nur für das, was sich allein nicht fragen lässt, falsch für das, woran es lag. */
 export function wortantwort(inhalt: Inhalt, a: Wortaufgabe, w: { eingabe: string; richtig: boolean; leer?: boolean; abweichend: string[]; dauerMs: number }): AntwortDaten {
   const r = inhalt.schleife!, gruppe = gruppen(inhalt).find((g) => aufbau(inhalt, g).worte.some((x) => x.wort.id === a.wort.id)), aus = gruppe === undefined ? [] : aufbau(inhalt, gruppe).worte.find((x) => x.wort.id === a.wort.id)!.aus;
-  const einzeln = w.richtig ? [...new Set(aus)].filter((id) => nurImWort(inhalt, inhalt.eintrag(id)!)).map((eintrag) => ({ eintrag, richtig: true })) : w.abweichend.map((eintrag) => ({ eintrag, richtig: false }));
+  const nurHier = [...new Set(aus)].filter((id) => nurImWort(inhalt, inhalt.eintrag(id)!));
+  // „Weiß nicht“ gilt für alles, was nur dieses Wort fragen kann, ein Fehler immer für das, wonach gefragt war
+  const falsch = new Set([...w.abweichend, ...(w.leer ? nurHier : []), ...(a.fuer ? [a.fuer] : [])]);
+  const einzeln = w.richtig ? nurHier.map((eintrag) => ({ eintrag, richtig: true })) : [...falsch].map((eintrag) => ({ eintrag, richtig: false }));
   return { fach: inhalt.fach.id, eintrag: a.wort.id, faehigkeit: r.faehigkeit, typ: a.typ.id, grundart: a.typ.art, eingaben: [w.eingabe], ergebnis: w.richtig ? 'richtig' : w.leer ? 'leer' : 'falsch', modus: 'schleife', einzeln, dauerMs: Math.round(w.dauerMs) };
 }

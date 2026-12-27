@@ -47,8 +47,8 @@ export interface Fachmodul {
   schleife?: {
     /** Die Einträge, aus denen ein Wort besteht, der Reihe nach. `null`, wenn etwas übrig bleibt. */
     zerlege: (wort: Eintrag, nachTitel: ReadonlyMap<string, Eintrag>) => string[] | null;
-    /** Prüft die Lesung eines Worts. `abweichend`: die Einträge, an denen es lag, soweit sich das sagen lässt. */
-    pruefeWort: (eingabe: string, wort: Eintrag, nachTitel: ReadonlyMap<string, Eintrag>) => Pruefung & { abweichend: string[] };
+    /** Prüft die Lesung eines Worts. `abweichend`: die Einträge, an denen es lag, soweit sich das sagen lässt. `stellen`: wo sie im Wort stehen. */
+    pruefeWort: (eingabe: string, wort: Eintrag, nachTitel: ReadonlyMap<string, Eintrag>) => Pruefung & { abweichend: string[]; stellen?: number[] };
   };
   /** Welche Arten man selbst anlegen kann. Ohne Angabe Titel und Bedeutung für jede lernbare Art. */
   eigenformen?: Eigenform[];

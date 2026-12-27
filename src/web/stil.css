@@ -2275,7 +2275,11 @@ hr.oben {
   .lernt .app {
     grid-template-rows: 0 minmax(0, 1fr) 0;
   }
-  .lernt .top {
+  .lernt .app {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lernt .top,
+  .lernt .nav {
     display: none;
   }
   .lernt .main {
@@ -2488,7 +2492,8 @@ hr.oben {
   content: none;
 }
 .body .zmitte > *,
-.body .zmeldung > * {
+.body .zmeldung > *,
+.body .zmitte > * {
   order: 0;
 }
 .schleife .fuss .link {
@@ -2497,6 +2502,12 @@ hr.oben {
 }
 .zkopf {
   gap: 14px;
+}
+.zkopf > .leise {
+  min-width: 142px;
+}
+.zkopf > .leise:last-child {
+  justify-content: flex-end;
 }
 .zstand {
   flex: 1;
@@ -2584,6 +2595,17 @@ hr.oben {
   background: none;
   color: var(--mute);
 }
+.zspur i {
+  font-style: normal;
+}
+.zspur .m-ja.jetzt {
+  background: color-mix(in srgb, var(--z-gekonnt) 20%, transparent);
+  color: var(--ink);
+}
+.zspur .m-nein.jetzt {
+  background: color-mix(in srgb, #e5484d 22%, transparent);
+  color: var(--ink);
+}
 .zspur svg {
   width: 11px;
   height: 11px;
@@ -2626,7 +2648,7 @@ hr.oben {
   min-height: 1.9em;
   padding-top: 0.35em;
 }
-.zgross.wort[class*="a-"] {
+.zsinn b {
   color: var(--o);
 }
 .silben {
@@ -3026,6 +3048,8 @@ hr.oben {
 .zseite {
   position: sticky;
   top: 20px;
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
 }
 .neben2 .zgross {
   display: block;
@@ -3086,12 +3110,25 @@ hr.oben {
   font-weight: 500;
 }
 .zworte mark {
+  margin: 0;
+  padding: 0;
+  font-weight: inherit;
   background: none;
   color: var(--acc);
 }
 .zworte small {
   display: block;
   color: var(--mute);
+}
+.zsprung {
+  display: none;
+  margin: 12px 0 0;
+}
+.zseite .kn {
+  height: auto;
+  min-height: 40px;
+  padding-block: 8px;
+  text-align: left;
 }
 .zring {
   font-size: 24px;
@@ -3101,6 +3138,9 @@ hr.oben {
   .zeichen {
     grid-template-columns: minmax(0, 1fr);
     max-width: 760px;
+  }
+  .zsprung {
+    display: block;
   }
   .zeichen.offen .zhaupt {
     display: none;
@@ -3113,10 +3153,21 @@ hr.oben {
   }
   .zseite {
     position: static;
+    max-height: none;
   }
 }
 @container (max-width: 560px) {
+  .zkopf > .leise {
+    min-width: 0;
+  }
   .zname {
+    display: none;
+  }
+  .zspur {
+    gap: 2px;
+  }
+  .zspur > span:nth-last-child(n + 5),
+  .zspur > span:not(.jetzt) i {
     display: none;
   }
   .zreihe {
@@ -3143,6 +3194,43 @@ hr.oben {
   }
   .zspur > span:not(.jetzt) {
     padding: 2px 4px;
+  }
+}
+/* Bildschirmtastatur offen: Lösung, eigene Antwort und Eselsbrücke sollen ohne Rollen zu sehen sein */
+@media (max-height: 620px) {
+  .zspur {
+    margin: 0;
+    min-height: 24px;
+  }
+  .zgross {
+    font-size: 76px;
+  }
+  .zgross.wort {
+    min-height: 0;
+    padding: 0;
+  }
+  .zlaut {
+    min-height: 38px;
+    font-size: 22px;
+  }
+  .zmitte > .eingabe {
+    margin-top: 6px;
+  }
+  .zfeld .erwartet {
+    margin-top: 3px;
+    font-size: 12.5px;
+  }
+  .zdeine,
+  .zmerk,
+  .zpaar {
+    margin-top: 6px;
+  }
+  .zz b {
+    font-size: 40px;
+  }
+  .zmitte:has(.nach) > .zspur,
+  .zmitte:has(.nach) > .zlab {
+    display: none;
   }
 }
 @media (max-height: 480px) {

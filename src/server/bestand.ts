@@ -1,6 +1,8 @@
+import { bereicheVon, inSchleife, sicht } from '../core/bereiche.ts';
 import { pruefePaket } from '../core/importpruefung.ts';
 import { Inhalt } from '../core/inhalt.ts';
 import { Lernstand } from '../core/lernstand.ts';
+import { aufbau, gruppen, naechsteInSchleife } from '../core/schleife.ts';
 import { naechsteAufgabe } from '../core/sitzung.ts';
 import type { Beziehung, Eintrag, Manifest, Medium, Paket } from '../core/types.ts';
 import { modulFuer } from '../subjects/index.ts';
@@ -55,6 +57,8 @@ export function pruefeGanz(paket: Paket, bestand: { id: string; entfallen: boole
     if (fehler.length) return fehler;
     const inhalt = new Inhalt(paket, modul);
     naechsteAufgabe({ inhalt, stand: new Lernstand(inhalt), lerntag: '2030-01-01', minuten: 20, fragen: 100 });
+    const lage = { inhalt, stand: new Lernstand(inhalt), lerntag: '2030-01-01', minuten: 20, fragen: 100 }, kreis = bereicheVon(inhalt).find((b) => inSchleife(inhalt, b));
+    if (kreis) for (const gruppe of gruppen(inhalt)) for (const x of aufbau(inhalt, gruppe).lektionen) naechsteInSchleife(sicht(lage, kreis.id), { gruppe, lektion: x.id });
     return [];
   } catch (e) {
     return [`Der Kartensatz ist nicht richtig aufgebaut: ${(e as Error).message}`];

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, u
 import { antwortDaten } from '../core/antwort.ts';
 import type { Pruefung } from '../core/pruefung.ts';
 import {
-  aufbau, einstufung, gleicherLaut, gruppeVon, mitglieder, naechsteInSchleife, naechsteLektion, nurImWort, type Schleifenaufgabe, type Schleifenstand, type Wortaufgabe, serie, tippbar, wortantwort, zaehle,
+  aufbau, einstufung, gleicherLaut, gruppeVon, mitglieder, naechsteInSchleife, naechsteLektion, nurImWort, offenIn, type Schleifenaufgabe, type Schleifenstand, type Wortaufgabe, serie, tippbar, wortantwort, zaehle,
 } from '../core/schleife.ts';
 import type { Lage, Lernaufgabe } from '../core/sitzung.ts';
 import type { AntwortDaten, Eintrag, Ergebnis } from '../core/types.ts';
@@ -20,7 +20,7 @@ export type Lauf =
   | { art: 'einstufung'; gruppe: string; lektion?: string; rest?: boolean }
   | { art: 'frei'; gruppe: string; lektion?: string; woerter?: boolean };
 
-const WORT_ZEIGEN_MS = 1700, GEHOER_ZEIGEN_MS = 700, LEER_SPERRE_MS = 700, FRAGT_NACH = 5;
+const WORT_ZEIGEN_MS = 1700, GEHOER_ZEIGEN_MS = 700, LEER_SPERRE_MS = 700, FRAGT_NACH = 5, LEISTE_HOECHSTENS = 8;
 const kreislage = (lager: Lager): Lage => lager.lage(lager.fach, lager.kreis()!.id);
 
 export function Schleife({ lager, beenden }: { lager: Lager; beenden: () => void }) {
@@ -67,7 +67,7 @@ function Runde({ lager, lauf, beginne, beenden }: Rahmen<Extract<Lauf, { art: 'l
   const [lektion] = useState(() => lauf.lektion ?? (frei ? undefined : naechsteLektion(l, lauf.gruppe)?.id));
   const erklaert = useRef(new Set<string>());
   // Beim freien Üben zählt eine eigene Abschrift der Serien, der Lernstand bleibt unberührt
-  const eigene = useRef<{ stand: Schleifenstand; vorher: { stand: Schleifenstand; ereignis: Promise<string>; letzter?: string }[]; letzter?: string; richtig: number } | undefined>(undefined);
+  const eigene = useRef<{ stand: Schleifenstand; vorher: { stand: Schleifenstand; ereignis: Promise<string>; letzter?: string; richtig: number }[]; letzter?: string; richtig: number } | undefined>(undefined);
   if (frei && !eigene.current) eigene.current = { stand: abschrift(stand.schleife), vorher: [], richtig: 0 };
   const hole = (): Schleifenaufgabe | null => naechsteInSchleife(kreislage(lager), { gruppe: lauf.gruppe, lektion, erklaert: erklaert.current, ...(lauf.art === 'frei' && { nur: { lektion: lauf.lektion, woerter: lauf.woerter } }) }, eigene.current?.stand, eigene.current?.letzter);
   const [{ a, nr }, setAufgabe] = useState(() => ({ a: hole(), nr: 0 })), [spur, setSpur] = useState<Spur[]>([]);
@@ -80,7 +80,7 @@ function Runde({ lager, lauf, beginne, beenden }: Rahmen<Extract<Lauf, { art: 'l
     beruehrt.current = true;
     if (!eigene.current) { void lager.schreibe('antwort', daten); return; }
     const x = eigene.current, e = lager.schreibe('antwort', { ...daten, modus: 'frei', einzeln: undefined, bewertung: undefined, verwechselt: undefined });
-    x.vorher.push({ stand: abschrift(x.stand), ereignis: e.then((y) => y.id), letzter: x.letzter });
+    x.vorher.push({ stand: abschrift(x.stand), ereignis: e.then((y) => y.id), letzter: x.letzter, richtig: x.richtig });
     zaehle(x.stand, { ...daten, modus: 'schleife' }, r);
     x.letzter = daten.eintrag;
     if (daten.ergebnis === 'richtig') x.richtig++;
@@ -89,7 +89,7 @@ function Runde({ lager, lauf, beginne, beenden }: Rahmen<Extract<Lauf, { art: 'l
   const zurueck = kannZurueck ? () => {
     halt();
     const x = eigene.current, v = x?.vorher.pop();
-    if (x && v) { if (spur.at(-1)?.gut) x.richtig = Math.max(0, x.richtig - 1); x.stand = v.stand; x.letzter = v.letzter; void v.ereignis.then((zu) => lager.schreibe('rueckgaengig', { zu })); }
+    if (x && v) { x.richtig = v.richtig; x.stand = v.stand; x.letzter = v.letzter; void v.ereignis.then((zu) => lager.schreibe('rueckgaengig', { zu })); }
     else if (letzterSchritt) void lager.schreibe('rueckgaengig', { zu: letzterSchritt.id });
     setSpur((s) => s.slice(0, -1));
     weiter();
@@ -129,22 +129,24 @@ function Runde({ lager, lauf, beginne, beenden }: Rahmen<Extract<Lauf, { art: 'l
 const abschrift = (s: Schleifenstand): Schleifenstand => ({ ...s, je: new Map(s.je), worte: new Map(s.worte) });
 
 function wortbild({ inhalt }: Lage, wort: Eintrag) {
-  const aus = inhalt.modul.schleife!, gruppe = [...new Set(inhalt.schleifenreihe.map((e) => gruppeVon(inhalt, e)))].find((g) => aufbau(inhalt, g).worte.some((x) => x.wort.id === wort.id))!, b = aufbau(inhalt, gruppe);
-  return { ...darstellungFuer(inhalt.fach.id).schleife!.wort(wort, aus.zerlege(wort, b.nachTitel)!.map((id) => inhalt.eintrag(id)!)), nachTitel: b.nachTitel };
+  const aus = inhalt.modul.schleife!, gruppe = [...new Set(inhalt.schleifenreihe.map((e) => gruppeVon(inhalt, e)))].find((g) => aufbau(inhalt, g).worte.some((x) => x.wort.id === wort.id)), b = aufbau(inhalt, gruppe ?? '');
+  return { ...darstellungFuer(inhalt.fach.id).schleife!.wort(wort, (aus.zerlege(wort, b.nachTitel) ?? []).flatMap((id) => inhalt.eintrag(id) ?? [])), nachTitel: b.nachTitel };
 }
 
 /** Die Zeichen der Lektion mit ihren Serien. Lesungen stehen hier nicht. */
 function Lektionsleiste({ l, lektion }: { l: Lage; lektion: Eintrag }) {
-  const alle = mitglieder(l.inhalt, lektion), d = darstellungFuer(l.inhalt.fach.id).schleife!;
+  const alle = mitglieder(l.inhalt, lektion), d = darstellungFuer(l.inhalt.fach.id).schleife!, offen = offenIn(l, lektion), viele = alle.length > LEISTE_HOECHSTENS;
+  // Bei langen Lektionen nur die Zeichen, um die es gerade geht
+  const da = offen.filter((e) => l.stand.eingefuehrt.has(e.id)), zeigt = !viele ? alle : (da.length ? da : offen.length ? offen : alle).slice(0, l.inhalt.schleife!.neuAufEinmal);
   return (
     <div class="zleiste" role="img" aria-label={`Lektion ${lektion.titel}: ${alle.filter((e) => serie(l.stand.schleife, e.id).n >= l.inhalt.schleife!.sitztAb).length} von ${alle.length} sitzen`}>
-      <span class="zname">{lektion.titel}</span>
-      <span class="zreihe" lang={d.lang}>{alle.map((e) => <span key={e.id}>{e.titel}<Serienzeichen l={l} e={e} /></span>)}</span>
+      <span class="zname">{lektion.titel}{viele && ` ${alle.length - offen.length}/${alle.length}`}</span>
+      <span class="zreihe" lang={d.lang}>{zeigt.map((e) => <span key={e.id}>{e.titel}<Serienzeichen l={l} e={e} /></span>)}</span>
     </div>
   );
 }
 
-type Wertung = Pruefung & { abweichend?: string[] };
+type Wertung = Pruefung & { abweichend?: string[]; stellen?: number[] };
 
 /** Zeichen oder Wort groß, Lesung tippen, Return. Das Feld bleibt über alle Fragen dasselbe, damit am Handy die Tastatur offen bleibt. */
 function Lesen({ lager, l, nr, a, label, spur, ohneLoesung, antworte, weiter, zurueck, beruehre }: {
@@ -206,11 +208,11 @@ function Lesen({ lager, l, nr, a, label, spur, ohneLoesung, antworte, weiter, zu
       <div class="body"><div class="mitte zmitte">
         <Verlaufszeile spur={spur} lang={d.lang} />
         <p class="lab zlab">{label || '\u00a0'}</p>
-        <div class={`zgross${w ? ' wort' : ''}${phase === 'richtig' ? ` ${w!.klasse}` : ''}`} lang={d.lang}>
-          {w ? <span class="silben">{w.silben.map((s, i) => <span key={i} class={ab.has(s.id) ? 'ab' : ''}>{s.text}{offen && <i lang="en">{s.laut}</i>}</span>)}</span> : e.titel}
+        <div class={`zgross${w ? ' wort' : ''}`} lang={d.lang}>
+          {w ? <span class="silben">{w.silben.map((s, i) => <span key={i} class={(jetzt.wertung?.stellen ? jetzt.wertung.stellen.includes(i) : ab.has(s.id)) ? 'ab' : ''}>{s.text}{offen && <i lang="en">{s.laut}</i>}</span>)}</span> : e.titel}
         </div>
         {!w && <p class={`zlaut${offen ? '' : ' zu'}`} aria-hidden={!offen}>{offen ? laut : '\u00a0'}{offen && tonDa && <TonKnopf spiele={() => void spiele(inhalt.tonVon(e.id)?.sha256)} />}</p>}
-        {w && offen && <p class="zsinn">{w.neben && <b lang={d.lang}>{w.neben}</b>}<span>{w.text}</span>{tonDa && <TonKnopf spiele={() => void spiele(inhalt.tonVon(e.id)?.sha256)} />}</p>}
+        {w && offen && <p class="zsinn">{w.neben && <b class={w.klasse} lang={d.lang}>{w.neben}</b>}<span>{w.text}</span>{tonDa && <TonKnopf spiele={() => void spiele(inhalt.tonVon(e.id)?.sha256)} />}</p>}
 
         {!aufdecken && (
           <div class={`eingabe zfeld${falsch ? ' nach' : ''}${phase === 'richtig' ? ' gut' : ''}`}>
@@ -239,7 +241,7 @@ function Lesen({ lager, l, nr, a, label, spur, ohneLoesung, antworte, weiter, zu
 }
 
 const Verlaufszeile = ({ spur, lang }: { spur?: Spur[]; lang: string }) => (
-  <p class="zspur" aria-live="polite">{spur?.slice(-5).map((s, i, alle) => <span key={s.nr} class={`${s.gut ? 'm-ja' : 'm-nein'}${i === alle.length - 1 ? ' jetzt' : ''}`}>{s.gut ? <Haken /> : <Kreuz />}<b lang={lang}>{s.text}</b>{s.laut}</span>)}</p>
+  <p class="zspur" aria-live="polite">{spur?.slice(-5).map((s, i, alle) => <span key={s.nr} class={`${s.gut ? 'm-ja' : 'm-nein'}${i === alle.length - 1 ? ' jetzt' : ''}`}>{s.gut ? <Haken /> : <Kreuz />}<b lang={lang}>{s.text}</b><i>{s.laut}</i></span>)}</p>
 );
 
 /** Ein neues Zeichen kennenlernen. */
@@ -288,7 +290,7 @@ function Gehoer({ lager, l, a, label, antworte, weiter, zurueck, beruehre }: { l
         {offen && !gut && <p class="note" role="status">{wahl === null ? 'Das war' : 'Zu hören war'} <span lang={d.lang}>{a.eintrag.titel}</span>, {d.laut(a.eintrag)}.{a.eintrag.merkhilfe && ` ${a.eintrag.merkhilfe}`}</p>}
       </div></div>
       <div class="fuss"><div class="mitte">{offen ? <button type="button" class="go" ref={haupt} onClick={weiter}>Weiter<kbd>Enter</kbd></button> : <button type="button" class="go zweit" onClick={() => nimm(null)}>Weiß nicht<kbd>0</kbd></button>}
-        {!offen && <button type="button" class="link klein" onClick={() => { lager.setzeSchalter({ ohneTon: true }); weiter(); }}>Ohne Ton weiter</button>}</div></div>
+        {!offen && <button type="button" class="link" onClick={() => { lager.setzeSchalter({ ohneTon: true }); weiter(); }}>Ohne Ton weiter</button>}</div></div>
     </>
   );
 }
@@ -368,7 +370,8 @@ function Einstufung({ lager, lauf, beginne, beenden }: Rahmen<Extract<Lauf, { ar
   const l = kreislage(lager), { inhalt } = l, fach = inhalt.fach.id, r = inhalt.schleife!, d = darstellungFuer(fach).schleife!, lektion = lauf.lektion ? inhalt.eintrag(lauf.lektion) : undefined;
   const [liste] = useState(() => { const x = einstufung(l, lauf.gruppe, lauf.lektion); return mische(lauf.rest ? x.rest : x.grundlage, zufall(crypto.randomUUID())); });
   const log = useRef<{ id: string; gut: boolean; ereignis: Promise<string> }[]>([]), [, zeichne] = useReducer((n: number) => n + 1, 0), [fragt, setFragt] = useState(false), [schluss, setSchluss] = useState(false);
-  const pos = log.current.length, e = liste[pos], fertig = schluss || !e;
+  const pos = log.current.length, e = liste[pos], fertig = schluss || !e, haupt = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (fertig || fragt) fokussiere(haupt.current); }, [fertig, fragt]);
   const zurueck = pos > 0 ? () => { const x = log.current.pop()!; setSchluss(false); setFragt(false); void x.ereignis.then((zu) => lager.schreibe('rueckgaengig', { zu })); zeichne(undefined as never); } : undefined;
   const a = useMemo((): Lernaufgabe | undefined => (e ? { art: 'lernen', zweck: 'pruefung', eintrag: e, faehigkeit: r.faehigkeit, typ: tippbar(l, r.typen.tippen) } : undefined), [e, lager.schalter]);
   const antworte = (p: { ergebnis: Ergebnis; anderer?: string }, eingabe: string, dauerMs: number) => {
@@ -377,7 +380,7 @@ function Einstufung({ lager, lauf, beginne, beenden }: Rahmen<Extract<Lauf, { ar
     const letzte = log.current.slice(-FRAGT_NACH);
     if (letzte.length === FRAGT_NACH && letzte.every((x) => !x.gut) && log.current.length % FRAGT_NACH === 0 && log.current.length < liste.length) setFragt(true);
   };
-  const lernen = () => beginne({ art: 'lernen', gruppe: lauf.gruppe, lektion: lektion && naechsteLektion(l, lauf.gruppe) !== lektion ? undefined : lauf.lektion });
+  const lernen = () => beginne({ art: 'lernen', gruppe: lauf.gruppe, lektion: lektion && offenIn(l, lektion).length ? lektion.id : undefined });
   const huelle = (kinder: ComponentChildren, mitKopf = true) => (
     <section class="ueb schleife a-kanji" aria-label="Einstufung">
       {mitKopf && <Kopf beenden={() => { if (pos) { setFragt(false); setSchluss(true); } else beenden(); }} zurueck={zurueck} alt={a?.typ.art === 'tippen' && !fragt}><div class="bahn" aria-hidden="true"><i style={{ width: `${(pos / Math.max(1, liste.length)) * 100}%` }} /></div><span class="stand">{fragt ? pos : Math.min(pos + 1, liste.length)} von {liste.length}</span></Kopf>}
@@ -386,19 +389,19 @@ function Einstufung({ lager, lauf, beginne, beenden }: Rahmen<Extract<Lauf, { ar
   );
   if (fragt) {
     return huelle(<Meldung titel="Lieber von vorn?" text="Fünf Zeichen hintereinander waren nicht dabei. Du kannst weiter prüfen oder gleich mit der ersten Lektion anfangen. Was richtig war, bleibt.">
-      <button type="button" class="go" onClick={lernen}>Von vorn beginnen</button><button type="button" class="link" onClick={() => setFragt(false)}>Weiter prüfen</button>
+      <button type="button" class="go" ref={haupt} onClick={lernen}>Von vorn beginnen</button><button type="button" class="link" onClick={() => setFragt(false)}>Weiter prüfen</button>
     </Meldung>);
   }
-  if (!fertig) return huelle(<Lesen lager={lager} l={l} nr={pos} a={a!} label={lektion ? `Kannst du ${lektion.titel} schon?` : 'Was kannst du schon?'} ohneLoesung antworte={antworte} weiter={() => zeichne(undefined as never)} zurueck={zurueck} beruehre={() => {}} />);
+  if (!fertig) return huelle(<Lesen lager={lager} l={l} nr={pos} a={a!} label={lektion ? `Kannst du „${lektion.titel}“ schon?` : 'Was kannst du schon?'} ohneLoesung antworte={antworte} weiter={() => zeichne(undefined as never)} zurueck={zurueck} beruehre={() => {}} />);
 
   const gut = log.current.filter((x) => x.gut).length, rest = !lauf.lektion && !lauf.rest && pos >= liste.length ? einstufung(l, lauf.gruppe).rest.length : 0, naechste = naechsteLektion(l, lauf.gruppe);
   return huelle(
     <div class="body"><div class="mitte zmeldung breit">
-      <h1>{gut === pos && pos ? 'Alles richtig' : `${gut} von ${pos} kannst du schon`}</h1>
-      <p class="leiste">{gut < pos ? `${mehrzahl(pos - gut, ['Das fehlende Zeichen kommt', `Die ${pos - gut} fehlenden kommen`])} in den Lektionen als neu dran.` : naechste ? `Weiter geht es mit ${naechste.titel}.` : 'Ab jetzt kommen sie nur noch ab und zu zum Auffrischen.'}</p>
+      <h1>{gut === pos && pos >= liste.length && pos ? 'Alles richtig' : `${gut} von ${pos} kannst du schon`}</h1>
+      <p class="leiste">{gut < pos ? `${mehrzahl(pos - gut, ['Das fehlende Zeichen kommt', `Die ${pos - gut} fehlenden kommen`])} in den Lektionen als neu dran.` : naechste ? `Weiter geht es mit der Lektion „${naechste.titel}“.` : 'Ab jetzt kommen sie nur noch ab und zu zum Auffrischen.'}</p>
       <div class="knoepfe">
-        {rest > 0 && <button type="button" class="go" onClick={() => beginne({ art: 'einstufung', gruppe: lauf.gruppe, rest: true })}>Die übrigen {rest} prüfen</button>}
-        {naechste && <button type="button" class={rest > 0 ? 'go zweit' : 'go'} onClick={lernen}>Weiter lernen</button>}
+        {rest > 0 && <button type="button" class="go" ref={haupt} onClick={() => beginne({ art: 'einstufung', gruppe: lauf.gruppe, rest: true })}>Die übrigen {rest} prüfen</button>}
+        {naechste && <button type="button" class={rest > 0 ? 'go zweit' : 'go'} ref={rest > 0 ? undefined : haupt} onClick={lernen}>Weiter lernen</button>}
         <button type="button" class="link" onClick={beenden}>Zur Übersicht</button>
         {zurueck && <button type="button" class="link" onClick={zurueck}>Letzte Antwort zurücknehmen</button>}
       </div>
