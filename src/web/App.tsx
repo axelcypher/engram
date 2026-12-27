@@ -122,7 +122,7 @@ export function App({ lager }: { lager: Lager }) {
           : ansicht === 'woerter' && lager.hat() ? <Liste key={lager.fach} lager={lager} ueben={ueben} imGraph={(id) => { history.pushState(null, '', `/graph?eintrag=${encodeURIComponent(id)}`); setAnsicht('graph'); }} />
           : ansicht === 'statistik' && lager.hat() ? <Statistik lager={lager} ueben={ueben} zumEintrag={zumEintrag} einstellungen={() => gehe('einstellungen')} />
           : ansicht === 'ueben' && lager.hat() ? <Ueben key={lager.fach} lager={lager} dunkel={dunkel} setInRunde={setInRunde} heim={heim} zumEintrag={zumEintrag} />
-          : lernt && kreis?.id === lager.lernbereich ? <Schleife key={lager.fach} lager={lager} beenden={() => gehe('zeichen', true)} />
+          : lernt && kreis && kreis.id === lager.lernbereich ? <Schleife key={lager.fach} lager={lager} beenden={() => gehe('zeichen', true)} />
           : ansicht === 'zeichen' && kreis ? <Zeichen key={lager.fach} lager={lager} starte={starte} />
           : lernt ? <Lernen key={lager.fach} lager={lager} dunkel={dunkel} beenden={heim} fertig={fertig} />
             : ansicht === 'abschluss' && lager.hat() && (!kreis || kreis.id !== lager.lernbereich) && lager.lernlage().stand.tag(lager.lerntag).schritte.length ? <Abschluss lager={lager} zumEintrag={zumEintrag} heim={heim} lernen={() => gehe('lernen')} />
