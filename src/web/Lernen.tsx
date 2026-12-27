@@ -7,6 +7,7 @@ import { festigkeit } from '../core/kranz.ts';
 import { heute } from '../core/tagesziel.ts';
 import type { Ergebnis } from '../core/types.ts';
 import { darstellungFuer } from '../subjects/darstellungen.ts';
+import { Aussprache } from './Aussprache.tsx';
 import { Graph } from './Graph.tsx';
 import type { Lager } from './lager.ts';
 import { Abschnitt, Bildchen, fokussiere, Haken, Kreuz, MitKern, Satz, Schrift, sperre, SPERRE_MS, Stufe, STUFENTEXT, TonKnopf, TonZeichen } from './teile.tsx';
@@ -255,6 +256,7 @@ export function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre, ru
     return () => { for (const x of unten) x.inert = false; vorher?.focus(); };
   }, [graph]);
 
+  const vorlage = inhalt.tonVon(a.eintrag.id)?.sha256;
   const taste = useRef<(e: KeyboardEvent) => void>(() => {});
   taste.current = (e) => {
     if (graph) return;
@@ -372,6 +374,7 @@ export function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre, ru
           {loesungOffen && !raten && bild.ton.length > 0 && (
             <Abschnitt label="Aussprache">
               <div class="spielen">{bild.ton.map((t, i) => <button key={t.zu} type="button" onClick={() => void spiele(inhalt.tonVon(t.zu)?.sha256)}><TonZeichen />{t.name}{i === 0 && <kbd>T</kbd>}</button>)}</div>
+              {offen && vorlage && <Aussprache konto={lager.konto!.id} eintrag={a.eintrag.id} vorlage={vorlage} hilfe={d.aussprache} taste={!graph} />}
               <hr />
             </Abschnitt>
           )}

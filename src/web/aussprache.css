@@ -1,0 +1,91 @@
+/* Nachsprechen und vergleichen */
+.sprechen {
+  margin-top: 12px;
+  font-size: 14px;
+}
+.sknoepfe {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 22px;
+  min-height: 40px;
+}
+.sknoepfe button:not(.link) {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  font-weight: 500;
+}
+.sknoepfe svg {
+  color: var(--o, var(--e));
+}
+.sknoepfe button:not(.link):hover {
+  text-decoration: underline;
+  text-decoration-color: var(--kante);
+  text-underline-offset: 4px;
+}
+.swarte {
+  color: var(--mute);
+}
+.nimmt i {
+  width: 12px;
+  height: 12px;
+  margin: 0 5px;
+  border-radius: 50%;
+  background: #d43a3a;
+  box-shadow: 0 0 0 calc(2px + var(--p, 0) * 9px) #d43a3a40;
+  transition: box-shadow 80ms linear;
+}
+.wellen {
+  max-width: 440px;
+  margin: 0 auto 4px;
+}
+.welle {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  color: var(--mute);
+}
+.welle + .welle {
+  border-top: 1px solid var(--line);
+}
+.welle svg {
+  width: 100%;
+  height: 30px;
+}
+.welle rect {
+  fill: var(--e);
+  opacity: 0.55;
+}
+.welle:hover rect,
+.welle.an rect {
+  opacity: 1;
+}
+.welle.an span {
+  color: var(--ink);
+}
+.welle small {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.shilfe {
+  margin: 4px auto 0;
+  max-width: 52ch;
+  text-align: center;
+  color: var(--mute);
+  font-size: 13px;
+}
+.eintrag .sknoepfe {
+  justify-content: flex-start;
+}
+.eintrag .shilfe,
+.eintrag .wellen {
+  margin-left: 0;
+  text-align: left;
+}

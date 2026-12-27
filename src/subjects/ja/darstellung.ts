@@ -146,6 +146,7 @@ export const darstellung: Darstellung = {
     'TIPP-DE': 'Bedeutung tippen', 'HOER-DE': 'Nur gehört, Bedeutung tippen', 'SATZ-DE': 'Bedeutung im Satz tippen', LUECKE: 'Lücke im Satz füllen', 'TIPP-JP': 'Auf Japanisch tippen',
     'TIPP-LES': 'Lesung tippen', 'TIPP-LES-SATZ': 'Lesung im Satz tippen', AUFDECKEN: 'Selbst beurteilen',
   },
+  aussprache: 'Hör auf lange Vokale, auf die kleine Pause beim っ und darauf, wo die Stimme sinkt.',
   verstaendlich: 'Verständliche Sätze',
   arten: { wort: 'Wörter', phrase: 'Phrasen' },
   klassen: { 'a-wort': 'Nomen und andere', 'a-verb': 'Verben', 'a-adj': 'Adjektive', 'a-phrase': 'Phrasen' },
