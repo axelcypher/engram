@@ -114,6 +114,19 @@ export function teileAuf(tagesziel: number, fragen: number, hauptfach: string, f
   return new Map([...aus].map(([f, m]) => [f, { minuten: m, fragen: Math.round((fragen * m) / summe) }]));
 }
 
+export interface Bereichsziel extends Omit<Fachziel, 'fach'> { bereich: string; haupt?: boolean }
+
+/**
+ * Teilt die Zeit eines Fachs auf seine Lernbereiche: Die kleinen bekommen höchstens ihr Ziel, zusammen höchstens die
+ * Hälfte, der Hauptbereich den Rest. Steht in einem weniger an als geschätzt, bekommt seine Zeit kein anderer.
+ */
+export function teileBereiche(minuten: number, fragen: number, bereiche: Bereichsziel[], hauptMindestens = 0.5): Map<string, { minuten: number; fragen: number }> {
+  const aktiv = bereiche.filter((b) => !b.pausiert), klein = aktiv.filter((b) => !b.haupt).map((b) => ({ b, m: Math.min(b.ziel, b.geschaetzt) }));
+  const summe = klein.reduce((n, x) => n + x.m, 0), platz = minuten * (1 - hauptMindestens), kuerze = summe > platz ? platz / summe : 1;
+  const teile = [...klein.map((x): [string, number] => [x.b.bereich, x.m * kuerze]), ...aktiv.filter((b) => b.haupt).map((b): [string, number] => [b.bereich, minuten - summe * kuerze])];
+  return new Map(teile.map(([id, m]) => [id, { minuten: m, fragen: minuten ? Math.round((fragen * m) / minuten) : 0 }]));
+}
+
 /** Wartende Fähigkeiten, für Anzeige und Umschaltung der Mengen. */
 export const warteliste = (l: Lage): number => wartende(l).length;
 export { kartenId, mengen };

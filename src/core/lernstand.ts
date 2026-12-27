@@ -41,6 +41,8 @@ export interface Tagesdaten {
   mehr: number;
   /** Wie viele Schritte beim jeweiligen „Mehr lernen“ schon getan waren. */
   mehrNach: number[];
+  /** Für welchen Lernbereich es jeweils galt. */
+  mehrIn: (string | undefined)[];
 }
 
 export const kartenId = (eintrag: string, faehigkeit: string): string => `${eintrag}|${faehigkeit}`;
@@ -147,6 +149,10 @@ export class Lernstand {
   readonly gekonnt = new Map<string, { tag: string; nr: number }>();
   /** Wann ein Eintrag gefestigt war und wann nicht mehr, in Reihenfolge. */
   readonly festVerlauf: { tag: string; eintrag: string; fest: boolean }[] = [];
+  /** Dasselbe für Fähigkeiten, die nicht leiten: erste Bewertung, erstmals sicher und wann gefestigt. */
+  readonly weitere = new Map<string, { seit: string; gekonnt?: string; fest: { tag: string; fest: boolean }[] }>();
+  /** Zählt mit jedem Ereignis weiter, daran erkennen Sichten, dass sie veraltet sind. */
+  version = 0;
   readonly kontexte = new Map<string, string>();
   readonly paare = new Map<string, Paar>();
   readonly tage = new Map<string, Tagesdaten>();
@@ -167,17 +173,18 @@ export class Lernstand {
     for (const e of ereignisse) this.anwenden(e, w.get(e.id));
   }
 
-  tag = (lerntag: string): Readonly<Tagesdaten> => this.tage.get(lerntag) ?? { schritte: [], mehr: 0, mehrNach: [] };
+  tag = (lerntag: string): Readonly<Tagesdaten> => this.tage.get(lerntag) ?? { schritte: [], mehr: 0, mehrNach: [], mehrIn: [] };
 
   private oeffne(lerntag: string): Tagesdaten {
     let t = this.tage.get(lerntag);
-    if (!t) this.tage.set(lerntag, (t = { schritte: [], mehr: 0, mehrNach: [] }));
+    if (!t) this.tage.set(lerntag, (t = { schritte: [], mehr: 0, mehrNach: [], mehrIn: [] }));
     return t;
   }
 
   /** Hängt ein neues, spätestes Ereignis an. Korrekturen und „Rückgängig“ brauchen eine Neuberechnung. */
   anwenden(roh: Ereignis, wirkung?: Wirkung): void {
     if (wirkung?.typ === 'rueckgaengig') return;
+    this.version++;
     const e = leiteUm(roh, this.inhalt.verweise);
     const fach = this.inhalt.fach.id;
     if (e.typ === 'setze') {
@@ -195,6 +202,7 @@ export class Lernstand {
       const t = this.oeffne(e.lerntag);
       t.mehr++;
       t.mehrNach.push(t.schritte.length);
+      t.mehrIn.push(e.daten.bereich);
       return;
     }
     if (e.typ !== 'einfuehrung' && e.typ !== 'antwort' && e.typ !== 'paarschau') return;
@@ -241,6 +249,12 @@ export class Lernstand {
     if (!this.eingefuehrt.has(a.eintrag)) this.eingefuehrt.set(a.eintrag, tag);
     const ab = this.inhalt.start.gefestigtAbS, fest = this.karten.get(id)!.s >= ab;
     if (e && a.faehigkeit === this.inhalt.leitend(e) && fest !== (!!alt && alt.s >= ab)) this.festVerlauf.push({ tag, eintrag: e.id, fest });
+    if (e && a.faehigkeit !== this.inhalt.leitend(e)) {
+      const w = this.weitere.get(id) ?? { seit: tag, fest: [] }, s = this.karten.get(id)!.s;
+      if (!w.gekonnt && s >= this.inhalt.start.gekonntAbS) w.gekonnt = tag;
+      if (fest !== (!!alt && alt.s >= ab)) w.fest.push({ tag, fest });
+      this.weitere.set(id, w);
+    }
     if (e && a.faehigkeit === this.inhalt.leitend(e) && !this.gekonnt.has(e.id) && this.karten.get(id)!.s >= this.inhalt.start.gekonntAbS) {
       this.gekonnt.set(e.id, { tag, nr: this.gekonnt.size });
     }

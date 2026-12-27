@@ -94,6 +94,7 @@ export function App({ lager }: { lager: Lager }) {
       </main></div>
     );
   }
+  const bereich = lager.bereiche().find((b) => b.id === lager.lernbereich)?.name;
   const f = lager.faecher.find((x) => x.id === lager.fach), zusatz = f && darstellungFuer(f.id).zusatz, lernt = ansicht === 'lernen' && lager.hat(), voll = lernt || (ansicht === 'ueben' && inRunde);
   const nav: ['heute' | 'woerter' | 'graph' | 'statistik' | 'einstellungen', string][] = [['heute', 'Heute'], ['woerter', f && lager.hat() ? darstellungFuer(f.id).einheit[1] : 'Einträge'], ['graph', 'Graph'], ['statistik', 'Statistik'], ['einstellungen', 'Einstellungen']];
   return (
@@ -101,7 +102,7 @@ export function App({ lager }: { lager: Lager }) {
       <header class="top">
         <svg class="marke" width="24" height="24" viewBox="-12 -12 24 24" aria-hidden="true"><circle r="9.6" fill="none" stroke="currentColor" stroke-width="1.4" />{Array.from({ length: 10 }, (_, i) => <circle key={i} cx={6.4 * Math.sin((i * Math.PI) / 5)} cy={-6.4 * Math.cos((i * Math.PI) / 5)} r="0.95" fill="currentColor" opacity={i < 7 ? 1 : 0.35} />)}<circle r="3.1" fill="currentColor" /></svg>
         <strong class="name">Engram</strong>
-        {!voll && lager.phase === 'bereit' ? <Modulwahl lager={lager} waehle={wechsle} einspielen={() => { gehe('einstellungen'); setTimeout(() => { const e = document.getElementById('einspielen'); e?.scrollIntoView(); e?.focus({ preventScroll: true }); }); }} /> : f && <span class="modul">{modulname(f)}{zusatz && <> <span lang={zusatz.lang}>{zusatz.text}</span></>}</span>}
+        {!voll && lager.phase === 'bereit' ? <Modulwahl lager={lager} waehle={wechsle} einspielen={() => { gehe('einstellungen'); setTimeout(() => { const e = document.getElementById('einspielen'); e?.scrollIntoView(); e?.focus({ preventScroll: true }); }); }} /> : f && <span class="modul">{modulname(f)}{zusatz && <> <span lang={zusatz.lang}>{zusatz.text}</span></>}{lernt && bereich && <> · {bereich}</>}</span>}
         <button type="button" class="leise hell" onClick={() => { merkeDunkel(!dunkel); setDunkel(!dunkel); }}>{dunkel ? <Sonne /> : <Mond />}<span>{dunkel ? 'Hell' : 'Dunkel'}</span></button>
       </header>
       <nav class="nav" aria-label="Bereiche">
@@ -118,7 +119,7 @@ export function App({ lager }: { lager: Lager }) {
           : ansicht === 'statistik' && lager.hat() ? <Statistik lager={lager} ueben={ueben} zumEintrag={zumEintrag} einstellungen={() => gehe('einstellungen')} />
           : ansicht === 'ueben' && lager.hat() ? <Ueben key={lager.fach} lager={lager} dunkel={dunkel} setInRunde={setInRunde} heim={heim} zumEintrag={zumEintrag} />
           : lernt ? <Lernen key={lager.fach} lager={lager} dunkel={dunkel} beenden={heim} fertig={fertig} />
-            : ansicht === 'abschluss' && lager.hat() && lager.lage().stand.tag(lager.lerntag).schritte.length ? <Abschluss lager={lager} zumEintrag={zumEintrag} heim={heim} lernen={() => gehe('lernen')} />
+            : ansicht === 'abschluss' && lager.hat() && lager.lernlage().stand.tag(lager.lerntag).schritte.length ? <Abschluss lager={lager} zumEintrag={zumEintrag} heim={heim} lernen={() => gehe('lernen')} />
               : <Heute lager={lager} ueben={() => ueben()} lernen={() => gehe('lernen')} abschluss={() => gehe('abschluss')} einstellungen={() => gehe('einstellungen')} />}
       </main>
     </div></div>

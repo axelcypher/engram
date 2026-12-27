@@ -90,6 +90,7 @@ export function pruefePaket(p: Paket, bestand?: Bestand, modul?: Pick<Fachmodul,
     if (!/^[0-9a-f]{64}$/.test(x.sha256 ?? '')) f.push(`${x.id}: Prüfsumme fehlt.`);
   }
 
+  if (fach.bereiche !== undefined && fach.bereiche !== null) f.push(...pruefeBereiche(fach));
   // Der Kartensatz darf einzelne Regeln überschreiben, geprüft wird das Ergebnis.
   if (fach.lernregeln) f.push(...pruefeRegeln(fach, { ...(modul?.regeln ?? standardregeln(fach)), ...fach.lernregeln }));
   // Vollständige Lieferung: Was verschwindet, muss ausdrücklich entfallen.
@@ -108,5 +109,41 @@ export function pruefeRegeln(fach: FachDeklaration, r: Partial<Lernregeln>): str
     if (regel.oeffnet === 'einfuehrung' && !regel.neu.einfuehrung) f.push(`Lernregeln: ${a.art}/${x.id} hat keine Einführung.`);
     for (const id of [regel.neu.einfuehrung, ...regel.neu.uebung, regel.neu.erste, ...regel.stufen.flatMap((s) => s.typen)]) kennt(id, `${a.art}/${x.id}`);
   }
+  return f;
+}
+
+/** Prüft die Lernbereiche: Jede Fähigkeit jeder Art steht in genau einem, und genau einer ist der Hauptbereich. */
+export function pruefeBereiche(fach: FachDeklaration): string[] {
+  const f: string[] = [], alle = new Map(fach.arten.flatMap((a) => a.faehigkeiten.map((x): [string, string[]] => [`${a.art}/${x.id}`, []]))), ids = new Set<string>();
+  if (!Array.isArray(fach.bereiche)) return ['Lernbereiche: „bereiche“ ist keine Liste.'];
+  if (!fach.bereiche.length) return f;
+  for (const b of fach.bereiche) {
+    if (typeof b?.id !== 'string' || !/^[a-z0-9_-]+$/.test(b.id)) { f.push('Lernbereiche: Eine Kennung fehlt oder enthält mehr als Kleinbuchstaben, Ziffern, „-“ und „_“.'); continue; }
+    if (ids.has(b.id)) f.push(`Lernbereiche: „${b.id}“ gibt es doppelt.`);
+    ids.add(b.id);
+    if (typeof b.name !== 'string' || !b.name.trim()) f.push(`Lernbereiche: „${b.id}“ hat keinen Namen.`);
+    if (b.haupt !== undefined && typeof b.haupt !== 'boolean') f.push(`Lernbereiche: „haupt“ ist bei „${b.id}“ weder true noch false.`);
+    if (!Array.isArray(b.umfasst) || !b.umfasst.length || b.umfasst.some((u) => typeof u?.art !== 'string' || !Array.isArray(u.faehigkeiten) || !u.faehigkeiten.length)) { f.push(`Lernbereiche: „umfasst“ nennt bei „${b.id}“ nicht je Art eine Liste von Fähigkeiten.`); continue; }
+    for (const u of b.umfasst) for (const x of u.faehigkeiten) {
+      const da = alle.get(`${u.art}/${x}`);
+      if (da) da.push(b.id); else f.push(`Lernbereiche: „${b.id}“ nennt ${u.art}/${x}, das gibt es nicht.`);
+    }
+    if (b.einheit !== undefined && !(Array.isArray(b.einheit) && b.einheit.length === 2 && b.einheit.every((t) => typeof t === 'string' && t.trim()))) f.push(`Lernbereiche: „einheit“ nennt bei „${b.id}“ nicht zwei Wörter, für einen und für mehrere.`);
+    const zahl = (name: string, w: unknown, von: number, bis: number, ganz = true) => { if (w !== undefined && !(typeof w === 'number' && w >= von && w <= bis && (!ganz || Number.isInteger(w)))) f.push(`Lernbereiche: „${name}“ ist bei „${b.id}“ keine${ganz ? ' ganze' : ''} Zahl von ${von} bis ${bis}.`); };
+    zahl('minuten', b.minuten, 1, 120, false);
+    if (b.haupt && b.minuten !== undefined) f.push(`Lernbereiche: „${b.id}“ ist der Hauptbereich und bekommt die übrige Zeit, „minuten“ gilt dort nicht.`);
+    zahl('neueEintraege', b.neueEintraege, 0, 50);
+    zahl('neueFaehigkeiten', b.neueFaehigkeiten, 0, 50);
+    zahl('mehr', b.mehr, 1, 50);
+    const w = b.langeWarteliste;
+    if (w !== undefined) {
+      if (typeof w !== 'object' || w === null || w.ab === undefined) { f.push(`Lernbereiche: „langeWarteliste“ nennt bei „${b.id}“ kein „ab“.`); continue; }
+      zahl('langeWarteliste.ab', w.ab, 0, 10_000);
+      zahl('langeWarteliste.neueEintraege', w.neueEintraege, 0, 50);
+      zahl('langeWarteliste.neueFaehigkeiten', w.neueFaehigkeiten, 0, 50);
+    }
+  }
+  if (fach.bereiche.filter((b) => b?.haupt === true).length !== 1) f.push('Lernbereiche: Genau einer muss der Hauptbereich sein („haupt“: true).');
+  for (const [paar, wo] of alle) if (wo.length !== 1) f.push(`Lernbereiche: ${paar} steht ${wo.length ? `mehrmals: ${wo.join(', ')}` : 'in keinem Bereich'}.`);
   return f;
 }

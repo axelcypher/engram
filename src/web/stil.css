@@ -2134,3 +2134,141 @@ hr.oben {
     min-width: 1.5em;
   }
 }
+/* Lernbereiche */
+.bkopf {
+  padding-bottom: 14px;
+}
+.bkopf .leiste {
+  margin-bottom: 14px;
+}
+.bleiste {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 28px;
+}
+.bleiste .schalter {
+  margin: 0;
+}
+.bereich {
+  display: grid;
+  grid-template: "ring was knopf" "ring mehr knopf" / 68px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 20px;
+  padding: 20px 0 18px;
+  border-top: 1px solid var(--line);
+}
+.bereich h2 {
+  margin: 0;
+  font-size: 19px;
+  letter-spacing: -0.015em;
+}
+.bereich.ruht h2 {
+  color: var(--mute);
+}
+.bereich .aufteilung {
+  margin: 4px 0 0;
+}
+.bereich .satzung {
+  margin: 4px 0 0;
+}
+.bereich > .tagring {
+  grid-area: ring;
+}
+.bwas {
+  grid-area: was;
+}
+.bereich > .go,
+.bereich > .kn {
+  grid-area: knopf;
+}
+.bmehr {
+  grid-area: mehr;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  margin: 2px 0 0;
+  font-size: 13px;
+}
+.bmehr .link {
+  min-height: 32px;
+}
+.bereich > .go {
+  min-width: 118px;
+}
+.bplan {
+  grid-column: 1 / -1;
+  margin-top: 14px;
+}
+.bplan > .satzung {
+  margin-bottom: 14px;
+}
+.bplan .plan h2 {
+  font-size: 14.5px;
+  letter-spacing: -0.005em;
+}
+.bplan .aufteilung {
+  margin: 8px 0 0 38px;
+}
+.bplan > .link {
+  font-size: 13px;
+  min-height: 32px;
+}
+.gwechsel.bwahl {
+  margin: 0 0 18px;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.bwahl button {
+  flex: none;
+}
+.zbereich h4 {
+  margin: 20px 0 4px;
+  font-size: 14px;
+}
+.zbereich h4 small {
+  font-weight: 400;
+  color: var(--mute);
+}
+.tagring.klein,
+.tagring.klein svg {
+  width: 68px;
+  height: 68px;
+}
+.tagring.klein p {
+  font-size: 10.5px;
+  line-height: 1.15;
+}
+.tagring.klein b {
+  font-size: 20px;
+}
+@container (max-width: 560px) {
+  .bereich {
+    grid-template: "ring was knopf" ". mehr mehr" / 56px minmax(0, 1fr) auto;
+    gap: 0 14px;
+    padding: 16px 0 14px;
+  }
+  .tagring.klein,
+  .tagring.klein svg {
+    width: 56px;
+    height: 56px;
+  }
+  .tagring.klein b {
+    font-size: 17px;
+  }
+  .bereich > .go {
+    min-width: 0;
+    padding: 0 15px;
+  }
+}
+.zeilen > .zbereich {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+}
+.stat > .bwahl {
+  margin: 18px 0 8px;
+}

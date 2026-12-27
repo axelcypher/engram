@@ -1,3 +1,4 @@
+import { sicht } from './bereiche.ts';
 import type { Inhalt } from './inhalt.ts';
 import { kartenId } from './lernstand.ts';
 import { liste, type Listenfilter } from './liste.ts';
@@ -44,7 +45,8 @@ export interface Uebungsstoff {
 /** War diese Fähigkeit schon dran? Eine neue vorweg zu üben, schönte ihre erste Bewertung. */
 const geuebt = ({ inhalt, stand }: Lage, e: Eintrag, f: string): boolean => stand.karten.has(kartenId(e.id, f)) || (f === inhalt.leitend(e) && stand.eingefuehrt.has(e.id));
 
-export function uebungsstoff(l: Lage, w: Uebungswahl, gemeldet?: ReadonlySet<string>): Uebungsstoff {
+export function uebungsstoff(ganz: Lage, w: Uebungswahl, gemeldet?: ReadonlySet<string>): Uebungsstoff {
+  const l = sicht(ganz, w.filter.bereich);
   const { inhalt, stand, lerntag } = l, dran = heuteDran(l), aus: Uebungsstoff = { eintraege: [], basis: 0, heute: 0, neu: 0 };
   for (const p of plane(l).paare) for (const id of [p.a, p.b]) if (stand.eingefuehrt.has(id)) dran.add(id);
   for (const { e } of liste(inhalt, stand, lerntag, w.filter, gemeldet)) {
@@ -60,7 +62,8 @@ export function uebungsstoff(l: Lage, w: Uebungswahl, gemeldet?: ReadonlySet<str
 }
 
 /** Aufgaben für eine Runde. Kein Eintrag kommt ein zweites Mal, bevor alle einmal dran waren. */
-export function uebungsrunde(l: Lage, w: Uebungswahl, eintraege: readonly Eintrag[], anzahl: number, saat: string): Lernaufgabe[] {
+export function uebungsrunde(ganz: Lage, w: Uebungswahl, eintraege: readonly Eintrag[], anzahl: number, saat: string): Lernaufgabe[] {
+  const l = sicht(ganz, w.filter.bereich);
   const { inhalt, stand, lerntag } = l, rnd = zufall(saat), aus: Lernaufgabe[] = [];
   const offen = mische(eintraege, rnd).map((e) => {
     const wege = inhalt.faehigkeiten(e).flatMap((f) => {

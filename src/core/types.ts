@@ -93,6 +93,27 @@ export interface BeziehungsartDeklaration {
   lesart?: string | null;
 }
 
+/**
+ * Getrennt gelernter Teil eines Fachs mit eigenem Einstieg. Jedes Paar aus Art und Fähigkeit gehört zu genau einem.
+ * Zeiten und Mengen sind Startwerte, eigene Einstellungen gehen vor.
+ */
+export interface BereichDeklaration {
+  id: string;
+  name: string;
+  /** Genau einer: Er bekommt die Zeit, die die anderen übrig lassen. */
+  haupt?: boolean;
+  umfasst: { art: string; faehigkeiten: string[] }[];
+  /** Wie die Einträge hier heißen, einer und mehrere. */
+  einheit?: [string, string];
+  /** Zeitziel am Tag, nicht beim Hauptbereich. */
+  minuten?: number;
+  neueEintraege?: number;
+  neueFaehigkeiten?: number;
+  langeWarteliste?: { ab: number; neueEintraege?: number; neueFaehigkeiten?: number };
+  /** Was „mehr lernen“ dazugibt. */
+  mehr?: number;
+}
+
 export interface FachDeklaration {
   id: string;
   name: string;
@@ -100,6 +121,7 @@ export interface FachDeklaration {
   ausgangssprache: string;
   arten: ArtDeklaration[];
   beziehungsarten: BeziehungsartDeklaration[];
+  bereiche?: BereichDeklaration[];
   formen?: { form: string; name: string }[];
   kontextregel?: { hoechstensUnbekannt: number };
   lueckenantwort?: string[];
@@ -163,6 +185,8 @@ export interface Startwerte {
   /** Zeitziel als Hauptfach; als Nebenfach gilt minutenNebenfach. */
   minutenTag: number;
   minutenNebenfach: number;
+  /** Zeitziel eines Lernbereichs, der keines nennt. */
+  minutenBereich: number;
   hauptfachMindestens: number;
   fragenTag: number;
   neuesBis: number;
@@ -237,7 +261,7 @@ export type Ereignis = Kopf &
     | { typ: 'rueckgaengig'; daten: { zu: string } }
     | { typ: 'akzeptiert'; daten: { eintrag: string; faehigkeit: string; text: string; weg?: boolean } }
     | { typ: 'setze'; daten: { bereich: 'eintrag' | 'eigen' | 'fach' | 'konto'; id: string; feld: string; wert: unknown } }
-    | { typ: 'mehr'; daten: { fach: string } }
+    | { typ: 'mehr'; daten: { fach: string; bereich?: string } }
     | { typ: 'meldung'; daten: { eintrag: string; grund: string; text?: string } }
   );
 

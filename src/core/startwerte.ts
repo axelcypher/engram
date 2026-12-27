@@ -9,6 +9,7 @@ export const STARTWERTE: Startwerte = {
   langeWarteliste: { ab: 100, neueEintraege: 4, neueFaehigkeiten: 8 },
   minutenTag: 20,
   minutenNebenfach: 6,
+  minutenBereich: 4,
   hauptfachMindestens: 0.5,
   fragenTag: 100,
   neuesBis: 0.75,

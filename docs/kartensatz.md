@@ -52,3 +52,31 @@ Jede weitere Datei hat die Form `{ "fach": "hs", "eintraege": [ … ] }`. Quelle
 ```
 
 Eine Aufnahme wird über ihre Prüfsumme gefunden, der Dateiname ist nur für Menschen.
+
+## Lernbereiche
+
+`fach.bereiche` teilt ein Fach in Teile, die getrennt gelernt werden: jeder mit eigenem Einstieg, eigener Zeit und eigener Menge an Neuem. Ohne die Angabe wird das Fach als Ganzes gelernt.
+
+```json
+"bereiche": [
+  { "id": "woerter", "name": "Wörter", "haupt": true, "neueEintraege": 6, "neueFaehigkeiten": 6,
+    "umfasst": [{ "art": "wort", "faehigkeiten": ["verstehen", "abrufen"] }] },
+  { "id": "schrift", "name": "Schrift", "minuten": 4, "neueEintraege": 0, "neueFaehigkeiten": 4,
+    "langeWarteliste": { "ab": 40, "neueFaehigkeiten": 6 },
+    "umfasst": [{ "art": "wort", "faehigkeiten": ["lesen"] }] }
+]
+```
+
+| Feld | Bedeutung |
+| --- | --- |
+| `id`, `name` | Pflicht. Die Kennung besteht aus Kleinbuchstaben, Ziffern, `-` und `_` und bleibt gleich, daran hängen die Einstellungen. |
+| `umfasst` | Pflicht. Jede Fähigkeit jeder gelernten Art steht in genau einem Bereich. |
+| `haupt` | Genau ein Bereich ist der Hauptbereich. Er bekommt die Zeit, die die anderen übrig lassen. |
+| `einheit` | Wie die Einträge hier heißen, einer und mehrere: `["Phrase", "Phrasen"]`. |
+| `minuten` | Zeitziel am Tag, 1 bis 120. Nicht beim Hauptbereich. |
+| `neueEintraege` | Neue Einträge am Tag, 0 bis 50. |
+| `neueFaehigkeiten` | Neue Fähigkeiten an schon bekannten Einträgen am Tag, 0 bis 50. |
+| `langeWarteliste` | Andere Mengen, sobald mehr als `ab` Fähigkeiten warten: `neueEintraege`, `neueFaehigkeiten`. |
+| `mehr` | Was „Mehr lernen“ dazugibt, 1 bis 50. |
+
+Zeiten und Mengen sind Startwerte. Was jemand in den Einstellungen wählt, geht vor. Der Gedächtnisstand gilt für das ganze Fach: Bereiche lassen sich ändern, ohne dass Gelerntes verloren geht.

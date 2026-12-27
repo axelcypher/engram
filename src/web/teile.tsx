@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import type { Segment, Zeichen } from '../core/bild.ts';
 import type { Linienregel, Zustand } from '../core/graph.ts';
 import { type Kranzteil, PUNKTE } from '../core/kranz.ts';
+import type { BereichDeklaration } from '../core/types.ts';
 
 const strich = { fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': true } as const;
 export const TonZeichen = () => (
@@ -117,6 +118,11 @@ export function Knotenbild({ klasse, teile, z, g = 30 }: { klasse: string; teile
 /** Auswahlfeld in Kurzform: Ohne Wahl steht der Name darin. */
 export const Wahlfeld = ({ name, wert, werte, nimm }: { name: string; wert?: string; werte: [string, string][]; nimm: (w: string | undefined) => void }) => (
   <span class="wahlfeld"><select value={wert ?? ''} class={wert ? 'an' : ''} aria-label={name} onChange={(e) => nimm(e.currentTarget.value || undefined)}><option value="">{name}</option>{werte.map(([w, t]) => <option key={w} value={w}>{t}</option>)}</select><Bildchen n="auf" g={14} /></span>
+);
+
+/** Umschalter zwischen den Lernbereichen eines Fachs, mit allen zusammen an erster Stelle. */
+export const Bereichswahl = ({ bereiche, wert, nimm }: { bereiche: BereichDeklaration[]; wert?: string; nimm: (id: string | undefined) => void }) => (
+  <div class="gwechsel bwahl" role="group" aria-label="Lernbereich">{[{ id: undefined, name: 'Alle' }, ...bereiche].map((b) => <button key={b.id ?? ''} type="button" aria-pressed={wert === b.id} onClick={() => nimm(b.id)}>{b.name}</button>)}</div>
 );
 
 /** Muster einer Verbindung, wie sie im Graphen aussieht. */

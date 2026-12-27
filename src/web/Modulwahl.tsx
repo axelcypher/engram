@@ -8,7 +8,7 @@ import { Bildchen } from './teile.tsx';
 /** Was in einem Lernmodul heute ansteht. */
 function stand(lager: Lager, id: string): string {
   if (lager.fachwert<boolean>(id, 'pausiert')) return 'pausiert';
-  const p = heute(lager.lage(id));
+  const p = lager.rest(id);
   return p.aufgaben ? `heute noch etwa ${Math.max(1, Math.round(p.minuten))} Min.` : 'heute nichts offen';
 }
 

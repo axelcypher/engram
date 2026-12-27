@@ -36,7 +36,7 @@ export function Lernen({ lager, dunkel, beenden, fertig }: { lager: Lager; dunke
   useEffect(() => { if (lager.fremd !== fremd.current && !beruehrt.current) weiter(); }, [lager.fremd, weiter]);
   useEffect(() => { if (!aufgabe) fertig(); return halt; }, []);
 
-  const schritte = lager.lage().stand.tag(lager.lerntag).schritte, letzter = schritte.at(-1);
+  const schritte = lager.lernlage().stand.tag(lager.lerntag).schritte, letzter = schritte.at(-1);
   const zurueck = letzter ? () => { void lager.schreibe('rueckgaengig', { zu: letzter.id }); weiter(); } : undefined;
   if (!aufgabe) return null;
   const rahmen = { lager, dunkel, weiter, zurueck, beenden, beruehre: () => { beruehrt.current = true; } };
@@ -59,7 +59,7 @@ function Kopf({ lager, beenden, zurueck, erledigt, tasteZ, runde }: { lager: Lag
       </div>
     );
   }
-  const l = lager.lage(), getan = l.stand.tag(l.lerntag).schritte.length, { aufgaben: rest, bleiben } = heute(l);
+  const l = lager.lernlage(), getan = l.stand.tag(l.lerntag).schritte.length, { aufgaben: rest, bleiben } = heute(l);
   // Solange die Frage offen ist, zählt sie zum Rest; danach steht sie schon im Protokoll.
   const breite = Math.round((getan / Math.max(1, getan + rest)) * 100);
   return (
@@ -298,7 +298,7 @@ export function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre, ru
     letzte = runde.nr >= runde.von;
     if (res?.ergebnis === 'andere') folge = 'Das zählt hier weder als richtig noch als falsch.';
   } else if (phase === 'fertig' && res) {
-    const neu = lager.lage(), faden = faeden(neu.inhalt, neu.stand.tag(neu.lerntag).schritte).get(kartenId(a.eintrag.id, a.faehigkeit));
+    const neu = lager.lernlage(), faden = faeden(neu.inhalt, neu.stand.tag(neu.lerntag).schritte).get(kartenId(a.eintrag.id, a.faehigkeit));
     letzte = !lager.naechste();
     if (a.zweck === 'pruefung') folge = istRichtig ? (neu.stand.gekonnt.has(a.eintrag.id) ? 'Gilt als gekonnt und wird nicht mehr eingeführt.' : 'Das wird nicht mehr eingeführt und kommt bald als Wiederholung.') : 'Dann stellen wir es dir richtig vor.';
     else if (res.ergebnis === 'andere') folge = 'Das wird nicht gewertet. Es kommt später anders dran.';

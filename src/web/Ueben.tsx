@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { sicht } from '../core/bereiche.ts';
 import { zustand } from '../core/graph.ts';
 import { kranz } from '../core/kranz.ts';
 import type { Listenfilter } from '../core/liste.ts';
@@ -9,7 +10,7 @@ import { darstellungFuer } from '../subjects/darstellungen.ts';
 import { gesuchteForm, Rueckblickzeile } from './Abschluss.tsx';
 import type { Lager } from './lager.ts';
 import { Karte } from './Lernen.tsx';
-import { Bildchen, fokussiere, Knotenbild, mehrzahl, sperre, Wahlfeld } from './teile.tsx';
+import { Bereichswahl, Bildchen, fokussiere, Knotenbild, mehrzahl, sperre, Wahlfeld } from './teile.tsx';
 import { halt } from './ton.ts';
 
 type Quelle = 'alles' | 'schwierig' | 'thema' | 'liste';
@@ -27,7 +28,8 @@ const liesRunde = (konto?: string, fach?: string): Runde | null => { try { const
 const vorgerueckt = (r: Runde | null): Runde | null => { const a = r?.antworten.at(-1); return r && a && a.frage >= r.nr ? { ...r, nr: a.frage + 1 } : r; };
 interface Verlaufsstand { filter?: Listenfilter; runde?: string; graph?: boolean }
 const imVerlauf = () => (history.state ?? {}) as Verlaufsstand;
-const gesetzt = (f: Listenfilter) => Object.values(f).filter(Boolean).length;
+/** Der Lernbereich hat eine eigene Auswahl und zählt hier nicht mit. */
+const gesetzt = ({ bereich: _, ...f }: Listenfilter) => Object.values(f).filter(Boolean).length;
 const nur = (f: Listenfilter, q: Quelle) => gesetzt(f) === 1 && (q === 'thema' ? !!f.gruppe : f.besonders === 'schwierig');
 
 /** Freies Üben: Auswahl, eine Runde Fragen, Ergebnis. Am Lernplan ändert sich nichts. */
@@ -76,7 +78,8 @@ export function Ueben({ lager, dunkel, setInRunde, heim, zumEintrag }: { lager: 
 }
 
 function Auswahl({ lager, filter, beginne, weiter }: { lager: Lager; filter?: Listenfilter; beginne: (a: Lernaufgabe[]) => void; weiter?: { nr: number; von: number; los: () => void } }) {
-  const l = lager.lage(), { inhalt, stand, lerntag } = l, fach = inhalt.fach.id, d = darstellungFuer(fach), arten = useMemo(() => uebungsarten(inhalt), [inhalt]);
+  const l = lager.lage(), { inhalt, stand, lerntag } = l, fach = inhalt.fach.id, d = darstellungFuer(fach), bereiche = lager.bereiche();
+  const [bereich, setBereich] = useState<string | undefined>(filter?.bereich), teil = sicht(l, bereich).inhalt, arten = useMemo(() => uebungsarten(teil), [teil]);
   const alt = useMemo(() => lies(fach), []), ausListe = filter && gesetzt(filter) ? filter : undefined;
   const [quelle, setQuelle] = useState<Quelle>(!ausListe ? 'alles' : nur(ausListe, 'thema') ? 'thema' : nur(ausListe, 'schwierig') ? 'schwierig' : 'liste');
   const eigeneListe = ausListe && !nur(ausListe, 'thema') && !nur(ausListe, 'schwierig');
@@ -87,15 +90,15 @@ function Auswahl({ lager, filter, beginne, weiter }: { lager: Lager; filter?: Li
   const [g, setG] = useState<Gemerkt>(alt), [saat, setSaat] = useState(() => crypto.randomUUID());
   const setze = (x: Partial<Gemerkt>) => { const neu = { ...g, ...x }; setG(neu); merke(fach, neu); };
   const aus = new Set(g.aus), anzahl = g.anzahl ?? 20;
-  const filterFuer = (q: Quelle): Listenfilter => (q === 'schwierig' ? { besonders: 'schwierig' } : q === 'thema' ? { gruppe: thema } : q === 'liste' ? (ausListe ?? {}) : {});
+  const filterFuer = (q: Quelle): Listenfilter => ({ ...(q === 'schwierig' ? { besonders: 'schwierig' } : q === 'thema' ? { gruppe: thema } : q === 'liste' ? (ausListe ?? {}) : {}), bereich });
   const alle = arten.flatMap((a) => a.typen.map((t) => uebungsart(a.faehigkeit, t)));
   const wahl = (q: Quelle): Uebungswahl => ({ filter: filterFuer(q), typen: new Set(alle.filter((x) => !aus.has(x))), mitHeute, mitNeu });
   const gemeldet = lager.gemeldet(), stoff = (q: Quelle) => uebungsstoff(l, wahl(q), gemeldet);
   const jetzt = stoff(quelle), bereit = quelle !== 'thema' || !!thema;
-  const runde = useMemo(() => (bereit ? uebungsrunde(l, wahl(quelle), jetzt.eintraege, anzahl, saat) : []), [inhalt, stand, lager.schalter, saat, quelle, thema, anzahl, mitHeute, mitNeu, JSON.stringify(g), jetzt.eintraege.length]);
+  const runde = useMemo(() => (bereit ? uebungsrunde(l, wahl(quelle), jetzt.eintraege, anzahl, saat) : []), [inhalt, stand, lager.schalter, saat, quelle, thema, bereich, anzahl, mitHeute, mitNeu, JSON.stringify(g), jetzt.eintraege.length]);
   const go = useRef<HTMLButtonElement>(null);
   useEffect(() => { fokussiere(go.current); }, []);
-  const [e1, eN] = d.einheit, menge = (n: number) => `${n} ${mehrzahl(n, [e1, eN])}`;
+  const [e1, eN] = teil.bereich?.einheit ?? d.einheit, menge = (n: number) => `${n} ${mehrzahl(n, [e1, eN])}`;
   const quellen: [Quelle, string, string][] = [
     ['alles', 'Alles, was du gelernt hast', ''], ['schwierig', 'Was dir schwerfällt', 'in letzter Zeit mehrmals nicht gewusst'],
     ...(gruppen.length ? [['thema', 'Ein Thema', ''] as [Quelle, string, string]] : []), ...(eigeneListe ? [['liste', 'Deine Auswahl aus der Liste', ''] as [Quelle, string, string]] : []),
@@ -114,6 +117,7 @@ function Auswahl({ lager, filter, beginne, weiter }: { lager: Lager; filter?: Li
         <h1>Frei üben</h1>
         <p class="leiste">Fragen für zwischendurch. Richtig oder falsch, an deinem Lernplan ändert das nichts.</p>
         {weiter && <p class="uweiter">Deine letzte Runde ist noch offen. <button type="button" class="link" onClick={weiter.los}>Weiter mit Frage {weiter.nr} von {weiter.von}</button></p>}
+        {bereiche.length > 0 && <Bereichswahl bereiche={bereiche} wert={bereich} nimm={setBereich} />}
         <fieldset class="uwas">
           <legend>Was</legend>
           {quellen.map(([q, name, dazu]) => {

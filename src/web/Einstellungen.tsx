@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
-import { mengen, wartende } from '../core/sitzung.ts';
+import { bereichsfeld } from '../core/bereiche.ts';
+import { fuehrtEin, mengen, wartende } from '../core/sitzung.ts';
+import type { BereichDeklaration } from '../core/types.ts';
 import { STARTWERTE } from '../core/startwerte.ts';
 import type { Lager } from './lager.ts';
 import { modulname } from './speicher.ts';
@@ -42,12 +44,23 @@ function Lernziel({ lager }: { lager: Lager }) {
   const aktiv = lager.aktive;
   const setze = (bereich: 'konto' | 'fach', id: string, feld: string, wert: unknown) => void lager.schreibe('setze', { bereich, id, feld, wert: wert ?? null });
   const hauptfach = lager.kontowert<string>('hauptfach') ?? lager.erstesFach();
-  /** Was gerade gilt, solange nichts eingetragen ist. */
-  const vonSelbst = (fach: string, was: 'eintraege' | 'faehigkeiten') => {
-    if (typeof lager.fachwert<number>(fach, was === 'eintraege' ? 'neueEintraege' : 'neueFaehigkeiten') === 'number') return undefined;
-    const l = lager.lage(fach), n = mengen(l, wartende(l).length)[was];
-    // Was heute mit „mehr lernen“ dazukam, gilt nur heute
-    return `zurzeit von selbst ${was === 'eintraege' ? n - l.stand.tag(l.lerntag).mehr * l.inhalt.start.mehrEintraege : n}`;
+  /** Mengen, Zeit und Pause eines Fachs oder eines seiner Lernbereiche. */
+  const regler = (fach: string, b?: BereichDeklaration) => {
+    const l = lager.lage(fach, b?.id), feld = (x: string) => (b ? bereichsfeld(b, x) : x), wert = (x: string) => lager.fachwert<number>(fach, feld(x)) ?? undefined, ein = fuehrtEin(l.inhalt);
+    /** Was gerade gilt, solange nichts eingetragen ist. */
+    const vonSelbst = (was: 'eintraege' | 'faehigkeiten') => {
+      if (typeof wert(was === 'eintraege' ? 'neueEintraege' : 'neueFaehigkeiten') === 'number') return undefined;
+      const n = mengen(l, wartende(l).length)[was], mehr = l.stand.tag(l.lerntag).mehr * l.inhalt.start.mehrEintraege;
+      // Was heute mit „mehr lernen“ dazukam, gilt nur heute
+      return `zurzeit von selbst ${(was === 'eintraege') === ein ? n - mehr : n}`;
+    };
+    const f = vonSelbst('faehigkeiten'), minuten = b ? !b.haupt : aktiv.length > 1 && fach !== hauptfach;
+    return <>
+      {ein && <Zahl name="Neue Einträge am Tag" hilfe={vonSelbst('eintraege') ?? 'leer: passt sich der Warteliste an'} leer="von selbst" wert={wert('neueEintraege')} von={0} bis={50} setze={(n) => setze('fach', fach, feld('neueEintraege'), n)} />}
+      <Zahl name={ein ? 'Neue Richtungen am Tag' : 'Neues am Tag'} hilfe={ein ? `erstmals selbst antworten, zum Beispiel in der Fremdsprache${f ? `, ${f}` : ''}` : (f ?? 'leer: passt sich der Warteliste an')} leer="von selbst" wert={wert('neueFaehigkeiten')} von={0} bis={50} setze={(n) => setze('fach', fach, feld('neueFaehigkeiten'), n)} />
+      {minuten && <Zahl name="Höchstens Minuten am Tag" hilfe={b ? `zurzeit ${Math.round(lager.zeitziel(fach, b.id))}` : undefined} leer="von selbst" wert={wert('minuten')} von={1} bis={120} setze={(n) => setze('fach', fach, feld('minuten'), n)} />}
+      {(b || aktiv.length > 1) && <label><span>Pausieren<small>{b ? 'kommt nicht dran, bis du es fortsetzt' : 'zählt nicht zur Tageszeit'}</small></span><input type="checkbox" checked={!!lager.fachwert<boolean>(fach, feld('pausiert'))} onChange={(e) => setze('fach', fach, feld('pausiert'), e.currentTarget.checked)} /></label>}
+    </>;
   };
   return (
     <>
@@ -59,10 +72,11 @@ function Lernziel({ lager }: { lager: Lager }) {
       {aktiv.map((f) => (
         <div class="zeilen" key={f.id}>
           {aktiv.length > 1 && <h3>{modulname(f)}</h3>}
-          <Zahl name="Neue Einträge am Tag" hilfe={vonSelbst(f.id, 'eintraege') ?? 'leer: passt sich der Warteliste an'} leer="von selbst" wert={lager.fachwert<number>(f.id, 'neueEintraege') ?? undefined} von={0} bis={50} setze={(n) => setze('fach', f.id, 'neueEintraege', n)} />
-          <Zahl name="Neue Richtungen am Tag" hilfe={`erstmals selbst antworten, zum Beispiel in der Fremdsprache${vonSelbst(f.id, 'faehigkeiten') ? `, ${vonSelbst(f.id, 'faehigkeiten')}` : ''}`} leer="von selbst" wert={lager.fachwert<number>(f.id, 'neueFaehigkeiten') ?? undefined} von={0} bis={50} setze={(n) => setze('fach', f.id, 'neueFaehigkeiten', n)} />
-          {aktiv.length > 1 && f.id !== hauptfach && <Zahl name="Höchstens Minuten am Tag" leer="von selbst" wert={lager.fachwert<number>(f.id, 'minuten') ?? undefined} von={1} bis={120} setze={(n) => setze('fach', f.id, 'minuten', n)} />}
-          {aktiv.length > 1 && <label><span>Pausieren<small>zählt nicht zur Tageszeit</small></span><input type="checkbox" checked={!!lager.fachwert<boolean>(f.id, 'pausiert')} onChange={(e) => setze('fach', f.id, 'pausiert', e.currentTarget.checked)} /></label>}
+          {lager.bereiche(f.id).length ? <>
+            {aktiv.length > 1 && f.id !== hauptfach && <Zahl name="Höchstens Minuten am Tag" hilfe="für alle Bereiche zusammen" leer="von selbst" wert={lager.fachwert<number>(f.id, 'minuten') ?? undefined} von={1} bis={120} setze={(n) => setze('fach', f.id, 'minuten', n)} />}
+            {aktiv.length > 1 && <label><span>{modulname(f)} pausieren<small>zählt nicht zur Tageszeit</small></span><input type="checkbox" checked={!!lager.fachwert<boolean>(f.id, 'pausiert')} onChange={(e) => setze('fach', f.id, 'pausiert', e.currentTarget.checked)} /></label>}
+            {lager.bereiche(f.id).map((b) => <div class="zeilen zbereich" key={b.id} role="group" aria-label={b.name}><h4>{b.name}{b.haupt && <small>bekommt die Zeit, die die anderen übrig lassen</small>}</h4>{regler(f.id, b)}</div>)}
+          </> : regler(f.id)}
         </div>
       ))}
     </>

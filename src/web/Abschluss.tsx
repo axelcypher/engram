@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { gezaehlteDauer, istFrei, kartenId, paarId } from '../core/lernstand.ts';
-import { type Lage, neueEintraege } from '../core/sitzung.ts';
+import { type Lage, mehrNeues } from '../core/sitzung.ts';
 import type { AntwortDaten } from '../core/types.ts';
 import { schwierige } from '../core/statistik.ts';
 import { heute } from '../core/tagesziel.ts';
@@ -33,7 +33,7 @@ export function Rueckblickzeile({ l, id, antwort, gesucht }: { l: Lage; id: stri
 export function Abschluss({ lager, heim, lernen, zumEintrag }: { lager: Lager; zumEintrag: (id: string) => void; heim: () => void; lernen: () => void }) {
   const go = useRef<HTMLButtonElement>(null);
   useEffect(() => { fokussiere(go.current); }, []);
-  const l = lager.lage(), { inhalt, stand, lerntag } = l, d = darstellungFuer(inhalt.fach.id), schritte = stand.tag(lerntag).schritte;
+  const l = lager.lernlage(), b = l.inhalt.bereich, { inhalt, stand, lerntag } = l, d = darstellungFuer(inhalt.fach.id), schritte = stand.tag(lerntag).schritte;
   const antworten = schritte.flatMap((s) => (s.typ === 'antwort' ? [s.daten] : []));
   // Gezählt wird je Fähigkeit die erste freie Antwort, Übung nicht.
   const erste = new Map<string, boolean>();
@@ -41,7 +41,7 @@ export function Abschluss({ lager, heim, lernen, zumEintrag }: { lager: Lager; z
   const richtig = [...erste.values()].filter(Boolean).length;
   const minuten = Math.max(1, Math.round(schritte.reduce((n, s) => n + gezaehlteDauer(s), 0) / 60_000));
   const gewusst = new Set(antworten.filter((a) => a.modus === 'pruefung' && a.ergebnis === 'richtig').map((a) => a.eintrag));
-  const neu = [...stand.eingefuehrt].filter(([id, t]) => t === lerntag && !gewusst.has(id) && inhalt.eintrag(id)).map(([id]) => id);
+  const neu = [...stand.eingefuehrt].filter(([id, t]) => t === lerntag && !gewusst.has(id) && inhalt.eintrag(id) && inhalt.regel(inhalt.eintrag(id)!, inhalt.leitend(inhalt.eintrag(id)!))).map(([id]) => id);
   const fehler = new Map<string, [eingabe: string, gesucht?: string]>();
   for (const a of antworten) if (istFrei(a.grundart) && a.modus !== 'paar' && (a.ergebnis === 'falsch' || a.ergebnis === 'leer') && !fehler.has(a.eintrag)) fehler.set(a.eintrag, [a.eingaben.at(-1) ?? '', gesuchteForm(l, a)]);
   const paare = [...new Set(antworten.filter((a) => a.verwechselt).map((a) => paarId(a.eintrag, a.verwechselt!)))].flatMap((k) => stand.paare.get(k) ?? []);
@@ -52,6 +52,7 @@ export function Abschluss({ lager, heim, lernen, zumEintrag }: { lager: Lager; z
   const mehr = inhalt.start.mehrEintraege, plan = heute(l), uebrig = nichtMehrHeute(plan), [abSperre] = useState(sperre);
   return (
     <div class="seite" onClickCapture={abSperre}>
+      {b && <p class="datum">{b.name}</p>}
       <h1>{plan.aufgaben > 0 ? 'Bisher heute' : !uebrig ? 'Für heute fertig' : plan.grenze === 'fragen' ? 'Genug Fragen für heute' : 'Zeitziel erreicht'}</h1>
       {uebrig && <p class="leiste">{uebrig}</p>}
       <div class="zahlen">
@@ -73,7 +74,7 @@ export function Abschluss({ lager, heim, lernen, zumEintrag }: { lager: Lager; z
       {neu.length > 0 && <><h2>Neu dazugekommen</h2>{neu.map((id) => zeile(id))}</>}
       <div class="knoepfe">
         <button type="button" class="go" ref={go} onClick={heim}>Zur Übersicht</button>
-        {(uebrig || neueEintraege(l, 1, []).length > 0) && <button type="button" class="link" onClick={() => { void lager.schreibe('mehr', { fach: inhalt.fach.id }); lernen(); }}>{uebrig ? 'Trotzdem weiterlernen' : `${mehr} weitere ${d.einheit[1]} lernen`}</button>}
+        {(uebrig || mehrNeues(l)) && <button type="button" class="link" onClick={() => { void lager.schreibe('mehr', { fach: inhalt.fach.id, bereich: b?.id }); lernen(); }}>{uebrig ? 'Trotzdem weiterlernen' : b ? 'Mehr lernen' : `${mehr} weitere ${d.einheit[1]} lernen`}</button>}
       </div>
     </div>
   );
