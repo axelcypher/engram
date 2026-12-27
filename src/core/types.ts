@@ -221,6 +221,38 @@ export interface Lernregeln {
   ohneKontextgrenze?: string[];
   /** Arten von Kontexten, die nur den Eintrag üben, der darin das Ziel ist. Für die anderen Wörter darin zählen sie nicht. */
   nurFuerZiel?: string[];
+  /** Eine Art, die nicht nach Tagesplan gelernt wird, sondern in einer Schleife ohne Ende, siehe schleife.ts. */
+  schleife?: Schleifenregel;
+}
+
+/**
+ * Viele kleine Einträge schnell hintereinander, in Lektionen: Gefragt wird, was am wenigsten sitzt. Der Lernbereich der Art
+ * lernt so; Feldnamen meinen Felder unter `fachdaten`.
+ */
+export interface Schleifenregel {
+  art: string;
+  faehigkeit: string;
+  /** Art der Lektionen und ihre Felder mit den IDs ihrer Einträge und der Wörter, die damit lesbar werden. */
+  lektionsart: string;
+  mitglieder: string;
+  woerter: string;
+  /** Feld, das Einträge und Lektionen in getrennt gelernte Gruppen teilt. */
+  gruppe: string;
+  /** Feld an der Lektion mit ihrer Überschrift und die Überschrift der Lektionen, mit denen man anfängt. */
+  abschnitt: string;
+  grundlage: string;
+  /** Feld: Der Eintrag lässt sich nur in Wörtern fragen. */
+  nurImWort: string;
+  /** Aufgabentypen: Zeichen zeigen, nach Gehör auswählen, Antwort tippen, ganzes Wort. */
+  typen: { zeigen: string; hoeren: string; tippen: string; wort: string };
+  /** Richtige Antworten in Folge, ab denen ein Eintrag sitzt. */
+  sitztAb: number;
+  neuAufEinmal: number;
+  auswahl: number;
+  /** Nach so vielen Fragen kommt ein Wort. */
+  wortNach: number;
+  /** Arten, die nur hier vorkommen: nicht im Graphen, nicht in Suche, Listen und Zahlen. */
+  abseits: string[];
 }
 
 // --- Ereignisprotokoll ------------------------------------------------------
@@ -242,7 +274,9 @@ export interface AntwortDaten {
   ergebnis: Ergebnis;
   /** Fehlt bei Übung, freiem Üben und Aufgaben ohne Bewertung. */
   bewertung?: Bewertung;
-  modus: 'lernen' | 'pruefung' | 'paar' | 'frei';
+  modus: 'lernen' | 'pruefung' | 'paar' | 'frei' | 'schleife';
+  /** Schleife, ganzes Wort: was es über einzelne Einträge darin sagt. Bei „falsch“ nur die, an denen es lag. */
+  einzeln?: { eintrag: string; richtig: boolean }[];
   paar?: string;
   /** Zahl der Fragen, die zu dieser Paarübung gehören. */
   paarVon?: number;

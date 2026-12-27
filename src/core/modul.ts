@@ -1,7 +1,7 @@
 import type { Eigenform } from './eigen.ts';
 import type { Linienregel } from './graph.ts';
 import type { Inhalt } from './inhalt.ts';
-import type { Pruefregel, Soll } from './pruefung.ts';
+import type { Pruefregel, Pruefung, Soll } from './pruefung.ts';
 import type { Eintrag, Lernregeln, Paket, Teil } from './types.ts';
 
 /** Was ein Fach an Code mitbringt. Alles ist freiwillig, der Kern hat für jeden Punkt einen Standard. */
@@ -43,6 +43,13 @@ export interface Fachmodul {
   suchfrage?: (text: string) => string[];
   /** Verbindungen im Graphen, in der Reihenfolge der Anzeige. */
   linien?: Linienregel[];
+  /** Was die Schleife über ganze Wörter wissen muss, siehe schleife.ts. */
+  schleife?: {
+    /** Die Einträge, aus denen ein Wort besteht, der Reihe nach. `null`, wenn etwas übrig bleibt. */
+    zerlege: (wort: Eintrag, nachTitel: ReadonlyMap<string, Eintrag>) => string[] | null;
+    /** Prüft die Lesung eines Worts. `abweichend`: die Einträge, an denen es lag, soweit sich das sagen lässt. `stellen`: wo sie im Wort stehen. */
+    pruefeWort: (eingabe: string, wort: Eintrag, nachTitel: ReadonlyMap<string, Eintrag>) => Pruefung & { abweichend: string[]; stellen?: number[] };
+  };
   /** Welche Arten man selbst anlegen kann. Ohne Angabe Titel und Bedeutung für jede lernbare Art. */
   eigenformen?: Eigenform[];
 }

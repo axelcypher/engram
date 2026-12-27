@@ -51,7 +51,7 @@ export function Graph({ lager, dunkel, start, zurueck }: { lager: Lager; dunkel:
   /** Im ganzen Graphen zeigt das gewählte Wort alles, was an ihm hängt, auch wenn die Linienart sonst aus ist. */
   const dazu = (id?: string) => (id && !mitte ? (graph.je.get(id) ?? []).filter((k) => k.art.quelle !== 'kontext' && !linien.has(k.art.id) && !weg.has(k.art.id)) : []);
 
-  const bereiche = lager.bereiche(), blick = sicht(lage, bereich);
+  const bereiche = lager.planbereiche(), blick = sicht(lage, bereich);
   const zustaende = new Map<string, Zustand>();
   for (const e of blick.inhalt.reihe) zustaende.set(e.id, zustand(blick.inhalt, blick.stand, e, lerntag)!);
   const zahl = new Map<Zustand, number>();

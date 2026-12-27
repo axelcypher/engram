@@ -2,6 +2,7 @@ import { FSRS, generatorParameters } from 'ts-fsrs';
 import type { Inhalt, Ueberlagerung } from './inhalt.ts';
 import { WERT } from './eigen.ts';
 import { rundenstand } from './pruefung.ts';
+import { leereSchleife, serie, zaehle } from './schleife.ts';
 import { tageZwischen, tagPlus } from './tag.ts';
 import type { AntwortDaten, Bewertung, Eintrag, Ereignis, Grundart } from './types.ts';
 
@@ -35,7 +36,10 @@ export interface Paar {
 }
 
 /** Ein Schritt des Lerntags, in Reihenfolge. */
-export type Schritt = Extract<Ereignis, { typ: 'antwort' | 'einfuehrung' | 'paarschau' }>;
+export type Schritt = Extract<Ereignis, { typ: 'antwort' | 'einfuehrung' | 'paarschau' }> & {
+  /** Schleife: War etwas Fälliges gefragt? Nur das zählt zum Tag. */
+  faellig?: boolean;
+};
 
 export interface Tagesdaten {
   schritte: Schritt[];
@@ -164,6 +168,8 @@ export class Lernstand {
   readonly freiMs = new Map<string, number>();
   /** Dauer je Aufgabentyp in ms, für die Schätzung. */
   readonly dauern = new Map<string, number[]>();
+  /** Serien der Einträge, die in einer Schleife gelernt werden. */
+  readonly schleife = leereSchleife();
   readonly inhalt: Inhalt;
   private readonly fsrs: FSRS;
   /** Gab es je ein ausgesetztes Thema? Spart sonst das Nachsehen bei jedem Eintrag. */
@@ -226,6 +232,11 @@ export class Lernstand {
       const bisher = this.rundenfragen(schritt.daten, e.lerntag);
       if (bisher.length && !rundenstand(bisher).bewertung) schritt = { ...schritt, daten: { ...schritt.daten, bewertung: undefined } };
     }
+    if (schritt.typ === 'antwort' && schritt.daten.modus === 'schleife') {
+      const { bewertung, faellig } = this.inSchleife(schritt.daten, e.lerntag);
+      this.oeffne(e.lerntag).schritte.push({ ...schritt, faellig, daten: { ...schritt.daten, bewertung } });
+      return;
+    }
     this.oeffne(e.lerntag).schritte.push(schritt);
     if (schritt.typ === 'einfuehrung') {
       if (!this.eingefuehrt.has(schritt.daten.eintrag)) this.eingefuehrt.set(schritt.daten.eintrag, e.lerntag);
@@ -237,6 +248,36 @@ export class Lernstand {
     this.antwort(schritt.daten, e.lerntag);
   }
 
+  /**
+   * Eine Antwort in der Schleife. Bewertet wird, was zum ersten Mal sitzt, und bei Fälligem die erste Antwort des Tages.
+   * Das Ergebnis ist die Bewertung des gefragten Eintrags; bei einem Wort haben sie nur die Einträge darin.
+   */
+  private inSchleife(a: AntwortDaten, tag: string): { bewertung?: Bewertung; faellig: boolean } {
+    const r = this.inhalt.schleife;
+    this.merkeDauer(a);
+    if (!r) return { faellig: false };
+    let eigene: Bewertung | undefined, faellig = false;
+    // Ein Wort könnte man erraten haben: Es bewertet nur, was sich allein nicht fragen lässt
+    const zaehlt = (id: string) => a.typ !== r.typen.wort || !!this.inhalt.eintrag(id)?.fachdaten?.[r.nurImWort];
+    for (const { eintrag, richtig } of zaehle(this.schleife, a, r)) {
+      const k = this.karten.get(kartenId(eintrag, r.faehigkeit)), s = serie(this.schleife, eintrag);
+      const bewertung: Bewertung | undefined = k ? (k.faellig <= tag && k.letzter < tag ? (richtig ? 3 : 1) : undefined) : s.n >= r.sitztAb ? (s.fehler ? 2 : 3) : undefined;
+      if (bewertung && zaehlt(eintrag)) this.antwort({ ...a, eintrag, faehigkeit: r.faehigkeit, bewertung, verwechselt: undefined }, tag, true);
+      if (bewertung && k && zaehlt(eintrag)) faellig = true;
+      if (eintrag === a.eintrag) eigene = bewertung;
+    }
+    // Beim Hören darf man raten, das ist noch keine Verwechslung
+    if (a.verwechselt && a.typ !== r.typen.hoeren) this.verwechsle(a.eintrag, a.verwechselt, tag, false);
+    return { bewertung: eigene, faellig };
+  }
+
+  private merkeDauer(a: AntwortDaten): void {
+    const liste = this.dauern.get(a.typ) ?? [];
+    liste.push(Math.min(a.dauerMs, DAUER_HOECHSTENS));
+    if (liste.length > 50) liste.shift();
+    this.dauern.set(a.typ, liste);
+  }
+
   /** Bewertet wird mit der Antwort, die eine Runde vollständig macht. Sie zählt nur, wenn alle am selben Lerntag beantwortet sind. */
   private runde(a: AntwortDaten, tag: string): Bewertung | undefined {
     const bisher = this.rundenfragen(a, tag);
@@ -246,11 +287,14 @@ export class Lernstand {
     return this.tag(tag).schritte.flatMap((s) => (s.typ === 'antwort' && s.daten.runde && s.daten.eintrag === eintrag && s.daten.faehigkeit === faehigkeit ? [s.daten.runde] : []));
   }
 
-  private antwort(a: AntwortDaten, tag: string): void {
-    const liste = this.dauern.get(a.typ) ?? [];
-    liste.push(Math.min(a.dauerMs, DAUER_HOECHSTENS));
-    if (liste.length > 50) liste.shift();
-    this.dauern.set(a.typ, liste);
+  private antwort(a: AntwortDaten, tag: string, ausSchleife = false): void {
+    const r = this.inhalt.schleife;
+    if (!ausSchleife) this.merkeDauer(a);
+    // Einstufung: Was richtig war, sitzt; was falsch war, bleibt neu
+    if (r && a.modus === 'pruefung' && this.inhalt.eintrag(a.eintrag)?.art === r.art) {
+      if (!a.bewertung) return;
+      this.schleife.je.set(a.eintrag, { ...serie(this.schleife, a.eintrag), n: r.sitztAb, gehoert: true });
+    }
     if (a.kontext) this.kontexte.set(a.kontext, tag);
     if (a.kontext && a.modus === 'lernen' && istFrei(a.grundart) && a.ergebnis !== 'andere') { const id = kartenId(a.eintrag, a.faehigkeit); this.kontextfolge.set(id, [...(this.kontextfolge.get(id) ?? []), { kontext: a.kontext, richtig: a.ergebnis === 'richtig' }].slice(-20)); }
     if (a.modus === 'paar') {

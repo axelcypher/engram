@@ -21,6 +21,9 @@ function startwerte(s: Startwerte, b: BereichDeklaration): Startwerte {
   };
 }
 
+/** Wird in diesem Bereich in einer Schleife gelernt statt nach Tagesplan? Dann ihre Regel. */
+export const inSchleife = (inhalt: Inhalt, b: BereichDeklaration | undefined = inhalt.bereich) => (inhalt.schleife && b?.umfasst.some((u) => u.art === inhalt.schleife!.art) ? inhalt.schleife : undefined);
+
 const inhalte = new WeakMap<Inhalt, Map<string, Inhalt>>(), staende = new WeakMap<Lernstand, Map<string, Lernstand>>();
 function merke<K extends object, V>(m: WeakMap<K, Map<string, V>>, k: K, id: string, baue: () => V): V {
   let je = m.get(k);
@@ -32,21 +35,24 @@ function merke<K extends object, V>(m: WeakMap<K, Map<string, V>>, k: K, id: str
 
 /** Derselbe Inhalt, aber gelernt wird nur, was zum Bereich gehört. Nachschlagen lässt sich weiter alles. */
 const inhaltIn = (inhalt: Inhalt, b: BereichDeklaration): Inhalt => merke(inhalte, inhalt, b.id, () => {
+  const kreis = inSchleife(inhalt, b);
   const faehigkeiten: Inhalt['faehigkeiten'] = (e) => inhalt.faehigkeiten(e).filter((f) => inhalt.bereichVon(e, f.id) === b.id);
   return Object.assign(Object.create(inhalt) as Inhalt, {
     bereich: b,
     start: startwerte(inhalt.start, b),
     // Die Obergrenze je Art hält sie im Gemisch zurück. Steht eine Art für sich, gilt die Menge des Bereichs.
-    regeln: { ...inhalt.regeln, hoechstensNeu: new Set(b.umfasst.map((u) => u.art)).size > 1 ? inhalt.regeln.hoechstensNeu : undefined, faehigkeiten: inhalt.regeln.faehigkeiten.filter((r) => b.umfasst.some((u) => u.art === r.art && u.faehigkeiten.includes(r.faehigkeit))) },
-    reihe: inhalt.reihe.filter((e) => faehigkeiten(e).length > 0),
+    regeln: { ...inhalt.regeln, hoechstensNeu: new Set(b.umfasst.map((u) => u.art)).size > 1 ? inhalt.regeln.hoechstensNeu : undefined, faehigkeiten: [...inhalt.regeln.faehigkeiten, ...(kreis ? [inhalt.regelAuch({ id: '', art: kreis.art }, kreis.faehigkeit)!] : [])].filter((r) => b.umfasst.some((u) => u.art === r.art && u.faehigkeiten.includes(r.faehigkeit))) },
+    reihe: (kreis ? inhalt.schleifenreihe : inhalt.reihe).filter((e) => faehigkeiten(e).length > 0),
     faehigkeiten,
-    regel: ((e, f) => (inhalt.bereichVon(e, f) === b.id ? inhalt.regel(e, f) : undefined)) as Inhalt['regel'],
+    regel: ((e, f) => (inhalt.bereichVon(e, f) === b.id ? inhalt.regelAuch(e, f) : undefined)) as Inhalt['regel'],
     gezeigt: ((e) => { const alle = faehigkeiten(e), leit = inhalt.leitend(e); return alle.some((f) => f.id === leit) ? leit : (alle[0]?.id ?? leit); }) as Inhalt['gezeigt'],
   });
 });
 
 /** Zu welchem Bereich ein Schritt zählt. Ein Paar gehört dorthin, wo seine Einträge gelernt werden; Unbekanntes zum Hauptbereich. */
 export function bereichDes(inhalt: Inhalt, s: Schritt): string | undefined {
+  // Ein ganzes Wort in der Schleife übt die Einträge darin, nicht die Vokabel
+  if (s.typ === 'antwort' && (s.daten.modus === 'schleife' || s.daten.typ === inhalt.schleife?.typen.wort)) return bereicheVon(inhalt).find((b) => inSchleife(inhalt, b))?.id;
   const paar = s.typ === 'paarschau' || (s.typ === 'antwort' && s.daten.modus === 'paar');
   const e = inhalt.eintrag(paar ? (s.daten as { paar?: string }).paar?.split('~')[0] ?? '' : (s.daten as { eintrag: string }).eintrag);
   return (e && inhalt.bereichVon(e, s.typ === 'antwort' && !paar ? s.daten.faehigkeit : inhalt.leitend(e))) ?? bereicheVon(inhalt).find((b) => b.haupt)?.id;

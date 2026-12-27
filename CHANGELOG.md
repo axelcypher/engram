@@ -1,5 +1,17 @@
 # Änderungen
 
+## 0.13.0
+
+Kana für Kotonoha, als eigener Bereich mit eigener Art zu lernen.
+
+- **Schnell hintereinander:** Zeichen lesen, Umschrift tippen, Return, nächstes. Es kommt immer dran, was am wenigsten sitzt, und Falsches kurz darauf noch einmal.
+- **Lektionen:** Höchstens fünf neue Zeichen auf einmal, mit Eselsbrücke und Ton. Sitzen alle, geht es mit der nächsten Reihe weiter. Hiragana und Katakana sind getrennt.
+- **Echte Wörter:** Zwischendurch kommen Wörter, die mit den bekannten Zeichen schon lesbar sind.
+- **Was du schon kannst:** Eine kurze Prüfung überspringt bekannte Zeichen, für eine Schrift oder eine Lektion.
+- **Verwechseltes** steht mit beiden Eselsbrücken nebeneinander und wird dann abwechselnd geübt.
+- **Übersicht:** Die Tafel zeigt zu jedem Zeichen, wie gut es sitzt, mit ähnlichen Zeichen und Wörtern dazu. Von dort aus lassen sich einzelne Lektionen, alles oder nur Wörter frei üben.
+- **Auffrischen:** Was sitzt, kommt in wachsenden Abständen wieder. Nur das zählt zum Tag, neue Lektionen sind freiwillig.
+
 ## 0.12.0
 
 Grammatik für Kotonoha, als eigener Bereich.

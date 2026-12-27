@@ -6,6 +6,7 @@ import { kranz } from '../core/kranz.ts';
 import { gezaehlteDauer, kartenId } from '../core/lernstand.ts';
 import { fuehrtEin, type Lage, mehrNeues, wartende } from '../core/sitzung.ts';
 import { tagPlus } from '../core/tag.ts';
+import { aufbau, faelligIn, gruppen, gruppeVon, naechsteLektion, schleifenzustand } from '../core/schleife.ts';
 import { heute, type Rest } from '../core/tagesziel.ts';
 import type { BereichDeklaration, Eintrag } from '../core/types.ts';
 import { darstellungFuer, einheitVon } from '../subjects/darstellungen.ts';
@@ -205,10 +206,40 @@ function Bereich({ lager, b, lernen, abschluss, nachschlagen }: { lager: Lager; 
     </section>
   );
 }
+
+/** Der Bereich, in dem in einer Schleife gelernt wird: fällig ist hier wenig, neue Lektionen gibt es so viele, wie man mag. */
+function Kreisbereich({ lager, b, lernen, uebersicht }: { lager: Lager; b: BereichDeklaration; lernen: () => void; uebersicht: () => void }) {
+  const l = lager.lage(lager.fach, b.id), p = heute(l), pausiert = !!lager.bereichswert<boolean>(lager.fach, b, 'pausiert'), d = darstellungFuer(lager.fach).schleife!, { bogen } = gliedere(l, p);
+  const alle = gruppen(l.inhalt), je = alle.map((g) => ({ g, n: faelligIn(l, g).length })).filter((x) => x.n), neu = !l.inhalt.reihe.some((e) => l.stand.eingefuehrt.has(e.id)), hier = naechsteLektion(l, lager.gruppe);
+  // Ist eine Gruppe fertig, geht es in der anderen weiter
+  const gruppe = hier ? lager.gruppe : (alle.find((g) => naechsteLektion(l, g)) ?? lager.gruppe), naechste = hier ?? naechsteLektion(l, gruppe), zeichen = l.inhalt.schleifenreihe.filter((e) => gruppeVon(l.inhalt, e) === gruppe), sitzen = zeichen.filter((e) => ['sitzt', 'gekonnt'].includes(schleifenzustand(l.inhalt, l.stand, e.id))).length;
+  const getan = l.stand.tag(l.lerntag).schritte.length > 0, minuten = Math.max(1, Math.round(p.minuten)), wer = `b-${b.id}`;
+  // Steht nur in der anderen Gruppe etwas an, geht es dort weiter
+  const wo = !je.length ? gruppe : je.some((x) => x.g === lager.gruppe) ? undefined : je[0]!.g;
+  const los = () => { lager.waehleBereich(b.id); if (wo) lager.waehleGruppe(wo); lernen(); };
+  return (
+    <section class={`bereich${pausiert ? ' ruht' : ''}`} aria-labelledby={wer}>
+      <Tagring bogen={p.aufgaben && !pausiert ? bogen : []} anteil={pausiert ? 0 : p.aufgaben ? (getan ? 1 : 0) : sitzen / Math.max(1, zeichen.length)} g={68}>{pausiert ? <Bildchen n="pause" g={16} /> : p.aufgaben ? <><b>{minuten}</b>Min.</> : <span lang={d.lang} class="zring">{aufbau(l.inhalt, gruppe).nachTitel.keys().next().value}</span>}</Tagring>
+      <div class="bwas">
+        <h2 id={wer}>{b.name}</h2>
+        {pausiert ? <p class="satzung">Pausiert, es wird nichts eingeplant.</p> : neu ? <p class="satzung">Lesen lernen, Lektion für Lektion. Was du schon kannst, überspringst du.</p> : (
+          <ul class="aufteilung">
+            {je.map(({ g, n }) => <li key={g} class="p-wieder"><b>{n}</b> {alle.length > 1 && `${d.gruppen[g]} `}wiederholen</li>)}
+            <li>{naechste ? <>{d.gruppen[gruppe]}, {naechste.titel}, <b>{sitzen}</b> von {zeichen.length} sitzen</> : alle.length > 1 ? `Alle Lektionen in ${alle.map((g) => d.gruppen[g]).join(' und ')} geschafft` : 'Alle Lektionen geschafft'}</li>
+          </ul>
+        )}
+      </div>
+      {!pausiert && !neu && <p class="bmehr"><button type="button" class="link" onClick={uebersicht}>Übersicht</button></p>}
+      {pausiert ? <button type="button" class="kn" aria-label={`${b.name} fortsetzen`} onClick={() => void lager.schreibe('setze', { bereich: 'fach', id: lager.fach, feld: bereichsfeld(b, 'pausiert'), wert: false })}>Fortsetzen</button>
+        : neu ? <button type="button" class="go" onClick={uebersicht}>Anfangen</button>
+          : (je.length > 0 || naechste) && <button type="button" class="go" aria-label={`${b.name} lernen`} onClick={los}><Bildchen n="spiel" g={16} />{getan ? 'Weiter' : 'Lernen'}</button>}
+    </section>
+  );
+}
 const bereichVonLeitend = ({ inhalt }: Lage, e: Eintrag) => inhalt.bereichVon(e, inhalt.leitend(e));
 
 /** Ein Fach mit Lernbereichen: Jeder hat seinen eigenen Knopf, einen für alles zusammen gibt es nicht. */
-function Bereiche({ lager, nachschlagen, ueben, lernen, abschluss }: { lager: Lager; nachschlagen: (art: string) => void; ueben: () => void; lernen: () => void; abschluss: () => void }) {
+function Bereiche({ lager, nachschlagen, ueben, lernen, abschluss, uebersicht }: { lager: Lager; nachschlagen: (art: string) => void; ueben: () => void; lernen: () => void; abschluss: () => void; uebersicht: () => void }) {
   const l = lager.lage(), { stand, lerntag } = l, { aufgaben: n, minuten } = lager.rest(), alleRuhen = lager.ruht(), eineRuht = lager.bereiche().some((b) => lager.bereichswert<boolean>(lager.fach, b, 'pausiert')), begonnen = stand.tag(lerntag).schritte.length > 0, m = Math.max(1, Math.round(minuten)), gelernt = Math.round(minutenAm(l, lerntag));
   return (
     <div class="seite heute">
@@ -221,14 +252,14 @@ function Bereiche({ lager, nachschlagen, ueben, lernen, abschluss }: { lager: La
           <div class="bleiste">{n > 0 && <Schaltleiste lager={lager} />}{stand.eingefuehrt.size > 0 && <button type="button" class="link" onClick={ueben}>Frei üben</button>}</div>
         </div>
         <Faecher lager={lager} />
-        {lager.bereiche().map((b) => <Bereich key={`${lager.fach}|${b.id}`} lager={lager} b={b} lernen={lernen} abschluss={abschluss} nachschlagen={nachschlagen} />)}
+        {lager.einstiege().map((b) => b === lager.kreis() ? <Kreisbereich key={`${lager.fach}|${b.id}`} lager={lager} b={b} lernen={lernen} uebersicht={uebersicht} /> : <Bereich key={`${lager.fach}|${b.id}`} lager={lager} b={b} lernen={lernen} abschluss={abschluss} nachschlagen={nachschlagen} />)}
       </div>
       <Stand l={l} />
     </div>
   );
 }
 
-export function Heute({ lager, nachschlagen, ueben, lernen, abschluss, einstellungen }: { lager: Lager; nachschlagen: (art: string) => void; ueben: () => void; lernen: () => void; abschluss: () => void; einstellungen: () => void }) {
+export function Heute({ lager, nachschlagen, ueben, lernen, abschluss, einstellungen, uebersicht }: { lager: Lager; uebersicht: () => void; nachschlagen: (art: string) => void; ueben: () => void; lernen: () => void; abschluss: () => void; einstellungen: () => void }) {
   const go = useRef<HTMLButtonElement>(null);
   const da = lager.hat();
   useEffect(() => { fokussiere(go.current); }, [da]);
@@ -242,7 +273,7 @@ export function Heute({ lager, nachschlagen, ueben, lernen, abschluss, einstellu
       </div>
     );
   }
-  if (lager.bereiche().length) return <Bereiche lager={lager} nachschlagen={nachschlagen} ueben={ueben} lernen={lernen} abschluss={abschluss} />;
+  if (lager.bereiche().length) return <Bereiche lager={lager} nachschlagen={nachschlagen} ueben={ueben} lernen={lernen} abschluss={abschluss} uebersicht={uebersicht} />;
   const l = lager.lage(), { inhalt, stand, lerntag } = l, d = darstellungFuer(inhalt.fach.id), p = heute(l), tag = stand.tag(lerntag);
   const n = p.aufgaben, minuten = Math.max(1, Math.round(p.minuten)), begonnen = tag.schritte.length > 0, aktiv = lager.aktive;
   const { bogen, zuWie } = gliedere(l, p);

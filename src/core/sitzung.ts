@@ -24,7 +24,7 @@ export interface Kontextstelle {
 export interface Lernaufgabe { art: 'lernen'; zweck: Zweck; eintrag: Eintrag; faehigkeit: string; typ: Aufgabentyp; kontext?: Kontextstelle; angebot?: string[]; kacheln?: { loesung: string[]; angebot: string[] }; form?: Formfrage; runde?: { nr: number; von: number }; paar?: Paar; paarVon?: number }
 export type Aufgabe = Lernaufgabe | { art: 'paarschau'; paar: Paar };
 
-export type Zweck = 'einfuehrung' | 'pruefung' | 'uebung' | 'erste' | 'wiederholung' | 'nachfehler' | 'paar' | 'frei';
+export type Zweck = 'einfuehrung' | 'pruefung' | 'uebung' | 'erste' | 'wiederholung' | 'nachfehler' | 'paar' | 'frei' | 'schleife';
 
 export interface Lage {
   inhalt: Inhalt;

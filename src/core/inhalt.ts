@@ -4,7 +4,7 @@ import type { Fachmodul, Formfrage } from './modul.ts';
 import type { Fund, Pruefregel, Soll } from './pruefung.ts';
 import { STARTWERTE } from './startwerte.ts';
 import {
-  EIGENE_FORM, ZUORDNUNG, type ArtDeklaration, Aufgabentyp, BereichDeklaration, Beziehung, Eintrag, FachDeklaration, FaehigkeitDeklaration, Faehigkeitsregel, Lernregeln, Manifest, Medium, Paket, Startwerte, Teil,
+  EIGENE_FORM, ZUORDNUNG, type ArtDeklaration, Aufgabentyp, BereichDeklaration, Beziehung, Eintrag, FachDeklaration, FaehigkeitDeklaration, Faehigkeitsregel, Lernregeln, Manifest, Medium, Paket, Schleifenregel, Startwerte, Teil,
 } from './types.ts';
 
 const MAX_ANGEBOT = 3;
@@ -66,6 +66,9 @@ export class Inhalt {
   private readonly pruefregeln: Record<string, Pruefregel>;
   /** Nur bei der Sicht auf einen Lernbereich, siehe bereiche.ts. */
   readonly bereich?: BereichDeklaration;
+  /** Regel der Art, die in einer Schleife gelernt wird, und ihre Einträge. In `reihe` stehen sie nur in der Sicht auf ihren Bereich. */
+  readonly schleife?: Schleifenregel;
+  readonly schleifenreihe: Eintrag[] = [];
 
   readonly paket: Paket;
   readonly ueber: Ueberlagerung;
@@ -82,11 +85,14 @@ export class Inhalt {
     const eigen = this.fach.lernregeln ?? {};
     const basis: Lernregeln = modul.regeln ?? standardregeln(this.fach);
     this.regeln = { ...basis, ...eigen, startwerte: { ...basis.startwerte, ...eigen.startwerte } };
+    const schleife = this.regeln.schleife;
+    if (schleife && this.fach.arten.some((a) => a.art === schleife.art && a.faehigkeiten.some((f) => f.id === schleife.faehigkeit))) this.schleife = schleife;
     this.start = { ...STARTWERTE, ...this.regeln.startwerte };
     this.pruefregeln = { de: deutsch, ...modul.pruefregeln };
     for (const a of this.fach.arten) this.arten.set(a.art, a);
     for (const t of this.regeln.typen) this.typen.set(t.id, t);
     for (const r of this.regeln.faehigkeiten) this.regelIndex.set(`${r.art}|${r.faehigkeit}`, r);
+    if (this.schleife) this.regeln = { ...this.regeln, faehigkeiten: this.regeln.faehigkeiten.filter((r) => r.art !== schleife!.art) };
 
     const ziele = new Set(ueber.verweise.values()), da = ziele.size ? new Set(paket.eintraege.filter((e) => ziele.has(e.id) && !e.entfallen).map((e) => e.id)) : ziele;
     for (const [von, nach] of ueber.verweise) if (da.has(nach)) this.verweise.set(von, nach);
@@ -133,9 +139,10 @@ export class Inhalt {
       }
       const a = this.arten.get(e.art);
       if (!a?.faehigkeiten.length) continue;
-      this.reihe.push(e);
+      (e.art === this.schleife?.art ? this.schleifenreihe : this.reihe).push(e);
       for (const f of a.faehigkeiten) this.verzeichne(e, f);
     }
+    this.schleifenreihe.sort((a, b) => (a.position ?? 1e9) - (b.position ?? 1e9) || (a.id < b.id ? -1 : 1));
     this.reihe.sort((a, b) => Number(b.eigen ?? false) - Number(a.eigen ?? false) || (a.position ?? 1e9) - (b.position ?? 1e9) || (a.id < b.id ? -1 : 1));
   }
 
@@ -197,7 +204,11 @@ export class Inhalt {
   beziehungenVon = (id: string): Beziehung[] => this.beziehungIndex.get(id) ?? [];
   kontexteVon = (id: string): Eintrag[] => this.kontextIndex.get(id) ?? [];
   tonVon = (id: string): Medium | undefined => this.medienIndex.get(id)?.find((m) => m.art === 'ton');
-  regel = (e: Eintrag, faehigkeit: string): Faehigkeitsregel | undefined => this.regelIndex.get(`${e.art}|${faehigkeit}`);
+  /** Lernregel einer Fähigkeit. Was in einer Schleife gelernt wird, hat außerhalb seines Bereichs keine. */
+  regel = (e: Eintrag, faehigkeit: string): Faehigkeitsregel | undefined => (e.art === this.schleife?.art ? undefined : this.regelAuch(e, faehigkeit));
+  regelAuch = (e: Eintrag, faehigkeit: string): Faehigkeitsregel | undefined => this.regelIndex.get(`${e.art}|${faehigkeit}`);
+  /** Kommt diese Art nur in der Schleife vor? */
+  abseits = (e: Eintrag): boolean => !!this.schleife?.abseits.includes(e.art);
   hatTyp = (id: string): Aufgabentyp | undefined => this.typen.get(id);
   typ = (id: string): Aufgabentyp => {
     const t = this.typen.get(id);

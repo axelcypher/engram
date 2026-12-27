@@ -63,6 +63,17 @@ Themen haben die Art `grammatik`, ihre Übungssätze die Art `uebung` mit der Ro
 
 Das Einspielen prüft diese Angaben, auch bei Änderungen über MCP.
 
+## Schriftzeichen im Fach `ja`
+
+Zeichen werden in einer Schleife gelernt: Lektion für Lektion, gefragt wird, was am wenigsten sitzt. Sie brauchen einen eigenen Lernbereich, der die Art `zeichen` mit der Fähigkeit `lesen` umfasst. Dessen `minuten` begrenzen nur die Wiederholungen eines Tages.
+
+- **`zeichen`:** `titel` ist das Zeichen, höchstens zwei Buchstaben wie bei きゃ. In `fachdaten` stehen `schrift` und `lesungen`: jede Umschrift, die gilt, die übliche zuerst. Auf Wunsch `merkhilfe`. Mit `nurImWort: true` wird das Zeichen nie allein gefragt, sondern über Wörter, in denen es vorkommt (っ und ー).
+- **`kanalektion`** mit der Rolle `information`: `titel`, `position` und in `fachdaten` die Felder `schrift`, `gruppe` (Überschrift; mit den Lektionen unter `Grundzeichen` fängt man an), `erklaerung`, `zeichen` (IDs in der Reihenfolge, in der sie vorgestellt werden) und `woerter` (IDs der Wörter, die mit dieser Lektion lesbar werden). Jedes Zeichen steht in genau einer Lektion seiner Schrift.
+- **`lesewort`** mit der Rolle `information`: Wörter, die nur zum Lesen da sind und nicht als Vokabel gelernt werden. Aufbau wie bei `wort`.
+- **Beziehungen:** `verwechselbar` zwischen ähnlichen Zeichen, `andere_schrift` zwischen Hiragana und Katakana.
+
+Die drei Arten erscheinen nicht in Wortliste, Graph und Suche.
+
 ## Lernbereiche
 
 `fach.bereiche` teilt ein Fach in Teile, die getrennt gelernt werden: jeder mit eigenem Einstieg, eigener Zeit und eigener Menge an Neuem. Ohne die Angabe wird das Fach als Ganzes gelernt.
