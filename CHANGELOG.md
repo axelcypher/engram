@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.13.1
+
+- **Lernen in Fächern ohne Lernbereiche** zeigte seit 0.13.0 eine leere Seite. Es geht wieder.
+
 ## 0.13.0
 
 Kana für Kotonoha, als eigener Bereich mit eigener Art zu lernen.
