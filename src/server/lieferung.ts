@@ -6,8 +6,16 @@ import type { Medienablage } from './medien.ts';
 
 const sha256 = (d: Uint8Array): string => createHash('sha256').update(d).digest('hex');
 
-/** Spielt ein ZIP ein, gleich auf welchem Weg es kam. Die Probe legt nichts ab, auch keinen Ton. */
-export async function nimmLieferung(db: Db, ablage: Medienablage, zip: Uint8Array, anlass: { wer: string | null; grund: string }, probe = false): Promise<{ ton: number; bericht?: Bericht }> {
+/** Spielt ein ZIP ein, gleich auf welchem Weg es kam. Die Probe legt nichts ab, auch keinen Ton.
+ * Immer nur eines, denn entpackt sind sie groß. */
+export function nimmLieferung(db: Db, ablage: Medienablage, zip: Uint8Array, anlass: { wer: string | null; grund: string }, probe = false): Promise<{ ton: number; bericht?: Bericht }> {
+  const r = zuletzt.then(() => packeAus(db, ablage, zip, anlass, probe));
+  zuletzt = r.catch(() => {});
+  return r;
+}
+let zuletzt: Promise<unknown> = Promise.resolve();
+
+async function packeAus(db: Db, ablage: Medienablage, zip: Uint8Array, anlass: { wer: string | null; grund: string }, probe: boolean): Promise<{ ton: number; bericht?: Bericht }> {
   const l = liesZip(zip), ton = l.art === 'ton' ? l.dateien : l.ton;
   if (!probe) for (const d of ton) await ablage.lege(d);
   return l.art === 'ton' ? { ton: ton.length } : { ton: ton.length, bericht: await spieleEin(db, ablage, l.paket, { probe, anlass, ...(probe ? { ton: new Set(ton.map(sha256)) } : {}) }) };
@@ -28,14 +36,18 @@ export class Teilannahme {
     this.raeumeAuf();
     if (nr > von) throw new Importfehler([`Teil ${nr} von ${von} gibt es nicht.`]);
     if (sha256(daten) !== soll) throw new Importfehler([`Die Prüfsumme von Teil ${nr} passt nicht, er kam nicht richtig an. Bitte noch einmal schicken.`]);
-    const p = this.offen.get(zip) ?? { von, teile: new Map<number, Uint8Array>(), bis: 0 };
-    if (p.von !== von) throw new Importfehler([`Dieses ZIP hat ${p.von} Teile, nicht ${von}.`]);
-    let belegt = daten.length - (p.teile.get(nr)?.length ?? 0);
-    for (const x of this.offen.values()) for (const t of x.teile.values()) belegt += t.length;
-    if (belegt > OFFEN_HOECHSTENS) throw new Importfehler([`Mehr als ${OFFEN_HOECHSTENS / 1024 / 1024} MB gehen nicht in Teilen. Dafür gibt es „einspielfreigabe“.`]);
+    let p = this.offen.get(zip);
+    // Anders zerschnitten: von vorn
+    if (p?.von !== von) p = { von, teile: new Map<number, Uint8Array>(), bis: 0 };
+    const groesse = (x: { teile: Map<number, Uint8Array> }) => [...x.teile.values()].reduce((s, t) => s + t.length, 0), eigene = groesse(p) - (p.teile.get(nr)?.length ?? 0) + daten.length;
+    if (eigene > OFFEN_HOECHSTENS) throw new Importfehler([`Mehr als ${OFFEN_HOECHSTENS / 1024 / 1024} MB gehen nicht in Teilen. Dafür gibt es „einspielfreigabe“.`]);
     p.teile.set(nr, daten);
     p.bis = Date.now() + TEILE_GELTEN;
+    // Hinten anfügen: Reicht der Platz nicht, weicht, was am längsten liegt.
+    this.offen.delete(zip);
     this.offen.set(zip, p);
+    let belegt = [...this.offen.values()].reduce((s, x) => s + groesse(x), 0);
+    for (const [k, x] of this.offen) if (belegt > OFFEN_HOECHSTENS && k !== zip) { belegt -= groesse(x); this.offen.delete(k); }
     return { da: p.teile.size, von, fehlend: this.fehlend(p) };
   }
 
@@ -45,7 +57,7 @@ export class Teilannahme {
   ganz(zip: string): Uint8Array {
     this.raeumeAuf();
     const p = this.offen.get(zip);
-    if (!p) throw new Importfehler(['Von diesem ZIP ist nichts da. Teile gelten eine Stunde und gehen bei einem Neustart verloren.']);
+    if (!p) throw new Importfehler(['Von diesem ZIP ist nichts da. Entweder ist es schon eingespielt, das zeigt „verlauf“, oder die Teile sind verfallen und müssen noch einmal kommen.']);
     const fehlend = this.fehlend(p);
     if (fehlend.length) throw new Importfehler([`Es fehlen noch die Teile ${fehlend.join(', ')}.`]);
     const d = Buffer.concat(Array.from({ length: p.von }, (_, i) => p.teile.get(i + 1)!));
@@ -77,5 +89,12 @@ export class Freigaben {
     return f && f.bis >= Date.now() ? f : undefined;
   }
 
-  verbrauche(kopf: string | undefined): void { this.offen.delete(this.kennung(kopf)); }
+  /** Nimmt die Freigabe an sich, damit sie auch bei einer abgerissenen Verbindung nur einmal gilt. */
+  verbrauche(kopf: string | undefined): Freigabe | undefined {
+    const f = this.pruefe(kopf);
+    if (f && !f.probe) this.offen.delete(this.kennung(kopf));
+    return f;
+  }
+  /** Nach einem Fehler gilt sie wieder. */
+  gibZurueck(kopf: string | undefined, f: Freigabe): void { this.offen.set(this.kennung(kopf), f); }
 }

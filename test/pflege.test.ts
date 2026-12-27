@@ -265,7 +265,8 @@ describe.skipIf(!url)('Pflege über MCP', () => {
     const z = zip(paket()), teil = (nr: number, mehr: object = {}) => { const d = z.subarray((nr - 1) * 9000, nr * 9000); return werkzeug('lade_teil', { zip_sha256: sha(z), nr, von: 9, base64: d.toString('base64'), teil_sha256: sha(d), ...mehr }); };
     expect((await teil(1, { base64: 'AAAA' })).fehler).toMatch(/Teil 1 passt nicht/);
     expect(await teil(1)).toEqual({ da: 1, von: 9, fehlend: [2, 3, 4, 5, 6, 7, 8, 9] });
-    expect((await teil(1, { von: 8 })).fehler).toMatch(/hat 9 Teile/);
+    expect(await teil(1, { von: 2 })).toEqual({ da: 1, von: 2, fehlend: [2] });
+    expect(await teil(1)).toMatchObject({ da: 1, von: 9 });
     expect((await teil(10, { base64: 'AAAA' })).fehler).toMatch(/gibt es nicht/);
     expect((await einspielen(z)).fehler).toMatch(/fehlen noch die Teile 2, 3/);
     const falsch = 'a'.repeat(64);
@@ -312,6 +313,8 @@ describe.skipIf(!url)('Pflege über MCP', () => {
     expect((await setze({ arten: [] })).fehler).toMatch(/Fach-Deklaration/);
     expect((await setze({ arten: vorher.arten.filter((a: { art: string }) => a.art !== 'wort') })).fehler).toMatch(/unbekannte Art „wort“/);
     expect((await setze({ id: 'xx' })).fehler).toMatch(/für immer gleich/);
+    expect((await setze({ name: null, modulname: { a: 1 } })).fehler).toMatch(/„name“[^]*„modulname“/);
+    expect((await aendere([{ satz: 'fach', id: 'xx', neu: true, daten: vorher }])).fehler).toMatch(/Ein neues Fach kommt als ZIP/);
     await setze({ name: 'Probe' }, { probe: true });
     expect(await dekl()).toEqual(vorher);
     const { aenderungen } = await setze({ name: 'Server', einstiege: [{ id: 'a' }] });
@@ -326,8 +329,20 @@ describe.skipIf(!url)('Pflege über MCP', () => {
     await setze({ name: 'Server' });
     p.manifest.fach = { ...p.manifest.fach, name: 'ZIP' };
     expect((await spieleEin(db, ablage, p)).behalten).toEqual(['ja']);
+    expect((await werkzeug('lies', { ids: ['ja'] }))).toMatchObject({ geaendert: [{ satz: 'fach', daten: { name: 'Server' }, zipFassung: { name: 'ZIP' }, streit: true }], unbekannt: [] });
     await werkzeug('nimm_zurueck', { ...anlass, ids: ['ja'] });
     expect((await dekl()).name).toBe('ZIP');
+  });
+  it('führt die Arten der Deklaration mit dem nächsten ZIP einzeln zusammen', async () => {
+    const { arten } = (await werkzeug('faecher', {}))[0].deklaration as Paket['manifest']['fach'];
+    await aendere([{ satz: 'fach', id: 'ja', daten: { arten: arten.map((a) => (a.art === 'wort' ? { ...a, einstieg: 'vokabeln' } : a)) } }]);
+    const p = paket(), neu = { art: 'neuart', datei: 'neu', faehigkeiten: [] };
+    p.manifest.fach = { ...p.manifest.fach, arten: [...p.manifest.fach.arten, neu] };
+    p.eintraege.push({ id: 'ja:n-1', art: 'neuart', titel: 'x' });
+    expect((await spieleEin(db, ablage, p)).behalten).toEqual([]);
+    const danach = (await werkzeug('faecher', {}))[0].deklaration.arten as object[];
+    expect(danach).toHaveLength(arten.length + 1);
+    expect(danach).toEqual(expect.arrayContaining([neu, expect.objectContaining({ art: 'wort', einstieg: 'vokabeln' })]));
   });
 
   it('zeigt gemeldete Fehler ohne Namen, bis sie erledigt sind', async () => {

@@ -72,16 +72,34 @@ export interface Bericht {
 type Felder = Record<string, unknown>;
 const istObjekt = (v: unknown): v is Felder => !!v && typeof v === 'object' && !Array.isArray(v);
 
-function mische(basis: unknown, server: unknown, zip: unknown): { wert: unknown; streit: boolean } {
+/** Woran die Glieder einer Liste in der Deklaration zu erkennen sind. */
+const SCHLUESSEL = ['id', 'art', 'form'];
+const eindeutig = (l: unknown[], k: string) => l.every((x) => istObjekt(x) && typeof x[k] === 'string') && new Set(l.map((x) => (x as Felder)[k])).size === l.length;
+const platz = (reihe: unknown[], x: unknown) => { const i = reihe.indexOf(x); return i < 0 ? reihe.length : i; };
+
+/** `jeSchluessel` führt auch Listen Glied für Glied zusammen, statt sie als Ganzes zu nehmen. */
+function mische(basis: unknown, server: unknown, zip: unknown, jeSchluessel = false): { wert: unknown; streit: boolean } {
   if (istObjekt(server) && istObjekt(zip)) {
     const b = istObjekt(basis) ? basis : {}, wert: Felder = {};
     let streit = false;
     for (const k of new Set([...Object.keys(zip), ...Object.keys(server)])) {
-      const r = mische(b[k], server[k], zip[k]);
+      const r = mische(b[k], server[k], zip[k], jeSchluessel);
       if (r.wert !== undefined) wert[k] = r.wert;
       streit ||= r.streit;
     }
     return { wert, streit };
+  }
+  if (Array.isArray(server) && Array.isArray(zip) && jeSchluessel) {
+    const k = SCHLUESSEL.find((n) => [server, zip, ...(Array.isArray(basis) ? [basis] : [])].every((l) => eindeutig(l, n)));
+    if (k) {
+      const als = (l: unknown) => new Map((Array.isArray(l) ? l as Felder[] : []).map((x) => [x[k], x])), b = als(basis), h = als(server), z = als(zip);
+      let streit = false;
+      const wert = [...new Set([...z.keys(), ...h.keys()])].flatMap((n) => { const r = mische(b.get(n), h.get(n), z.get(n), true); streit ||= r.streit; return r.wert === undefined ? [] : [r.wert]; });
+      // Gleiche Glieder in anderer Reihenfolge: Die hier gewählte bleibt.
+      const reihe = [...h.keys()], umgestellt = !gleich([...b.keys()].filter((n) => h.has(n)), reihe.filter((n) => b.has(n)));
+      if (umgestellt) wert.sort((x, y) => platz(reihe, (x as Felder)[k]) - platz(reihe, (y as Felder)[k]));
+      return { wert, streit };
+    }
   }
   const hier = !gleich(server, basis), dort = !gleich(zip, basis);
   return { wert: hier ? server : zip, streit: hier && dort && !gleich(server, zip) };
@@ -91,11 +109,11 @@ function mische(basis: unknown, server: unknown, zip: unknown): { wert: unknown;
  * Führt einen auf dem Server geänderten Satz mit dem ZIP zusammen, Feld für Feld gegen die gemeinsame Fassung.
  * Haben beide dasselbe Feld geändert, gilt der Server.
  */
-export function fuehreZusammen(basis: Satz | null, server: Satz, zip: Satz | undefined): { satz: Satz; streit: boolean } {
+export function fuehreZusammen(basis: Satz | null, server: Satz, zip: Satz | undefined, jeSchluessel = false): { satz: Satz; streit: boolean } {
   if (!zip) return { satz: server, streit: basis !== null && !server.entfallen };
   // Beide haben unter derselben ID etwas angelegt, das muss nicht dasselbe sein: nicht mischen.
   if (!basis) return { satz: server, streit: !gleich(server, zip) };
-  const { wert, streit } = mische(basis, server, zip);
+  const { wert, streit } = mische(basis, server, zip, jeSchluessel);
   return { satz: wert as Satz, streit };
 }
 
@@ -133,9 +151,9 @@ export const spieleEin = (db: Db, ablage: Medienablage, zip: Paket, { probe = fa
     }
     (paket[LISTE[art]] as Satz[]) = liste;
   }
-  const eigene = basis.find((b) => b.satz === 'fach');
+  const eigene = basis.find((b) => b.satz === 'fach' && b.id === fach.id);
   if (eigene && bestand) {
-    const { satz, streit } = fuehreZusammen(eigene.daten, bestand.manifest.fach as unknown as Satz, fach as unknown as Satz);
+    const { satz, streit } = fuehreZusammen(eigene.daten, bestand.manifest.fach as unknown as Satz, fach as unknown as Satz, true);
     if (streit) behalten.push(fach.id);
     if (gleich(satz, fach)) await v.query("delete from basis where satz = 'fach' and id = $1", [fach.id]);
     else await v.query("update basis set daten = $2, streit = streit or $3 where satz = 'fach' and id = $1", [fach.id, fach, streit]);

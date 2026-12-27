@@ -91,6 +91,7 @@ async function wendeAn(db: Db, ablage: Medienablage, fach: string, anlass: Anlas
     const betroffen = new Map<string, { satz: Ort; id: string; vorher: Satz | null; felder: string[] }>(), fehler: string[] = [];
     for (const a of await bestimme(alt, async (sql, werte) => (await v.query<Felder>(sql, werte)).rows)) {
       const da = saetze[a.satz].get(a.id), schluessel = `${a.satz} ${a.id}`;
+      if (a.satz === 'fach' && (a.neu || a.id !== fach)) { fehler.push(`${a.id}: „fach“ ändert nur die Deklaration von „${fach}“. Ein neues Fach kommt als ZIP, siehe „spiele_ein“.`); continue; }
       if (a.neu && da) { fehler.push(`${a.id}: gibt es schon.`); continue; }
       if (!a.neu && !da) { fehler.push(`${a.id}: gibt es nicht. Zum Anlegen „neu“ setzen.`); continue; }
       if (a.daten.id !== undefined && a.daten.id !== a.id) { fehler.push(`${a.id}: Die ID bleibt für immer gleich.`); continue; }
@@ -132,6 +133,9 @@ async function wendeAn(db: Db, ablage: Medienablage, fach: string, anlass: Anlas
       if (n) bericht.hinweise.push(`${w.id}: ist noch in ${n} ${n === 1 ? 'Kontext' : 'Kontexten'} verknüpft.`);
     }
 
+    const kann = (p: Paket) => p.manifest.fach.arten.flatMap((a) => a.faehigkeiten.map((x) => `${a.art}/${x.id}`)), jetzt = new Set(kann(paket));
+    for (const x of kann(alt)) if (!jetzt.has(x)) bericht.hinweise.push(`${fach}: „${x}“ gibt es nicht mehr. Was dort schon gelernt ist, zählt dann nicht mehr.`);
+
     for (const art of SATZARTEN) await schreibe(v, fach, art, wirklich.filter((w) => w.satz === art).map((w) => saetze[art].get(w.id)!));
     if (wirklich.some((w) => w.satz === 'fach')) await v.query('update fach set manifest = $2 where id = $1', [fach, paket.manifest]);
     for (const w of wirklich) {
@@ -165,7 +169,7 @@ export const nimmZurueck = (db: Db, ablage: Medienablage, fach: string, nummern:
     const k = `${z.satz} ${z.id}`, jetzt = stand.get(k) ?? satzIm(paket, z.satz, z.id);
     if (strittig.has(k)) { fehler.push(`${z.id}: Das letzte ZIP hat eine neuere Fassung. Mit „ids“ gilt sie.`); continue; }
     if (!jetzt) { fehler.push(`${z.id}: gibt es nicht mehr.`); continue; }
-    const { satz, streit } = z.vorher ? fuehreZusammen(z.nachher, jetzt, z.vorher) : { satz: entfallen(jetzt) as unknown as Satz, streit: false };
+    const { satz, streit } = z.vorher ? fuehreZusammen(z.nachher, jetzt, z.vorher, z.satz === 'fach') : { satz: entfallen(jetzt) as unknown as Satz, streit: false };
     if (streit) { fehler.push(`${z.id}: Dasselbe Feld wurde nach der Änderung ${z.nr} noch einmal geändert.`); continue; }
     stand.set(k, satz);
     r.push({ satz: z.satz, id: z.id, daten: satz as unknown as Felder });

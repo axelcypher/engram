@@ -227,6 +227,7 @@ svg.bild {
   align-items: center;
   gap: 7px;
   min-height: 34px;
+  font-weight: 500;
 }
 .modulwahl .modul:hover,
 .modulwahl .modul[aria-expanded="true"] {
@@ -1902,6 +1903,9 @@ hr.oben {
   }
   .top .modulwahl {
     position: static;
+  }
+  .modulwahl .modul {
+    min-height: 44px;
   }
   .module {
     top: calc(100% - 3px);

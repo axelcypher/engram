@@ -32,6 +32,10 @@ export async function lies(db: Db, ids: string[], kontexte: number) {
     `select * from (select z.ziel, e.id, ${TEXT} as text, count(*) over (partition by z.ziel)::int as anzahl, row_number() over (partition by z.ziel order by e.id) as n
      from unnest($1::text[]) z(ziel) join eintrag e on e.daten->'teile' @> jsonb_build_array(jsonb_build_object('eintrag', z.ziel)) where not e.entfallen) x where n <= $2`, [ids, kontexte])).rows : [];
   const da = new Map(eintraege.map((e) => [e.id, e]));
+  // Beziehungen, Aufnahmen und Deklarationen, die seit dem ZIP hier geändert wurden, samt der Fassung des ZIPs
+  const uebrige = (await db.query<{ satz: string; id: string; daten: unknown; zip: unknown; streit: boolean }>(
+    `select b.satz, b.id, coalesce((select daten from beziehung x where b.satz = 'beziehung' and x.id = b.id), (select daten from medium x where b.satz = 'medium' and x.id = b.id), (select manifest->'fach' from fach x where b.satz = 'fach' and x.id = b.id)) as daten, b.daten as zip, b.streit
+     from basis b where b.satz <> 'eintrag' and b.id = any($1) order by b.id`, [ids])).rows;
   return {
     eintraege: ids.filter((id) => da.has(id)).map((id) => ({
       daten: da.get(id)!.daten,
@@ -40,7 +44,8 @@ export async function lies(db: Db, ids: string[], kontexte: number) {
       medien: medien.filter((m) => m.zu === id).map((m) => m.daten),
       kontexte: { anzahl: saetze.find((s) => s.ziel === id)?.anzahl ?? 0, beispiele: saetze.filter((s) => s.ziel === id).map(({ id: k, text }) => ({ id: k, text })) },
     })),
-    unbekannt: ids.filter((id) => !da.has(id)),
+    ...(uebrige.length ? { geaendert: uebrige.map(({ zip, streit, ...x }) => ({ ...x, zipFassung: zip, ...(streit ? { streit } : {}) })) } : {}),
+    unbekannt: ids.filter((id) => !da.has(id) && !uebrige.some((x) => x.id === id)),
   };
 }
 

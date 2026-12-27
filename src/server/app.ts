@@ -130,13 +130,14 @@ export async function baueApp(db: Db, k: Konfiguration, web?: string): Promise<F
     }));
     if (k.mcp) b.post(MIT_FREIGABE, { bodyLimit: ZIP_HOECHSTENS }, async (req, antwort) => {
       // Noch einmal prüfen: Während des Wartens kann eine andere Übertragung sie verbraucht haben.
-      const f = freigaben.pruefe(req.headers.authorization);
+      const f = freigaben.verbrauche(req.headers.authorization);
       if (!f) return antwort.code(401).send({ fehler: ['Die Freigabe fehlt, ist verbraucht oder abgelaufen.'] });
-      if (!Buffer.isBuffer(req.body)) throw new Eingabefehler('Erwartet wird ein ZIP.');
-      const r = await nimmLieferung(db, ablage, req.body, f, f.probe);
-      if (!f.probe) freigaben.verbrauche(req.headers.authorization);
-      req.log.info({ wer: f.wer, grund: f.grund, probe: f.probe, ...r }, 'ZIP eingespielt');
-      return { probe: f.probe, ...r };
+      try {
+        if (!Buffer.isBuffer(req.body)) throw new Eingabefehler('Erwartet wird ein ZIP.');
+        const r = await nimmLieferung(db, ablage, req.body, f, f.probe);
+        req.log.info({ wer: f.wer, grund: f.grund, probe: f.probe, ...r }, 'ZIP eingespielt');
+        return { probe: f.probe, ...r };
+      } catch (e) { freigaben.gibZurueck(req.headers.authorization, f); throw e; }
     });
   });
 

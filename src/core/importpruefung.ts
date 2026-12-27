@@ -16,6 +16,7 @@ export function pruefePaket(p: Paket, bestand?: Bestand, modul?: Pick<Fachmodul,
   if (!fach?.id || !fach.arten?.length) return ['Im Manifest fehlt die Fach-Deklaration.'];
 
   if (!/^[^\s:]+$/.test(fach.id)) return ['Die Kennung des Fachs darf weder Leerzeichen noch Doppelpunkt enthalten.'];
+  for (const k of ['name', 'modulname'] as const) if ((k === 'name' || (fach[k] ?? null) !== null) && (typeof fach[k] !== 'string' || !fach[k].trim())) f.push(`Die Deklaration nennt keinen gültigen Text für „${k}“.`);
   const jaNein = (x: { id: string; entfallen?: unknown }) => { if (x.entfallen !== undefined && x.entfallen !== null && typeof x.entfallen !== 'boolean') f.push(`${x.id}: „entfallen“ ist weder true noch false.`); };
 
   const arten = new Map(fach.arten.map((a) => [a.art, a])), eintraege = new Map<string, Eintrag>();

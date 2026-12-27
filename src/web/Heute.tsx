@@ -9,6 +9,7 @@ import type { Eintrag } from '../core/types.ts';
 import { darstellungFuer } from '../subjects/darstellungen.ts';
 import { ZUSTANDSNAMEN } from './Eintragsseite.tsx';
 import type { Lager } from './lager.ts';
+import { modulname } from './speicher.ts';
 import { Bildchen, fokussiere, Knotenbild, mehrzahl, ZustandZeichen } from './teile.tsx';
 
 /** Was heute nicht mehr drankommt, und warum. */
@@ -147,7 +148,7 @@ export function Heute({ lager, ueben, lernen, abschluss, einstellungen }: { lage
         </div>
         {aktiv.length > 1 && (
           <div class="faecher" role="group" aria-label="Fach">
-            {jeFach.map(({ f, pausiert, minuten: m }) => <button key={f.id} type="button" aria-pressed={f.id === lager.fach} onClick={() => lager.waehle(f.id)}>{f.name}<small>{pausiert ? 'pausiert' : m ? `${m} Min.` : 'erledigt'}</small></button>)}
+            {jeFach.map(({ f, pausiert, minuten: m }) => <button key={f.id} type="button" aria-pressed={f.id === lager.fach} onClick={() => lager.waehle(f.id)}>{modulname(f)}<small>{pausiert ? 'pausiert' : m ? `${m} Min.` : 'erledigt'}</small></button>)}
             <span>zusammen {jeFach.reduce((s, x) => s + (x.pausiert ? 0 : x.minuten), 0)} Min.</span>
           </div>
         )}

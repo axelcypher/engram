@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { heute } from '../core/tagesziel.ts';
 import { darstellungFuer, MODULNAMEN } from '../subjects/darstellungen.ts';
 import type { Lager } from './lager.ts';
+import { modulname } from './speicher.ts';
 import { Bildchen } from './teile.tsx';
 
 /** Was in einem Lernmodul heute ansteht. */
@@ -39,14 +40,14 @@ export function Modulwahl({ lager, waehle, einspielen }: { lager: Lager; waehle:
   return (
     <div class="modulwahl" ref={huelle} onKeyDown={taste} onFocusOut={(e) => { if (e.relatedTarget && !huelle.current?.contains(e.relatedTarget as Node)) setOffen(false); }}>
       <button type="button" class="modul" ref={knopf} aria-expanded={offen} title="Lernmodul wechseln" onClick={() => setOffen(!offen)}>
-        <span>{f ? (f.modulname ?? f.name) : 'Lernmodul'}{zusatz && <> <span lang={zusatz.lang}>{zusatz.text}</span></>}</span><Bildchen n="auf" g={14} />
+        <span>{f ? modulname(f) : 'Lernmodul'}{zusatz && <> <span lang={zusatz.lang}>{zusatz.text}</span></>}</span><Bildchen n="auf" g={14} />
       </button>
       {offen && (
         <div class="module" role="group" aria-label="Lernmodule">
           <p>Lernmodule</p>
           {lager.aktive.map((x) => (
             <button key={x.id} type="button" aria-current={x.id === lager.fach ? 'true' : undefined} onClick={() => { zu(); if (x.id !== lager.fach) waehle(x.id); }}>
-              <span>{x.modulname ?? x.name}{x.modulname && x.modulname !== x.name && <em>{x.name}</em>}<small>{stand(lager, x.id)}</small></span>{x.id === lager.fach && <Bildchen n="haken" g={16} />}
+              <span>{modulname(x)}{x.modulname && x.modulname !== x.name && <em>{x.name}</em>}<small>{stand(lager, x.id)}</small></span>{x.id === lager.fach && <Bildchen n="haken" g={16} />}
             </button>
           ))}
           {leer.map(([id, name]) => lager.konto?.verwaltet

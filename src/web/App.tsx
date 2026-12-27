@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useReducer, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'preact/hooks';
 import { darstellungFuer } from '../subjects/darstellungen.ts';
 import { Abschluss } from './Abschluss.tsx';
 import { Einstellungen } from './Einstellungen.tsx';
@@ -6,6 +6,7 @@ import { Graph } from './Graph.tsx';
 import { Heute } from './Heute.tsx';
 import type { Listenfilter } from '../core/liste.ts';
 import type { Lager } from './lager.ts';
+import { modulname } from './speicher.ts';
 import { Lernen } from './Lernen.tsx';
 import { Liste } from './Liste.tsx';
 import { Lizenzen } from './Lizenzen.tsx';
@@ -30,16 +31,26 @@ export function App({ lager }: { lager: Lager }) {
   // Vor dem ersten Zeichnen, sonst geht eine schnelle Meldung verloren
   useLayoutEffect(() => lager.abonniere(() => zeichne(undefined as never)), [lager]);
   /** Nennt die Adresse einen Eintrag eines anderen Lernmoduls, etwa nach „Zurück“, gilt dieses Modul. */
+  const lernfach = useRef('');
   const folge = useCallback(() => {
     const fach = new URLSearchParams(location.search).get('eintrag')?.split(':')[0];
     if (fach !== lager.fach && lager.aktive.some((f) => f.id === fach)) lager.waehle(fach!);
   }, [lager]);
-  useLayoutEffect(() => { if (lager.phase === 'bereit') folge(); }, [lager.phase, folge]);
+  // Auf einem neuen Gerät kommen die Module nacheinander an
+  const geladen = lager.phase === 'bereit' ? lager.aktive.length : 0;
+  useLayoutEffect(() => { if (geladen) folge(); }, [geladen, folge]);
+  useEffect(() => { if (ansicht === 'lernen' || ansicht === 'ueben') lernfach.current = lager.fach; }, [ansicht, lager.fach]);
   useEffect(() => {
-    const f = () => { folge(); setAnsicht(ansichtAus(location.pathname)); };
+    const f = () => {
+      folge();
+      let a = ansichtAus(location.pathname);
+      // „Zurück“ in eine Lektion, nachdem das Modul gewechselt wurde: Sie gehörte zum anderen.
+      if ((a === 'lernen' || a === 'ueben') && lernfach.current && lernfach.current !== lager.fach) { history.replaceState(null, '', PFADE.heute); a = 'heute'; }
+      setAnsicht(a);
+    };
     addEventListener('popstate', f);
     return () => removeEventListener('popstate', f);
-  }, [folge]);
+  }, [folge, lager]);
   useEffect(() => {
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', dunkel ? '#1b1e28' : '#e8ebf4');
   }, [dunkel]);
@@ -90,7 +101,7 @@ export function App({ lager }: { lager: Lager }) {
       <header class="top">
         <svg class="marke" width="24" height="24" viewBox="-12 -12 24 24" aria-hidden="true"><circle r="9.6" fill="none" stroke="currentColor" stroke-width="1.4" />{Array.from({ length: 10 }, (_, i) => <circle key={i} cx={6.4 * Math.sin((i * Math.PI) / 5)} cy={-6.4 * Math.cos((i * Math.PI) / 5)} r="0.95" fill="currentColor" opacity={i < 7 ? 1 : 0.35} />)}<circle r="3.1" fill="currentColor" /></svg>
         <strong class="name">Engram</strong>
-        {!voll && lager.phase === 'bereit' ? <Modulwahl lager={lager} waehle={wechsle} einspielen={() => gehe('einstellungen')} /> : f && <span class="modul">{f.modulname ?? f.name}{zusatz && <> <span lang={zusatz.lang}>{zusatz.text}</span></>}</span>}
+        {!voll && lager.phase === 'bereit' ? <Modulwahl lager={lager} waehle={wechsle} einspielen={() => { gehe('einstellungen'); setTimeout(() => { const e = document.getElementById('einspielen'); e?.scrollIntoView(); e?.focus({ preventScroll: true }); }); }} /> : f && <span class="modul">{modulname(f)}{zusatz && <> <span lang={zusatz.lang}>{zusatz.text}</span></>}</span>}
         <button type="button" class="leise hell" onClick={() => { merkeDunkel(!dunkel); setDunkel(!dunkel); }}>{dunkel ? <Sonne /> : <Mond />}<span>{dunkel ? 'Hell' : 'Dunkel'}</span></button>
       </header>
       <nav class="nav" aria-label="Bereiche">

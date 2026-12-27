@@ -17,7 +17,7 @@ Vorgehen: mit „suche“ finden, mit „lies“ ganz lesen, mit „aendere“ u
 - IDs bleiben für immer gleich und beginnen mit der Kennung des Fachs. Der Lernstand hängt an ID, Art und Fähigkeit und bleibt bei jeder Änderung erhalten. Eine ID nie für etwas anderes wiederverwenden.
 - Nichts wird gelöscht. Was wegfällt, bekommt „entfallen“: true.
 - Kontexte bestehen aus „teile“. Hat der verknüpfte Eintrag mehrere Bedeutungen, nennt „sinn“ die gemeinte. Bedeutungsnummern deshalb nicht umnummerieren.
-- Die Deklaration des Fachs (Arten, Fähigkeiten, Formen …) steht in „faecher“. „aendere“ ändert sie mit satz „fach“ und der Kennung des Fachs als id, auch zusammen mit Sätzen. Listen darin werden ganz ersetzt.
+- Die Deklaration des Fachs (Arten, Fähigkeiten, Formen …) steht in „faecher“. „aendere“ ändert sie mit satz „fach“ und der Kennung des Fachs als id, auch zusammen mit Sätzen. Listen ersetzt „aendere“ auch hier ganz; das nächste ZIP führt sie nach Kennung zusammen.
 - „antworten“ sind weitere richtige Antworten je Fähigkeit, „ungenau“ solche, nach denen die App noch einmal fragt.
 - Ein ganzes Fach, auch ein neues, kommt als ZIP mit manifest.json: mit „lade_teil“ in kleinen Teilen schicken, dann „spiele_ein“ mit „probe“: true und danach ohne. Wer den Server im Netz erreicht, nimmt für große Pakete „einspielfreigabe“.
 - Der Server ist führend: Beim nächsten ZIP bleiben die hier geänderten Felder, alle anderen übernimmt das ZIP. Haben beide dasselbe Feld geändert, nennt „faecher“ den Satz unter „strittig“ und „lies“ zeigt die „zipFassung“. Entscheiden: die ZIP-Fassung mit „nimm_zurueck“ und „ids“ nehmen oder den Satz in „aendere“ mit leeren „daten“ nennen, dann bleibt die Fassung des Servers.
@@ -72,7 +72,7 @@ function baueServer(db: Db, ablage: Medienablage, teile: Teilannahme, { freigabe
   }, ({ verbunden_mit, ...s }) => antworte(() => suche(db, { ...s, verbundenMit: verbunden_mit })));
 
   server.registerTool('lies', {
-    description: 'Liest Einträge vollständig, mit Beziehungen, Aufnahmen und Kontexten, in denen sie vorkommen.', annotations: LESEN,
+    description: 'Liest Einträge vollständig, mit Beziehungen, Aufnahmen und Kontexten, in denen sie vorkommen. IDs hier geänderter Beziehungen, Aufnahmen und Fächer zeigt „geaendert“ mit der Fassung aus dem ZIP.', annotations: LESEN,
     inputSchema: z.strictObject({ ids: z.array(z.string()).min(1).max(40), kontexte: z.int().min(0).max(50).default(5).describe('Höchstzahl der Beispielkontexte je Eintrag') }),
   }, ({ ids, kontexte }) => antworte(() => lies(db, [...new Set(ids)], kontexte)));
 
@@ -133,7 +133,7 @@ function baueServer(db: Db, ablage: Medienablage, teile: Teilannahme, { freigabe
 
   server.registerTool('spiele_ein', {
     description: 'Spielt ein mit „lade_teil“ geschicktes ZIP ein, ganz oder gar nicht und mit denselben Prüfungen wie in der App. Legt ein neues Fach an oder erneuert ein vorhandenes; hier geänderte Felder und alle Lernstände bleiben. „behalten“ nennt strittige Sätze. Fehlt Ton, zuerst das Tonpaket einspielen.',
-    annotations: { ...SCHREIBEN, idempotentHint: true },
+    annotations: SCHREIBEN,
     inputSchema: z.strictObject({ zip_sha256: PRUEFSUMME, wer, grund, probe: z.boolean().default(false).describe('Nur prüfen, nichts übernehmen') }),
   }, ({ zip_sha256, probe, ...anlass }) => antworte(async () => {
     const r = await nimmLieferung(db, ablage, teile.ganz(zip_sha256), anlass, probe);
