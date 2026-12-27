@@ -87,7 +87,7 @@ export function Eintragsseite({ lager, graph, id, oeffne, schliesse, imLernen, i
         </div>
       </div>
       {k.text && <p class="eheisst">{k.text}</p>}
-      {k.ton === id && inhalt.tonVon(id) && <Aussprache key={id} konto={lager.konto!.id} eintrag={id} vorlage={inhalt.tonVon(id)!.sha256} hilfe={d.aussprache} />}
+      {k.ton === id && inhalt.tonVon(id) && <Aussprache key={id} lager={lager} eintrag={id} vorlage={inhalt.tonVon(id)!.sha256} hilfe={d.aussprache?.(e)} />}
       <p class="emeta">
         {[...a.marken, ...(e.eigen ? ['selbst angelegt'] : [])].map((m, i) => <span key={m}>{i === 0 && <i class="punktfarbe" />}{m}</span>)}
         {z && <span><ZustandZeichen z={z} teils={nurTeils(z, teile)} />{nurTeils(z, teile) && 'teils '}{ZUSTANDSNAMEN[z]}</span>}

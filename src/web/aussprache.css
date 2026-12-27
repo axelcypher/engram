@@ -1,5 +1,6 @@
 /* Nachsprechen und vergleichen */
 .sprechen {
+  scroll-margin: 12px 0 100px;
   margin-top: 12px;
   font-size: 14px;
 }
@@ -29,6 +30,11 @@
 .swarte {
   color: var(--mute);
 }
+.nimmt {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
 .nimmt i {
   width: 12px;
   height: 12px;
@@ -38,7 +44,30 @@
   box-shadow: 0 0 0 calc(2px + var(--p, 0) * 9px) #d43a3a40;
   transition: box-shadow 80ms linear;
 }
+.sfertig {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+/* Enter gehört jetzt der Aufnahme */
+.app:has(.sprechen.laeuft) .fuss kbd {
+  display: none;
+}
+.sloesch {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 44px;
+  color: var(--mute);
+}
+.sloesch:hover {
+  color: var(--ink);
+}
 .wellen {
+  position: relative;
+  padding-right: 34px;
   max-width: 440px;
   margin: 0 auto 4px;
 }
@@ -59,12 +88,13 @@
   width: 100%;
   height: 30px;
 }
-.welle rect {
-  fill: var(--e);
+.welle path {
+  stroke: var(--e);
+  stroke-width: 2px;
   opacity: 0.55;
 }
-.welle:hover rect,
-.welle.an rect {
+.welle:hover path,
+.welle.an path {
   opacity: 1;
 }
 .welle.an span {
@@ -80,6 +110,9 @@
   text-align: center;
   color: var(--mute);
   font-size: 13px;
+}
+.eintrag .sprechen {
+  margin: 8px 0 14px;
 }
 .eintrag .sknoepfe {
   justify-content: flex-start;

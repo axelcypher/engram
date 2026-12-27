@@ -14,12 +14,12 @@ async function hole(sha: string): Promise<Response | null> {
 // Ein einziges Element: Nach dem ersten Antippen darf es auf dem Handy auch von selbst spielen.
 let spieler: HTMLAudioElement | undefined, url = '', lauf = 0;
 
-/** Wer sonst gerade spielt oder aufnimmt und dafür aufhören muss. */
-export const stoere = new Set<() => void>();
+/** Wer sonst gerade Ton benutzt: Er hört auf, oder er meldet, dass jetzt nichts anderes spielen darf. */
+export const stoere = new Set<() => boolean>();
 
 export async function spiele(sha: string | undefined): Promise<void> {
   if (!sha) return;
-  for (const f of stoere) f();
+  if ([...stoere].some((f) => f())) return;
   const n = ++lauf;
   spieler ??= new Audio();
   spieler.pause();

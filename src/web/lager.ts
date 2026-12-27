@@ -360,6 +360,9 @@ export class Lager {
     if (zeichen.size) await document.fonts.load('20px "Noto Sans JP Variable"', [...zeichen].join('')).catch(() => []);
   }
 
+  /** Ein anderes Fenster kann das Konto inzwischen abgemeldet haben. */
+  angemeldet(): boolean { return !!this.konto && !!erinnere(KONTO)?.includes(this.konto.id); }
+
   /** Nicht übertragene Antworten bleiben beim Konto auf dem Gerät liegen, bis es sich wieder anmeldet. */
   async abmelden(): Promise<void> {
     await this.gleicheAb();

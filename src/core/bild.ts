@@ -104,7 +104,7 @@ export interface Darstellung {
   /** Überschrift der Auswertung, wie viele Beispiele man schon ganz versteht. Ohne Angabe gibt es sie nicht. */
   verstaendlich?: string;
   /** Worauf man beim Vergleich der eigenen Aussprache achten kann. */
-  aussprache?: string;
+  aussprache?(e: Eintrag): string;
   /** Mehrzahl der Arten, für den Filter im Graphen. */
   arten: Record<string, string>;
   /** Farbklassen aus `kurz`, nach denen „Heute“ den Bestand aufteilt, mit Namen. */

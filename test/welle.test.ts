@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { Eintrag } from '../src/core/types.ts';
 import { balken, gesprochen } from '../src/core/welle.ts';
+import { aussprache } from '../src/subjects/ja/darstellung.ts';
 
 const RATE = 8000;
 /** Stille, Ton, Stille; Zeiten in Sekunden. */
@@ -21,6 +23,9 @@ describe('Wellenbild', () => {
     const mit = ton(1, 0.5, 0.5);
     mit[100] = 0.5;
     expect(gesprochen(mit, RATE)!.von).toBeGreaterThan(0.8);
+    const leise = ton(1, 0.5, 0.5, 0.07);
+    leise[100] = 0.9;
+    expect(gesprochen(leise, RATE)!.laut).toBeCloseTo(0.07, 2);
   });
   it('behält eine kurze Pause mitten im Wort', () => {
     const d = ton(0.5, 0.8, 0.5);
@@ -30,5 +35,15 @@ describe('Wellenbild', () => {
     expect(b.length).toBe(Math.ceil((g.bis - g.von) * 40 - 1e-6));
     expect(Math.max(...b)).toBe(1);
     expect(b.slice(5, -5).some((x) => x === 0)).toBe(true);
+  });
+});
+
+describe('Hilfe zum Vergleich', () => {
+  const zu = (titel: string, wortart = 'nomen') => aussprache({ id: 'x', art: 'wort', titel, fachdaten: { lesungen: [titel], wortart } } as Eintrag);
+  it('nennt nur, was im Wort vorkommt', () => {
+    expect(zu('いす')).toBe('Hör darauf, wo die Stimme sinkt.');
+    expect(zu('がっこう')).toBe('Hör auf den langen Vokal, auf die kleine Pause beim っ und darauf, wo die Stimme sinkt.');
+    expect(zu('コーヒー')).toContain('langen Vokal');
+    expect(zu('おもう', 'verb')).not.toContain('langen Vokal');
   });
 });

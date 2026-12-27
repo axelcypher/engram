@@ -17,9 +17,9 @@ function spitzen(daten: Float32Array, breite: number): number[] {
 
 /** Der Teil, in dem gesprochen wird, in Sekunden, mit etwas Rand. Nichts, wenn alles still ist. */
 export function gesprochen(daten: Float32Array, rate: number): { von: number; bis: number; laut: number } | undefined {
-  const breite = Math.max(1, Math.round(rate * FENSTER_S)), s = spitzen(daten, breite), laut = Math.max(0, ...s);
+  const breite = Math.max(1, Math.round(rate * FENSTER_S)), s = spitzen(daten, breite), laut = Math.max(0, ...s.map((x, i) => Math.min(x, s[i + 1] ?? 0, s[i + 2] ?? 0)));
+  // Ein einzelnes Knacken, etwa vom Tippen auf den Knopf, zählt nicht als Sprache und auch nicht für die Lautstärke
   if (laut < STILLE) return undefined;
-  // Ein einzelnes Knacken, etwa vom Tippen auf den Knopf, zählt nicht als Sprache
   const da = s.map((x) => x > Math.max(STILLE, laut * 0.08)), fest = da.map((x, i) => x && (da[i - 1] || da[i + 1]) && (da[i - 2] || da[i + 2]));
   const erster = fest.indexOf(true), letzter = fest.lastIndexOf(true);
   if (erster < 0) return undefined;

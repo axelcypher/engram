@@ -374,7 +374,7 @@ export function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre, ru
           {loesungOffen && !raten && bild.ton.length > 0 && (
             <Abschnitt label="Aussprache">
               <div class="spielen">{bild.ton.map((t, i) => <button key={t.zu} type="button" onClick={() => void spiele(inhalt.tonVon(t.zu)?.sha256)}><TonZeichen />{t.name}{i === 0 && <kbd>T</kbd>}</button>)}</div>
-              {offen && vorlage && <Aussprache konto={lager.konto!.id} eintrag={a.eintrag.id} vorlage={vorlage} hilfe={d.aussprache} taste={!graph} />}
+              {offen && vorlage && !graph && <Aussprache lager={lager} eintrag={a.eintrag.id} vorlage={vorlage} hilfe={d.aussprache?.(a.eintrag)} name={bild.ton.find((t) => t.zu === a.eintrag.id)?.name} taste />}
               <hr />
             </Abschnitt>
           )}
