@@ -1486,6 +1486,21 @@ mark:has(rt) {
   outline: 0;
   box-shadow: 0 10px 22px -14px var(--e);
 }
+.eingabe:has(.folgt) {
+  position: relative;
+}
+.eingabe:has(.folgt) input {
+  padding: 0 104px;
+}
+.folgt {
+  position: absolute;
+  top: 0;
+  right: 16px;
+  color: var(--mute);
+  font-size: 16px;
+  line-height: 50px;
+  pointer-events: none;
+}
 .erwartet {
   margin: 9px 0 0;
   color: var(--mute);

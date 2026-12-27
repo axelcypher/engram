@@ -25,7 +25,7 @@ export const themendaten = (e: Eintrag) => (e.fachdaten ?? {}) as {
   muster?: string[]; stufe?: number; stufenname?: string; formuebung?: Formuebung;
 };
 export const uebungsdaten = (e: Eintrag) => (e.fachdaten ?? {}) as { vorgabe?: { grundform?: Ruby[]; text?: string }; falscheLuecken?: string[]; auchMoeglich?: string[] };
-const wortdaten = (e: Eintrag) => (e.fachdaten ?? {}) as { lesungen?: string[]; wortart?: string; beugung?: string; formen?: { form: string; text: string; lesung: string }[] };
+export const wortdaten = (e: Eintrag) => (e.fachdaten ?? {}) as { lesungen?: string[]; wortart?: string; beugung?: string; formen?: { form: string; text: string; lesung: string }[] };
 
 export const typen: Aufgabentyp[] = [
   { id: 'EINF-GR', art: 'einfuehrung', sekunden: 45 },

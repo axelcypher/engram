@@ -233,6 +233,19 @@ describe('Formen üben', () => {
     expect(e('～ている: gerade dabei', { wortart: 'verb', form: 'te', anhang: 'います' })).toBe('höflich, gerade dabei');
     expect(e('～てもいい: dürfen', { wortart: 'verb', form: 'te', anhang: 'もいいですか' })).toBe('höflich fragen: dürfen');
   });
+  it('fragt vor einem Nomen nach der Stellung und erklärt sie danach', () => {
+    const p = mitGrammatik(), g = p.eintraege.find((e) => e.id === 'ja:g-02')!, w = p.eintraege.find((e) => e.id === 'ja:w-24')!;
+    g.fachdaten = { ...g.fachdaten, formuebung: { wortart: 'adjektiv', form: 'vor_nomen', stil: 'vor dem Nomen' } };
+    const bild = (beugung: string, phase: 'frage' | 'fertig') => {
+      w.fachdaten = { ...w.fachdaten, beugung };
+      const i = new Inhalt(p, modulFuer('ja'));
+      return d.bild({ art: 'lernen', zweck: 'erste', eintrag: i.eintrag('ja:g-02')!, faehigkeit: A, typ: i.typ('FORM'), form: { wort: 'ja:w-24', loesungen: ['x'] } }, { lage: { ...lage(T), inhalt: i }, phase, hilfen: new Set(), unterschied: false });
+    };
+    expect(bild('i', 'frage')).toMatchObject({ label: 'Wie steht das Wort vor einem Nomen?', eingabe: { folgt: '＋ Nomen' }, vorgabe: { text: 'vor dem Nomen' } });
+    expect(bild('i', 'frage').erlaeuterungen).toEqual([]);
+    expect(bild('i', 'fertig').erlaeuterungen[0]!.text).toContain('unverändert');
+    expect(bild('na', 'fertig').erlaeuterungen[0]!.text).toContain('brauchen な');
+  });
   it('setzt die Lesung nur über die Kanji', () => {
     const z = (a: string, b?: string) => furigana(a, b).map((r) => r.text + (r.lesung ? `(${r.lesung})` : '')).join('');
     expect([z('飲んで', 'のんで'), z('お茶', 'おちゃ'), z('して', 'して'), z('食べられる', 'たべられる'), z('見')]).toEqual(['飲(の)んで', 'お茶(ちゃ)', 'して', '食(た)べられる', '見']);

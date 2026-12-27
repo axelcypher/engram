@@ -345,7 +345,8 @@ export function Karte({ lager, dunkel, a, weiter, zurueck, beenden, beruehre, ru
 
           {tippen && phase === 'frage' && bild.eingabe && (
             <div class="eingabe">
-              <input ref={feld} value={text.wert} style={{ '--breit': Math.max(1, text.wert.length * (bild.eingabe.lang === 'ja' ? 1.02 : 0.56)) }} onInput={tippe} onCompositionEnd={nachIme} aria-label={bild.eingabe.name} lang={bild.eingabe.lang} autocomplete="off" autocapitalize="off" spellcheck={false} enterkeyhint="done" />
+              <input ref={feld} value={text.wert} style={{ '--breit': Math.max(1, text.wert.length * (bild.eingabe.lang === 'ja' ? 1.02 : 0.56)) }} onInput={tippe} onCompositionEnd={nachIme} aria-label={bild.eingabe.folgt ? `${bild.eingabe.name}, danach ${bild.eingabe.folgt}` : bild.eingabe.name} lang={bild.eingabe.lang} autocomplete="off" autocapitalize="off" spellcheck={false} enterkeyhint="done" />
+              {bild.eingabe.folgt && <span class="folgt" aria-hidden="true">{bild.eingabe.folgt}</span>}
               <p class="erwartet">Eingabe {bild.eingabe.vor} <u>{bild.eingabe.was}</u>{bild.eingabe.nach}</p>
             </div>
           )}

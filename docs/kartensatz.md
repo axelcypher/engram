@@ -59,7 +59,7 @@ Themen haben die Art `grammatik`, ihre Übungssätze die Art `uebung` mit der Ro
 
 - **Thema:** `titel`, `position` und in `fachdaten` die Lektion: `frage`, `kurzantwort`, `erklaerung` (Zeichen mit Lesung), `aufbau` (Liste davon), `tabelle` (`grundform`, `ergebnis`, `bedeutung`), `beispiele` (`furigana`, `bedeutung`), `stufe`, `stufenname`. Fähigkeiten sind `erkennen` (leitend) und `anwenden`; reine Erklärungen nennen `ohne: ["anwenden"]`.
 - **Übungssatz:** Genau ein Teil verweist mit `haupt` und `luecke` auf das Thema, sein `fachdaten.wort` nennt das gebeugte Wort. `fachdaten.vorgabe` (`grundform`, `text`) steht neben der Lücke. `falscheLuecken` braucht mindestens drei Texte, `falscheBedeutungen` auch oder fehlt ganz, `auchMoeglich` nennt, was ebenso stimmt. Übungssätze gelten nur für ihr Thema, nicht für die Wörter darin.
-- **`fachdaten.formuebung`** am Thema lässt Formen gelernter Wörter bilden: `wortart` und `form` (wie in `fachdaten.formen` der Wörter), auf Wunsch `anhang`, `stil` als Vorgabe, `nurMitForm` und `ausser` (IDs) als Einschränkung. Ohne `stil` steht bei einem `anhang` da, was im Titel hinter dem Doppelpunkt steht.
+- **`fachdaten.formuebung`** am Thema lässt Formen gelernter Wörter bilden: `wortart` und `form` (wie in `fachdaten.formen` der Wörter), auf Wunsch `anhang`, `stil` als Vorgabe, die immer neben dem Wort steht, `nurMitForm` und `ausser` (IDs) als Einschränkung. Ohne `stil` steht bei einem `anhang` da, was im Titel hinter dem Doppelpunkt steht. Bei der Form `vor_nomen` fragt die App nach der Stellung vor einem Nomen.
 
 Das Einspielen prüft diese Angaben, auch bei Änderungen über MCP.
 

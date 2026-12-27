@@ -4,7 +4,7 @@ import { kartenId, type Lernstand } from '../../core/lernstand.ts';
 import { beispiel, type Kontextstelle, type Lage } from '../../core/sitzung.ts';
 import type { Eintrag, Teil } from '../../core/types.ts';
 import { type Ruby, teilLesung } from './index.ts';
-import { formen, furigana, themendaten, uebungsdaten, vorgabeText } from './grammatik.ts';
+import { formen, furigana, themendaten, uebungsdaten, vorgabeText, wortdaten } from './grammatik.ts';
 import { angleichen, langeVokale } from './kana.ts';
 
 const NAMEN: Record<string, string> = {
@@ -78,14 +78,17 @@ function grammatikbild(a: Parameters<Darstellung['bild']>[0], { lage, phase, hil
   if (einfuehrung) return b;
   const ja = ' in Rōmaji oder Kana', wort = a.form && inhalt.eintrag(a.form.wort);
   if (wort) {
-    b.label = `${nr}Welche Form ist gesucht?`;
+    const vorNomen = d.formuebung?.form === 'vor_nomen';
+    b.label = `${nr}${vorNomen ? 'Wie steht das Wort vor einem Nomen?' : 'Welche Form ist gesucht?'}`;
     b.frage = { art: 'text', zeichen: fd(wort).furigana ?? [{ text: wort.titel ?? '' }], lang: 'ja' };
     b.vorgabe = { zeichen: [], text: vorgabeText(e, inhalt) };
     b.vorher = { label: 'Bedeutung der Grundform', text: bedeutung(wort) };
     const [text, gelesen] = a.form!.loesungen;
     b.antwort = { text: text!, zeichen: furigana(text!, gelesen), lang: 'ja' };
-    b.eingabe = { lang: 'ja', name: 'Form auf Japanisch', vor: 'der', was: 'Form', nach: ja };
+    b.eingabe = { lang: 'ja', name: 'Form auf Japanisch', vor: 'der', was: 'Form', nach: ja, ...(vorNomen && { folgt: '＋ Nomen' }) };
     b.selbst = 'Hattest du die Form so?';
+    // Bei い-Adjektiven gleicht die Lösung der Grundform, ohne Erklärung sähe das nach einem Fehler aus
+    if (fertig && vorNomen) b.erlaeuterungen.push({ label: 'Regel', text: wortdaten(wort).beugung === 'na' ? 'な-Adjektive brauchen な.' : 'い-Adjektive bleiben vor dem Nomen unverändert.' });
     if (fertig) b.erlaeuterungen.push({ label: 'Bedeutung der Grundform', text: bedeutung(wort) });
     return b;
   }

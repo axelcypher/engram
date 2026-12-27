@@ -72,7 +72,8 @@ export interface Bild {
   raten?: string;
   /** Hilfe, die sich vor der Antwort einblenden lässt. */
   hilfe?: { id: string; text: string; erschwert: boolean };
-  eingabe?: { lang: string; name: string; vor: string; was: string; nach: string };
+  /** `folgt` steht hinter dem Feld und zeigt, wovor die Antwort gehört. */
+  eingabe?: { lang: string; name: string; vor: string; was: string; nach: string; folgt?: string };
   /** Ton, der bei der Frage läuft und wiederholt werden kann. */
   tonFrage?: string;
   /** Knöpfe nach der Antwort; der erste läuft von selbst. */
