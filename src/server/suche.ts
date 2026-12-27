@@ -58,7 +58,7 @@ export async function faecher(db: Db) {
        union all select fach, 'beziehung', art, id, coalesce((daten->>'entfallen')::boolean, false) from beziehung
        union all select fach, 'medium', daten->>'art', id, coalesce((daten->>'entfallen')::boolean, false) from medium) x group by 1, 2, 3 order by 1, 2, 3`)).rows;
   return f.map(({ manifest, geaendert, ...x }) => ({
-    ...x, seitZipGeaendert: geaendert, saetze: zahlen.filter((z) => z.fach === x.id).map(({ fach: _, ...z }) => z), deklaration: manifest.fach,
+    ...x, seitZipGeaendert: geaendert, saetze: zahlen.filter((z) => z.fach === x.id).map(({ fach: _, ...z }) => z), deklaration: manifest.fach, quellen: manifest.quellen,
   }));
 }
 

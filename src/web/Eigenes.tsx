@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { baueBeispiel, doppelte, type Eigenfeld, type Eigenform, eigenformen, formFuer, fuehreEigenenZusammen, kontextart, LEER, type Neu, stellenOhneEintrag, themenart, WERT, type Werte } from '../core/eigen.ts';
-import type { Inhalt } from '../core/inhalt.ts';
-import { EIGEN, type Eintrag, ZUORDNUNG } from '../core/types.ts';
+import { BEISPIELFELDER, doppelte, type Eigenfeld, type Eigenform, eigenformen, eigeneWerte, formFuer, fuehreEigenenZusammen, gruppenVon, LEER, loescheEigenen, speichereBeispiel, speichereEigenen, stellenOhneEintrag, themenart, type Werte } from '../core/eigen.ts';
+import { EIGEN, type Eintrag } from '../core/types.ts';
 import { darstellungFuer } from '../subjects/darstellungen.ts';
 import type { Lager } from './lager.ts';
 import { Bildchen, mehrzahl } from './teile.tsx';
@@ -15,11 +14,6 @@ const liesEntwurf = (k: string): Entwurf | undefined => { try { return JSON.pars
 const merkeEntwurf = (k: string, e?: Entwurf) => { try { if (e) sessionStorage.setItem(ablage(k), JSON.stringify(e)); else sessionStorage.removeItem(ablage(k)); } catch { /* nur bis zum Schließen */ } };
 
 const neueId = () => EIGEN + crypto.randomUUID();
-const setze = (id: string, felder: object): Neu[] => Object.entries(felder).map(([feld, wert]) => ({ typ: 'setze', daten: { bereich: 'eigen', id, feld, wert } }));
-/** Nur was seit dem Öffnen geändert wurde, damit ein anderes Gerät inzwischen andere Felder ändern konnte. */
-const geaendert = (start: Werte, w: Werte, felder: string[]) => Object.fromEntries(felder.filter((k) => (w[k] ?? '').trim() !== (start[k] ?? '')).map((k) => [WERT + k, (w[k] ?? '').trim()]));
-const rohVon = (i: Inhalt, id: string) => i.ueber.eigene.find((x) => x.id === id);
-const gruppenVon = (i: Inhalt) => [...i.eintraege.values()].filter((e) => !e.entfallen && i.rolle(e.id) === 'gruppe').sort((a, b) => (a.titel ?? '').localeCompare(b.titel ?? '', 'de'));
 /** Esc schließt, was offen ist; der Entwurf bleibt. Während einer Eingabe mit Vorschlägen gehört die Taste dorthin. */
 const beiEsc = (zu: () => void) => (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.isComposing) { e.stopPropagation(); zu(); } };
 
@@ -42,8 +36,7 @@ const beispielfelder = (erklaerung: string, lang?: string): Eigenfeld[] => [
   { id: 'b-ziel', name: 'So steht es im Satz', lang, pflicht: true, hinweis: 'Dieser Teil wird markiert und beim Üben als Lücke abgefragt.' },
   { id: 'b-uebersetzung', name: erklaerung, pflicht: true },
 ];
-const BEISPIEL = ['text', 'ziel', 'lesung', 'uebersetzung'];
-const beispielWerte = (w: Werte): Werte => Object.fromEntries(BEISPIEL.map((k) => [k, w[`b-${k}`] ?? '']));
+const beispielWerte = (w: Werte): Werte => Object.fromEntries(BEISPIELFELDER.map((k) => [k, w[`b-${k}`] ?? '']));
 const mitB = (f: Record<string, string>) => Object.fromEntries(Object.entries(f).map(([k, v]) => [`b-${k}`, v]));
 /** Findet den Eintrag beim Tippen des Satzes, bis jemand die Stelle selbst angibt. */
 const mitZiel = (w: Werte, neu: Werte, finde: (text: string) => string | undefined): Werte => {
@@ -69,9 +62,9 @@ const bisher = (form: Eigenform, w: Werte, id: string): Eintrag | undefined => {
 export function EigenerEintrag({ lager, e, text, fertig, abbrechen, oeffne }: { lager: Lager; e?: Eintrag; text?: string; fertig: (id: string) => void; abbrechen: () => void; oeffne: (id: string) => void }) {
   const lage = lager.lage(), { inhalt } = lage, fach = inhalt.fach.id, d = darstellungFuer(fach), formen = eigenformen(inhalt), schluessel = `${lager.konto?.id}|${fach}|${e?.id ?? NEU}`;
   const [anfang] = useState((): Entwurf => {
-    const roh = e && rohVon(inhalt, e.id), alt = liesEntwurf(schluessel), start: Werte = roh ? { ...roh.werte, thema: roh.thema ?? '' } : {};
+    const alt = liesEntwurf(schluessel), start = e ? eigeneWerte(inhalt, e.id) : {};
     // Wer nach etwas anderem gesucht hat, fängt damit neu an
-    return alt && (!text || alt.gesucht === text) ? alt : { gesucht: text, start, w: roh ? start : text ? (formen[0]!.vorbelegt?.(text.trim()) ?? {}) : {} };
+    return alt && (!text || alt.gesucht === text) ? alt : { gesucht: text, start, w: e ? start : text ? (formen[0]!.vorbelegt?.(text.trim()) ?? {}) : {} };
   });
   const [w, setW] = useState<Werte>(anfang.w), start = anfang.start;
   const [fehler, setFehler] = useState<Record<string, string>>({}), [zuordnen, setZuordnen] = useState<ReadonlySet<string>>(new Set());
@@ -91,15 +84,11 @@ export function EigenerEintrag({ lager, e, text, fertig, abbrechen, oeffne }: { 
   const weg = () => { merkeEntwurf(schluessel); abbrechen(); };
   const speichere = async () => {
     if (laeuft.current) return;
-    const g = form.baue(w), b = !e && form.beispiel && (w['b-text'] || w['b-uebersetzung'])?.trim() ? beispielWerte(w) : undefined;
-    const bf = b && g.wert ? baueBeispiel(form, { ...g.wert, id, art: form.art }, b).fehler : undefined;
-    if (!g.wert || bf) { setFehler({ ...g.fehler, ...(bf && mitB(bf)) }); return zumFehler(ref.current); }
+    const mitBeispiel = !e && form.beispiel && (w['b-text'] || w['b-uebersetzung'])?.trim();
+    const g = speichereEigenen(inhalt, form, { id, neu: !e, start, w, beispiel: mitBeispiel ? { id: neueId(), w: beispielWerte(w) } : undefined, stellen: stellen.filter((s) => zuordnen.has(s.kontext.id)) });
+    if (!g.wert) { setFehler({ ...g.fehler, ...(g.beispielfehler && mitB(g.beispielfehler)) }); return zumFehler(ref.current); }
     laeuft.current = true;
-    const neu = setze(id, { ...(!e && { fach, art: form.art }), ...geaendert(start, w, form.felder.map((f) => f.id)), ...((w.thema ?? '') !== (start.thema ?? '') && { thema: w.thema }) });
-    if (!e && w.notiz?.trim()) neu.push({ typ: 'setze', daten: { bereich: 'eintrag', id, feld: 'notiz', wert: w.notiz.trim() } });
-    if (b) neu.push(...setze(neueId(), { fach, art: kontextart(inhalt.fach), zu: id, ...geaendert({}, b, BEISPIEL) }));
-    for (const s of stellen) if (zuordnen.has(s.kontext.id)) neu.push({ typ: 'setze', daten: { bereich: 'eintrag', id: s.kontext.id, feld: ZUORDNUNG + s.text, wert: id } });
-    if (neu.length) await lager.schreibeAlle(neu);
+    if (g.wert.length) await lager.schreibeAlle(g.wert);
     merkeEntwurf(schluessel);
     fertig(id);
   };
@@ -145,18 +134,17 @@ export function EigenerEintrag({ lager, e, text, fertig, abbrechen, oeffne }: { 
 /** Eigenes Beispiel zu irgendeinem Eintrag, neu oder zum Ändern. */
 export function EigenesBeispiel({ lager, e, k, zu }: { lager: Lager; e: Eintrag; k?: Eintrag; zu: () => void }) {
   const { inhalt } = lager.lage(), form = formFuer(inhalt, e.art), ref = useRef<HTMLFormElement>(null), laeuft = useRef(false);
-  const [start] = useState((): Werte => (k && rohVon(inhalt, k.id)?.werte) ?? {}), [w, setW] = useState<Werte>(() => ({ ...mitB(start), ...(k && { 'b-selbst': '1' }) }));
+  const [start] = useState((): Werte => (k ? eigeneWerte(inhalt, k.id) : {})), [w, setW] = useState<Werte>(() => ({ ...mitB(start), ...(k && { 'b-selbst': '1' }) }));
   const [fehler, setFehler] = useState<Record<string, string>>({});
   useLayoutEffect(() => { ref.current?.querySelector<HTMLElement>('input')?.focus(); }, []);
   return (
     <form class="eigen" ref={ref} noValidate onKeyDown={beiEsc(zu)} onSubmit={(ev) => {
       ev.preventDefault();
       if (laeuft.current) return;
-      const b = beispielWerte(w), f = baueBeispiel(form, e, b).fehler;
-      if (f) { setFehler(mitB(f)); return zumFehler(ref.current); }
+      const g = speichereBeispiel(inhalt, e, { id: k?.id ?? neueId(), neu: !k, start, w: beispielWerte(w) });
+      if (!g.wert) { setFehler(mitB(g.fehler)); return zumFehler(ref.current); }
       laeuft.current = true;
-      const neu = setze(k?.id ?? neueId(), { ...(!k && { fach: inhalt.fach.id, art: kontextart(inhalt.fach), zu: e.id }), ...geaendert(start, b, BEISPIEL) });
-      if (neu.length) void lager.schreibeAlle(neu);
+      if (g.wert.length) void lager.schreibeAlle(g.wert);
       zu();
     }}>
       <Beispielfelder w={w} fehler={fehler} aendere={(neu) => { setW(mitZiel(w, neu, (s) => form?.findeIn?.(e, s))); setFehler({}); }} lang={form?.felder.find((f) => f.lang)?.lang} erklaerung={form?.beispiel ?? ''} />
@@ -170,7 +158,7 @@ export function EigeneKnoepfe({ lager, e, ziel, aendern, oeffne, geloescht }: { 
   const [frage, setFrage] = useState(false), { inhalt } = lager.lage(), beispiele = inhalt.kontexteVon(e.id).filter((k) => k.eigen), knopf = useRef<HTMLButtonElement>(null), bewegt = useRef(false);
   useEffect(() => { if (bewegt.current) knopf.current?.focus(); }, [frage]);
   const frageUm = (x: boolean) => { bewegt.current = true; setFrage(x); };
-  const loesche = async () => { await lager.schreibeAlle([e, ...beispiele].flatMap((x) => setze(x.id, { geloescht: true }))); geloescht(); };
+  const loesche = async () => { await lager.schreibeAlle(loescheEigenen(inhalt, e)); geloescht(); };
   return (
     <div class="eeigen">
       {ziel && <div class="ezusammen"><p><strong>{e.titel}</strong> steht jetzt auch im Kartensatz. Beim Zusammenführen bleiben Lernstand, Notiz, Beispiele und deine Antworten erhalten.</p><button type="button" class="kn" onClick={() => void lager.schreibeAlle(fuehreEigenenZusammen(e, ziel)).then(() => oeffne(ziel.id))}><Bildchen n="paar" g={15} />Zusammenführen</button></div>}

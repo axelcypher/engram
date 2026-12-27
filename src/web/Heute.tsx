@@ -7,22 +7,14 @@ import { gezaehlteDauer, kartenId } from '../core/lernstand.ts';
 import { fuehrtEin, type Lage, mehrNeues, wartende } from '../core/sitzung.ts';
 import { tagPlus } from '../core/tag.ts';
 import { aufbau, faelligIn, gruppen, gruppeVon, naechsteLektion, schleifenzustand } from '../core/schleife.ts';
-import { heute, type Rest } from '../core/tagesziel.ts';
+import { gliederung, heute, type Rest } from '../core/tagesziel.ts';
 import type { BereichDeklaration, Eintrag } from '../core/types.ts';
 import { darstellungFuer, einheitVon } from '../subjects/darstellungen.ts';
 import { ZUSTANDSNAMEN } from './Eintragsseite.tsx';
+import { nichtMehrHeute } from '../subjects/rueckblick.ts';
 import type { Lager } from './lager.ts';
 import { modulname } from './speicher.ts';
 import { Bildchen, fokussiere, Knotenbild, mehrzahl, ZustandZeichen } from './teile.tsx';
-
-/** Was heute nicht mehr drankommt, und warum. */
-export function nichtMehrHeute({ bleiben, paareBleiben, neuesBleibt, grenze }: Rest): string {
-  const n = bleiben + paareBleiben, wo = grenze === 'fragen' ? 'die Höchstzahl an Fragen für heute' : 'dein Zeitziel';
-  if (!n) return neuesBleibt ? `Für mehr Neues reicht ${grenze === 'fragen' ? 'die Höchstzahl an Fragen' : 'dein Zeitziel'} heute nicht.` : '';
-  const was = [bleiben && `${bleiben} ${mehrzahl(bleiben, ['Wiederholung', 'Wiederholungen'])}`, paareBleiben && `${paareBleiben} ${mehrzahl(paareBleiben, ['Verwechslungspaar', 'Verwechslungspaare'])}`].filter(Boolean).join(' und ');
-  if (grenze === 'pause') return `${was} ${mehrzahl(n, ['kommt', 'kommen'])} an den nächsten Tagen dran, nach der Pause geht es in kleinen Schritten weiter.`;
-  return `${was} ${mehrzahl(n, ['passt', 'passen'])} nicht mehr in ${wo} und ${mehrzahl(n, ['kommt', 'kommen'])} an den nächsten Tagen dran.${neuesBleibt ? ' Neues wartet so lange.' : ''}`;
-}
 
 const minutenAm = (l: Lage, tag: string) => l.stand.tag(tag).schritte.reduce((n, s) => n + gezaehlteDauer(s), 0) / 60_000;
 const alsDatum = (tag: string) => new Date(`${tag}T12:00:00`);
@@ -66,27 +58,10 @@ function Stand({ l }: { l: Lage }) {
   );
 }
 
-/** Der Plan in Gruppen: was wiederholt wird, was neu ist und was erstmals in einer weiteren Richtung kommt. */
+/** Der Plan in Gruppen, dazu die Stücke des Rings. */
 function gliedere(l: Lage, p: Rest) {
-  const { inhalt, stand, lerntag } = l, einheit = einheitIn(l), n = p.aufgaben;
-  // Ausgesetztes und Verschobenes hat heute keine Aufgaben mehr.
-  const faeden = p.faeden.filter((f) => p.je.karten.has(kartenId(f.eintrag, f.faehigkeit)));
-  // Was heute eingeführt wurde und noch eine Antwort braucht, zählt weiter als neu.
-  const heuteNeu = faeden.map((f) => inhalt.eintrag(f.eintrag)!).filter((e) => stand.eingefuehrt.get(e.id) === lerntag && !stand.karten.has(kartenId(e.id, inhalt.leitend(e))));
-  const neu = [...new Set([...heuteNeu, ...p.neu])];
-  const angefangen = faeden.filter((f) => !neu.some((e) => e.id === f.eintrag));
-  const erst = new Map<string, Eintrag[]>();
-  const dazu = (f: string, e: Eintrag) => { const x = erst.get(f) ?? []; if (!x.includes(e)) x.push(e); erst.set(f, x); };
-  for (const f of angefangen) { const e = inhalt.eintrag(f.eintrag)!; if (f.faehigkeit !== inhalt.leitend(e) && !stand.karten.has(kartenId(f.eintrag, f.faehigkeit))) dazu(f.faehigkeit, e); }
-  for (const x of p.neueFaehigkeiten) dazu(x.faehigkeit, x.eintrag);
-  /** Schon einmal beantwortet, oder an einem früheren Tag kennengelernt und noch zu prüfen. */
-  const nochmal = angefangen.filter((f) => stand.karten.has(kartenId(f.eintrag, f.faehigkeit)) || f.faehigkeit === inhalt.leitend(inhalt.eintrag(f.eintrag)!));
-  const wieder = new Set([...p.faellig.map((k) => k.eintrag), ...p.nachholen.map((x) => x.eintrag.id), ...nochmal.map((f) => f.eintrag)]).size;
-  /** Wiederholungen je Fähigkeit; was am selben Eintrag hängt, zählt hier einzeln. */
-  const jeRichtung = new Map<string, number>();
-  for (const id of new Set([...p.faellig.map((k) => kartenId(k.eintrag, k.faehigkeit)), ...p.nachholen.map((x) => kartenId(x.eintrag.id, x.faehigkeit)), ...nochmal.map((x) => kartenId(x.eintrag, x.faehigkeit))])) { const f = id.slice(id.lastIndexOf('|') + 1), z = p.je.karten.get(id); if (z) jeRichtung.set(f, (jeRichtung.get(f) ?? 0) + z); }
-  const zuTun = [...jeRichtung.values()].reduce((n, z) => n + z, 0);
-  const mit = (liste: Eintrag[], f?: string) => liste.reduce((n, e) => n + (p.je.karten.get(kartenId(e.id, f ?? inhalt.leitend(e)!)) ?? 0), 0);
+  const einheit = einheitIn(l), n = p.aufgaben;
+  const { faeden, neu, erst, wieder, jeRichtung, zuTun, mit } = gliederung(l, p);
   /** Woraus der Plan besteht; der Ring zeigt es in denselben Farben wie die Zeichen vor den Abschnitten. */
   const anteile = [['wieder', zuTun], ['neu', mit(neu)], ...[...erst].map(([f, x], i): [string, number] => [erstart(l, i), mit(x, f)]), ['paar', p.je.paare]].filter(([, z]) => z) as [string, number][], ganz = anteile.reduce((s, [, z]) => s + z, 0);
   const bogen = anteile.map(([was, z], i) => ({ was, lang: Math.max(1.6, (z / ganz) * 100 - (anteile.length > 1 ? 1.4 : 0)), ab: -90 + (360 * anteile.slice(0, i).reduce((s, [, x]) => s + x, 0)) / ganz }));
@@ -210,12 +185,12 @@ function Bereich({ lager, b, lernen, abschluss, nachschlagen }: { lager: Lager; 
 /** Der Bereich, in dem in einer Schleife gelernt wird: fällig ist hier wenig, neue Lektionen gibt es so viele, wie man mag. */
 function Kreisbereich({ lager, b, lernen, uebersicht }: { lager: Lager; b: BereichDeklaration; lernen: () => void; uebersicht: () => void }) {
   const l = lager.lage(lager.fach, b.id), p = heute(l), pausiert = !!lager.bereichswert<boolean>(lager.fach, b, 'pausiert'), d = darstellungFuer(lager.fach).schleife!, { bogen } = gliedere(l, p);
-  const alle = gruppen(l.inhalt), je = alle.map((g) => ({ g, n: faelligIn(l, g).length })).filter((x) => x.n), neu = !l.inhalt.reihe.some((e) => l.stand.eingefuehrt.has(e.id)), hier = naechsteLektion(l, lager.gruppe);
+  const alle = gruppen(l.inhalt), je = alle.map((g) => ({ g, n: faelligIn(l, g).length })).filter((x) => x.n), neu = !l.inhalt.reihe.some((e) => l.stand.eingefuehrt.has(e.id)), hier = naechsteLektion(l, lager.gruppe());
   // Ist eine Gruppe fertig, geht es in der anderen weiter
-  const gruppe = hier ? lager.gruppe : (alle.find((g) => naechsteLektion(l, g)) ?? lager.gruppe), naechste = hier ?? naechsteLektion(l, gruppe), zeichen = l.inhalt.schleifenreihe.filter((e) => gruppeVon(l.inhalt, e) === gruppe), sitzen = zeichen.filter((e) => ['sitzt', 'gekonnt'].includes(schleifenzustand(l.inhalt, l.stand, e.id))).length;
+  const gruppe = hier ? lager.gruppe() : (alle.find((g) => naechsteLektion(l, g)) ?? lager.gruppe()), naechste = hier ?? naechsteLektion(l, gruppe), zeichen = l.inhalt.schleifenreihe.filter((e) => gruppeVon(l.inhalt, e) === gruppe), sitzen = zeichen.filter((e) => ['sitzt', 'gekonnt'].includes(schleifenzustand(l.inhalt, l.stand, e.id))).length;
   const getan = l.stand.tag(l.lerntag).schritte.length > 0, minuten = Math.max(1, Math.round(p.minuten)), wer = `b-${b.id}`;
   // Steht nur in der anderen Gruppe etwas an, geht es dort weiter
-  const wo = !je.length ? gruppe : je.some((x) => x.g === lager.gruppe) ? undefined : je[0]!.g;
+  const wo = !je.length ? gruppe : je.some((x) => x.g === lager.gruppe()) ? undefined : je[0]!.g;
   const los = () => { lager.waehleBereich(b.id); if (wo) lager.waehleGruppe(wo); lernen(); };
   return (
     <section class={`bereich${pausiert ? ' ruht' : ''}`} aria-labelledby={wer}>

@@ -6,7 +6,10 @@ import { gleich, Importfehler, SATZARTEN } from './bestand.ts';
 import type { Db } from './db.ts';
 import type { Medienablage } from './medien.ts';
 import { type Freigaben, nimmLieferung, Teilannahme, TEIL_HOECHSTENS } from './lieferung.ts';
+import { Lernbegleiter } from './lernen.ts';
+import { LERNHINWEISE, registriereLernen } from './mcplernen.ts';
 import { erledige, meldungen } from './meldungen.ts';
+import { einesNachDemAnderen, holePaket, PAKETQUELLEN } from './pakete.ts';
 import { nimmZip, nimmZurueck, pflege } from './pflege.ts';
 import { faecher, lies, suche, verlauf } from './suche.ts';
 
@@ -19,9 +22,11 @@ Vorgehen: mit „suche“ finden, mit „lies“ ganz lesen, mit „aendere“ u
 - Kontexte bestehen aus „teile“. Hat der verknüpfte Eintrag mehrere Bedeutungen, nennt „sinn“ die gemeinte. Bedeutungsnummern deshalb nicht umnummerieren.
 - Die Deklaration des Fachs (Arten, Fähigkeiten, Formen …) steht in „faecher“. „aendere“ ändert sie mit satz „fach“ und der Kennung des Fachs als id, auch zusammen mit Sätzen. Listen ersetzt „aendere“ auch hier ganz; das nächste ZIP führt sie nach Kennung zusammen.
 - „antworten“ sind weitere richtige Antworten je Fähigkeit, „ungenau“ solche, nach denen die App noch einmal fragt.
-- Ein ganzes Fach, auch ein neues, kommt als ZIP mit manifest.json: mit „lade_teil“ in kleinen Teilen schicken, dann „spiele_ein“ mit „probe“: true und danach ohne. Wer den Server im Netz erreicht, nimmt für große Pakete „einspielfreigabe“.
+- Ein ganzes Fach, auch ein neues, kommt als ZIP mit manifest.json: mit „lade_teil“ in kleinen Teilen schicken, dann „spiele_ein“ mit „probe“: true und danach ohne. Große Pakete holt sich der Server mit „hole_paket“ von einer erlaubten Adresse selbst; wer ihn im Netz erreicht, nimmt „einspielfreigabe“.
 - Der Server ist führend: Beim nächsten ZIP bleiben die hier geänderten Felder, alle anderen übernimmt das ZIP. Haben beide dasselbe Feld geändert, nennt „faecher“ den Satz unter „strittig“ und „lies“ zeigt die „zipFassung“. Entscheiden: die ZIP-Fassung mit „nimm_zurueck“ und „ids“ nehmen oder den Satz in „aendere“ mit leeren „daten“ nennen, dann bleibt die Fassung des Servers.
-- Jede Änderung steht im „verlauf“ und lässt sich mit „nimm_zurueck“ zurücknehmen.`;
+- Jede Änderung steht im „verlauf“ und lässt sich mit „nimm_zurueck“ zurücknehmen.
+
+${LERNHINWEISE}`;
 
 const hash = (s: string) => createHash('sha256').update(s).digest();
 export const istMcp = (req: FastifyRequest): boolean => req.routeOptions.url === '/mcp';
@@ -45,9 +50,9 @@ const LESEN = { readOnlyHint: true, openWorldHint: false }, SCHREIBEN = { readOn
 
 export interface Einspielen { freigaben: Freigaben; adresse: string }
 
-function baueServer(db: Db, ablage: Medienablage, teile: Teilannahme, { freigaben, adresse }: Einspielen, zusatz: string | undefined, melde: (was: object, text: string) => void): McpServer {
+function baueServer(db: Db, ablage: Medienablage, teile: Teilannahme, begleiter: Lernbegleiter, { freigaben, adresse }: Einspielen, quellen: readonly string[], zusatz: string | undefined, melde: (was: object, text: string) => void): McpServer {
   const server = new McpServer({ name: 'engram', version: '1' }, { instructions: zusatz ? `${HINWEISE}\n\n${zusatz}` : HINWEISE });
-  const antworte = async (arbeit: () => Promise<unknown>) => {
+  const antworte = async (arbeit: () => Promise<unknown>, vorweg = 'Nichts geändert.') => {
     try { return { content: [{ type: 'text' as const, text: JSON.stringify(await arbeit()) }] }; } catch (e) {
       if (!(e instanceof Importfehler)) {
         melde({ fehler: (e as Error).stack }, 'MCP');
@@ -55,7 +60,7 @@ function baueServer(db: Db, ablage: Medienablage, teile: Teilannahme, { freigabe
         return { isError: true, content: [{ type: 'text' as const, text: eingabe ? 'Die Eingabe enthält ungültige Zeichen oder Werte.' : 'Interner Fehler.' }] };
       }
       const mehr = e.fehler.length - 50;
-      return { isError: true, content: [{ type: 'text' as const, text: ['Nichts geändert.', ...e.fehler.slice(0, 50), ...(mehr > 0 ? [`… und ${mehr} weitere Fehler.`] : [])].join('\n') }] };
+      return { isError: true, content: [{ type: 'text' as const, text: [...(vorweg ? [vorweg] : []), ...e.fehler.slice(0, 50), ...(mehr > 0 ? [`… und ${mehr} weitere Fehler.`] : [])].join('\n') }] };
     }
   };
 
@@ -142,6 +147,16 @@ function baueServer(db: Db, ablage: Medienablage, teile: Teilannahme, { freigabe
     return { probe, ...r };
   }));
 
+  server.registerTool('hole_paket', {
+    description: `Holt ein ZIP bis 100 MB von einer https-Adresse und spielt es ein, mit denselben Prüfungen wie „spiele_ein“. Der Server lädt es selbst und muss dafür nicht erreichbar sein. Erlaubte Quellen: ${quellen.join(', ')}. Die Prüfsumme ist Pflicht. Kurzlebige signierte Adressen gehen und werden nirgends festgehalten.`,
+    annotations: { ...SCHREIBEN, openWorldHint: true },
+    inputSchema: z.strictObject({ url: z.string().min(1).max(4000), zip_sha256: PRUEFSUMME.describe('SHA-256 des ganzen ZIPs'), wer, grund, probe: z.boolean().default(false).describe('Nur prüfen, nichts übernehmen') }),
+  }, ({ url, zip_sha256, probe, ...anlass }) => antworte(async () => {
+    const r = await einesNachDemAnderen(async () => nimmLieferung(db, ablage, await holePaket(url, zip_sha256, quellen), anlass, probe));
+    melde({ ...anlass, probe, ...r }, 'ZIP eingespielt');
+    return { probe, ...r };
+  }));
+
   server.registerTool('einspielfreigabe', {
     description: 'Erlaubt 30 Minuten lang, ein ZIP bis 100 MB direkt an den Server zu schicken, und nennt den Befehl dafür. Für große Pakete und nur, wenn der Rechner den Server im Netz erreicht. Die Antwort auf die Übertragung ist der Bericht. Die Freigabe gilt für ein Einspielen, mit „probe“ beliebig oft.',
     annotations: SCHREIBEN, inputSchema: z.strictObject({ wer, grund, probe: z.boolean().default(false).describe('Nur prüfen, nichts übernehmen') }),
@@ -159,12 +174,13 @@ function baueServer(db: Db, ablage: Medienablage, teile: Teilannahme, { freigabe
     description: 'Vermerkt, dass gemeldete Fehler bearbeitet sind.', annotations: { ...SCHREIBEN, idempotentHint: true },
     inputSchema: z.strictObject({ ids: z.array(z.uuid()).min(1).max(200), wer, vermerk: z.string().trim().min(1).max(500).describe('Was daraus geworden ist') }),
   }, ({ ids, wer: w, vermerk }) => antworte(async () => ({ erledigt: await erledige(db, ids, `${w}: ${vermerk}`) })));
+  registriereLernen(server, antworte, db, ablage, begleiter, tonart);
   return server;
 }
 
 /** Anschluss für Agenten: Streamable HTTP ohne Sitzungen, mit einem Schlüssel für alle. */
-export function registriereMcp(app: FastifyInstance, db: Db, ablage: Medienablage, k: { schluessel: string; hinweise?: string }, einspielen: Einspielen): void {
-  const teile = new Teilannahme(), soll = hash(`Bearer ${k.schluessel}`), mcp = createMcpHandler(() => baueServer(db, ablage, teile, einspielen, k.hinweise, (was, text) => app.log.info(was, text)), { onerror: (e) => app.log.warn({ fehler: e.message }, 'MCP') });
+export function registriereMcp(app: FastifyInstance, db: Db, ablage: Medienablage, k: { schluessel: string; hinweise?: string; quellen?: string[] }, einspielen: Einspielen): void {
+  const teile = new Teilannahme(), begleiter = new Lernbegleiter(db), soll = hash(`Bearer ${k.schluessel}`), mcp = createMcpHandler(() => baueServer(db, ablage, teile, begleiter, einspielen, k.quellen ?? PAKETQUELLEN, k.hinweise, (was, text) => app.log.info(was, text)), { onerror: (e) => app.log.warn({ fehler: e.message }, 'MCP') });
   app.addHook('onClose', () => mcp.close());
   app.route({
     method: ['GET', 'POST', 'DELETE'], url: '/mcp', exposeHeadRoute: false,

@@ -1,5 +1,16 @@
 # Änderungen
 
+## 0.14.0
+
+Der Anschluss für Agenten kann jetzt, was die App kann.
+
+- **Lernen:** Stand und Statistik lesen, Fragen stellen und beantworten, frei üben, einstufen, umwerten und mehr für heute freigeben. Fragen, Prüfung und Plan sind dieselben wie in der App.
+- **Einstellen und bearbeiten:** Tagesziel, Mengen, Pausen, Notizen, Aussetzen, Vorziehen, eigene Antworten, eigene Einträge und Beispiele.
+- **Abgesichert:** Zurücknehmen, Löschen und Zusammenführen zeigen erst, was passieren würde, und brauchen eine Bestätigung. Konten und Anmeldung bleiben außen vor.
+- **Große Pakete:** Der Server lädt ein ZIP selbst von einer erlaubten Adresse (`MCP_PACKAGE_HOSTS`), nur mit passender Prüfsumme.
+- `TZ` legt fest, nach welcher Zeitzone für Agenten der Lerntag wechselt.
+- **Fehler in der App:** Lässt sich eine Seite nicht anzeigen, steht das jetzt da, mit einem Knopf zum Neuladen.
+
 ## 0.13.1
 
 - **Lernen in Fächern ohne Lernbereiche** zeigte seit 0.13.0 eine leere Seite. Es geht wieder.

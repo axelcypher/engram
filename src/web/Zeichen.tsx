@@ -15,7 +15,7 @@ const ausAdresse = () => new URLSearchParams(location.search).get('eintrag') ?? 
 export function Zeichen({ lager, starte }: { lager: Lager; starte: (l: Lauf) => void }) {
   const b = lager.kreis()!, l = lager.lage(lager.fach, b.id), { inhalt, stand } = l, d = darstellungFuer(lager.fach).schleife!;
   const [id, setId] = useState(ausAdresse), e = id ? inhalt.eintrag(id) : undefined, gewaehlt = e?.art === inhalt.schleife!.art ? e : undefined, [eigene, setEigene] = useState<string>();
-  const gruppe = gewaehlt ? gruppeVon(inhalt, gewaehlt) : (eigene ?? lager.gruppe), alle = inhalt.schleifenreihe.filter((x) => gruppeVon(inhalt, x) === gruppe);
+  const gruppe = gewaehlt ? gruppeVon(inhalt, gewaehlt) : (eigene ?? lager.gruppe()), alle = inhalt.schleifenreihe.filter((x) => gruppeVon(inhalt, x) === gruppe);
   useEffect(() => { const f = () => setId(ausAdresse()); addEventListener('popstate', f); return () => removeEventListener('popstate', f); }, []);
   useEffect(() => { const f = (e: KeyboardEvent) => { if (e.key === 'Escape' && id) setze(undefined); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); });
   const setze = (neu?: string) => {

@@ -21,7 +21,7 @@ export interface Konfiguration {
   /** Vertrauenswürdige Proxys, die X-Forwarded-* setzen. */
   proxy: boolean;
   /** Zugang für Agenten unter `/mcp`. Ohne Schlüssel gibt es ihn nicht. */
-  mcp?: { schluessel: string; hinweise?: string };
+  mcp?: { schluessel: string; hinweise?: string; /** Rechner, von denen „hole_paket“ laden darf. */ quellen?: string[] };
 }
 
 export function ladeKonfiguration(env: NodeJS.ProcessEnv = process.env): Konfiguration {
@@ -36,8 +36,9 @@ export function ladeKonfiguration(env: NodeJS.ProcessEnv = process.env): Konfigu
   if (testanmeldung && !/^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(adresse)) throw new Error('TEST_LOGIN ist nur mit einer PUBLIC_URL auf localhost erlaubt.');
   const schluessel = w('MCP_API_KEY');
   if (schluessel && schluessel.length < 32) throw new Error('MCP_API_KEY braucht mindestens 32 Zeichen.');
+  const quellen = w('MCP_PACKAGE_HOSTS')?.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
   return {
-    mcp: schluessel ? { schluessel, hinweise: w('MCP_INSTRUCTIONS') } : undefined,
+    mcp: schluessel ? { schluessel, hinweise: w('MCP_INSTRUCTIONS'), quellen } : undefined,
     port, host: w('HOST') ?? '0.0.0.0', datenbank, adresse, medien: w('MEDIA_DIR') ?? 'daten/medien', testanmeldung, proxy: w('TRUST_PROXY') === 'true',
     oidc: discovery && clientId ? { discovery, clientId, clientSecret: w('OIDC_CLIENT_SECRET'), scopes: w('OIDC_SCOPES') ?? 'openid profile email' } : undefined,
     verwaltung: (w('ADMIN_SUBJECTS') ?? '').split(',').map((s) => s.trim()).filter(Boolean),

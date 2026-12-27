@@ -2,6 +2,7 @@ import { inSchleife } from './bereiche.ts';
 import type { Inhalt } from './inhalt.ts';
 import { kartenId, type Lernstand, type Paar, PAARFRAGEN } from './lernstand.ts';
 import { faellige, inUebung, type Lage, type Lernaufgabe } from './sitzung.ts';
+import type { Pruefung } from './pruefung.ts';
 import type { AntwortDaten, Aufgabentyp, Eintrag, Schleifenregel } from './types.ts';
 import { mische, zufall } from './zufall.ts';
 
@@ -32,6 +33,8 @@ export interface Schleifenstand {
   seitWort: number;
 }
 export const leereSchleife = (): Schleifenstand => ({ nr: 0, je: new Map(), worte: new Map(), seitWort: 0 });
+/** Eine Kopie, an der sich üben lässt, ohne den Lernstand zu berühren. */
+export const abschrift = (s: Schleifenstand): Schleifenstand => ({ ...s, je: new Map(s.je), worte: new Map(s.worte) });
 const LEER: Serie = { n: 0, fehler: false, zuletzt: 0, gehoert: false };
 export const serie = (s: Schleifenstand, id: string): Serie => s.je.get(id) ?? LEER;
 
@@ -85,6 +88,9 @@ export function aufbau(inhalt: Inhalt, gruppe: string): Aufbau {
   je.set(gruppe, a);
   return a;
 }
+
+/** Der Aufbau der Gruppe, zu der dieses Wort gehört. */
+export const aufbauMit = (inhalt: Inhalt, wort: Eintrag): Aufbau => aufbau(inhalt, gruppen(inhalt).find((g) => aufbau(inhalt, g).worte.some((x) => x.wort.id === wort.id)) ?? '');
 
 /** Einträge einer Lektion in ihrer Reihenfolge, ohne entfallene. */
 export const mitglieder = (inhalt: Inhalt, lektion: Eintrag): Eintrag[] =>
@@ -250,6 +256,13 @@ function paarfrage(l: Lage, r: Schleifenregel, p: Paar, nr: number): Schleifenau
   const a = x.hoeren && !l.schalter?.ohneTon && inhalt.tonVon(e.id) ? hoerfrage(l, r, e, [p.a, p.b])! : { art: 'lernen', eintrag: e, faehigkeit: r.faehigkeit, typ: tippbar(l, r.typen.tippen) } as const;
   return { ...a, zweck: 'paar', paar: p, paarVon: PAARFRAGEN };
 }
+
+/** Prüft eine getippte Lesung. Bei einem Wort steht dabei, woran es lag. */
+export const pruefeInSchleife = (l: Lage, a: Lernaufgabe | Wortaufgabe, eingabe: string): Pruefung & { abweichend?: string[]; stellen?: number[] } => {
+  const { inhalt, stand } = l;
+  if (a.art === 'wort') return inhalt.modul.schleife!.pruefeWort(eingabe, a.wort, aufbauMit(inhalt, a.wort).nachTitel);
+  return inhalt.pruefregel(a.eintrag, a.faehigkeit).pruefe(eingabe, inhalt.soll(a.eintrag, a.faehigkeit, (id) => (stand.eingefuehrt.has(id) ? 0 : 1)));
+};
 
 /** Ergebnis eines ganzen Worts: Richtig zählt nur für das, was sich allein nicht fragen lässt, falsch für das, woran es lag. */
 export function wortantwort(inhalt: Inhalt, a: Wortaufgabe, w: { eingabe: string; richtig: boolean; leer?: boolean; abweichend: string[]; dauerMs: number }): AntwortDaten {

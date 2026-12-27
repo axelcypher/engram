@@ -1,5 +1,5 @@
 import type { Inhalt } from './inhalt.ts';
-import { type Bedeutung, type Eintrag, type Ereignis, EIGENE_FORM, type FachDeklaration, type Teil } from './types.ts';
+import { type Bedeutung, type Eintrag, type Ereignis, EIGENE_FORM, type FachDeklaration, type Teil, ZUORDNUNG } from './types.ts';
 
 /** Im Protokoll steht jedes Formularfeld einzeln als `wert.<Feld>`, damit zwei Geräte verschiedene Felder ändern können. */
 export const WERT = 'wert.';
@@ -155,3 +155,34 @@ export function fuehreEigenenZusammen(eigen: Eintrag, ziel: Eintrag): Neu[] {
   if (eigen.notiz) for (const [id, wert] of [[ziel.id, [...new Set([ziel.notiz, eigen.notiz])].filter(Boolean).join('\n')], [eigen.id, null]] as const) aus.push({ typ: 'setze', daten: { bereich: 'eintrag', id, feld: 'notiz', wert } });
   return aus;
 }
+
+/** Felder eines eigenen Beispiels. */
+export const BEISPIELFELDER = ['text', 'ziel', 'lesung', 'uebersetzung'];
+/** Änderungen an einem eigenen Eintrag oder Beispiel, Feld für Feld. */
+export const setzeEigen = (id: string, felder: object): Neu[] => Object.entries(felder).map(([feld, wert]) => ({ typ: 'setze', daten: { bereich: 'eigen', id, feld, wert } }));
+/** Nur was seit dem Öffnen geändert wurde, damit ein anderes Gerät inzwischen andere Felder ändern konnte. */
+const geaendert = (start: Werte, w: Werte, felder: string[]) => Object.fromEntries(felder.filter((k) => (w[k] ?? '').trim() !== (start[k] ?? '')).map((k) => [WERT + k, (w[k] ?? '').trim()]));
+/** Die Eingaben eines eigenen Eintrags oder Beispiels, wie sie im Protokoll stehen. */
+export const eigeneWerte = (inhalt: Inhalt, id: string): Werte => { const roh = inhalt.ueber.eigene.find((x) => x.id === id); return roh ? { ...roh.werte, thema: roh.thema ?? '' } : {}; };
+export const gruppenVon = (inhalt: Inhalt): Eintrag[] => [...inhalt.eintraege.values()].filter((e) => !e.entfallen && inhalt.rolle(e.id) === 'gruppe').sort((a, b) => (a.titel ?? '').localeCompare(b.titel ?? '', 'de'));
+
+/** Was zu speichern ist, wenn jemand einen eigenen Eintrag anlegt oder ändert. `thema` und `notiz` stehen mit in den Werten. */
+export function speichereEigenen(inhalt: Inhalt, form: Eigenform, a: { id: string; neu: boolean; start: Werte; w: Werte; beispiel?: { id: string; w: Werte }; stellen?: { kontext: Eintrag; text: string }[] }): Gebaut<Neu[]> & { beispielfehler?: Record<string, string> } {
+  const { id, w, start, beispiel } = a, g = form.baue(w), fach = inhalt.fach.id;
+  const beispielfehler = beispiel && g.wert ? baueBeispiel(form, { ...g.wert, id, art: form.art }, beispiel.w).fehler : undefined;
+  if (!g.wert || beispielfehler) return { fehler: g.fehler ?? {}, beispielfehler };
+  const neu = setzeEigen(id, { ...(a.neu && { fach, art: form.art }), ...geaendert(start, w, form.felder.map((f) => f.id)), ...((w.thema ?? '') !== (start.thema ?? '') && { thema: w.thema }) });
+  if (a.neu && w.notiz?.trim()) neu.push({ typ: 'setze', daten: { bereich: 'eintrag', id, feld: 'notiz', wert: w.notiz.trim() } });
+  if (beispiel) neu.push(...setzeEigen(beispiel.id, { fach, art: kontextart(inhalt.fach), zu: id, ...geaendert({}, beispiel.w, BEISPIELFELDER) }));
+  for (const s of a.stellen ?? []) neu.push({ typ: 'setze', daten: { bereich: 'eintrag', id: s.kontext.id, feld: ZUORDNUNG + s.text, wert: id } });
+  return { wert: neu };
+}
+
+/** Dasselbe für ein eigenes Beispiel zu einem Eintrag. */
+export function speichereBeispiel(inhalt: Inhalt, e: Eintrag, a: { id: string; neu: boolean; start: Werte; w: Werte }): Gebaut<Neu[]> {
+  const { fehler } = baueBeispiel(formFuer(inhalt, e.art), e, a.w);
+  if (fehler) return { fehler };
+  return { wert: setzeEigen(a.id, { ...(a.neu && { fach: inhalt.fach.id, art: kontextart(inhalt.fach), zu: e.id }), ...geaendert(a.start, a.w, BEISPIELFELDER) }) };
+}
+/** Löscht einen eigenen Eintrag samt seinen eigenen Beispielen. */
+export const loescheEigenen = (inhalt: Inhalt, e: Eintrag): Neu[] => [e, ...inhalt.kontexteVon(e.id).filter((k) => k.eigen)].flatMap((x) => setzeEigen(x.id, { geloescht: true }));

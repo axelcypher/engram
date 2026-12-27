@@ -6,7 +6,7 @@ import { istFrei, kartenId } from '../core/lernstand.ts';
 import { festigkeit } from '../core/kranz.ts';
 import { heute } from '../core/tagesziel.ts';
 import type { Ergebnis } from '../core/types.ts';
-import { darstellungFuer } from '../subjects/darstellungen.ts';
+import { darstellungFuer, NOCHMAL } from '../subjects/darstellungen.ts';
 import { Aussprache } from './Aussprache.tsx';
 import { Graph } from './Graph.tsx';
 import type { Lager } from './lager.ts';
@@ -16,7 +16,6 @@ import { halt, spiele } from './ton.ts';
 
 interface Resultat { ergebnis: Ergebnis; hinweis?: string; anderer?: string; gewaehlt?: string; ereignis: string }
 
-const NOCHMAL: Partial<Record<Lernaufgabe['zweck'], string>> = { nachfehler: 'Noch einmal', pruefung: 'Kurze Prüfung', paar: 'Leicht zu verwechseln' };
 
 export function Lernen({ lager, dunkel, beenden, fertig }: { lager: Lager; dunkel: boolean; beenden: () => void; fertig: () => void }) {
   const [aufgabe, setAufgabe] = useState<Aufgabe | null>(() => lager.naechste());

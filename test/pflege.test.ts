@@ -92,8 +92,8 @@ describe.skipIf(!url)('Pflege über MCP', () => {
     const r = lies((await rufe('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } })).body);
     expect(r.result!.instructions).toMatch(/Der Server ist führend[^]*Nur nach Absprache\.$/);
     const { tools } = lies((await rufe('tools/list')).body).result!;
-    expect(tools.filter((t) => t.annotations.readOnlyHint).map((t) => t.name)).toEqual(['faecher', 'suche', 'lies', 'verlauf', 'meldungen']);
-    expect(tools.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name)).toEqual(['aendere', 'nimm_zurueck', 'lege_ton_ab', 'lade_teil', 'spiele_ein', 'einspielfreigabe', 'meldung_erledigt']);
+    expect(tools.filter((t) => t.annotations.readOnlyHint).map((t) => t.name)).toEqual(['faecher', 'suche', 'lies', 'verlauf', 'meldungen', 'konten', 'lernstand', 'lernliste', 'eintrag_lernstand', 'lernprotokoll', 'naechste_aufgabe', 'uebe', 'hoere']);
+    expect(tools.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name)).toEqual(['aendere', 'nimm_zurueck', 'lege_ton_ab', 'lade_teil', 'spiele_ein', 'hole_paket', 'einspielfreigabe', 'meldung_erledigt', 'beantworte', 'korrigiere', 'mehr_lernen', 'nimm_schritt_zurueck', 'stelle_ein', 'bearbeite_eintrag', 'eigener_eintrag']);
   });
 
   it('sucht in Titel, Lesung, Bedeutung und Satztext', async () => {
