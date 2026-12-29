@@ -1,6 +1,7 @@
 import { Component, type ComponentChildren } from 'preact';
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'preact/hooks';
 import { darstellungFuer } from '../subjects/darstellungen.ts';
+import { WISSEN } from '../subjects/wissen/index.ts';
 import { Abschluss } from './Abschluss.tsx';
 import { Einstellungen } from './Einstellungen.tsx';
 import { Graph } from './Graph.tsx';
@@ -17,10 +18,12 @@ import { Statistik } from './Statistik.tsx';
 import { Ueben } from './Ueben.tsx';
 import { Bildchen, Mond, Sonne } from './teile.tsx';
 import { lade } from './ton.ts';
+import { Tutor } from './Tutor.tsx';
+import { Wissen } from './Wissen.tsx';
 import { Zeichen } from './Zeichen.tsx';
 
-type Ansicht = 'heute' | 'lernen' | 'ueben' | 'abschluss' | 'graph' | 'woerter' | 'statistik' | 'einstellungen' | 'lizenzen' | 'zeichen';
-const PFADE: Record<Ansicht, string> = { heute: '/', lernen: '/lernen', ueben: '/ueben', abschluss: '/abschluss', graph: '/graph', woerter: '/woerter', statistik: '/statistik', einstellungen: '/einstellungen', lizenzen: '/lizenzen', zeichen: '/zeichen' };
+type Ansicht = 'heute' | 'lernen' | 'ueben' | 'abschluss' | 'graph' | 'woerter' | 'statistik' | 'einstellungen' | 'lizenzen' | 'zeichen' | 'tutor';
+const PFADE: Record<Ansicht, string> = { heute: '/', lernen: '/lernen', ueben: '/ueben', abschluss: '/abschluss', graph: '/graph', woerter: '/woerter', statistik: '/statistik', einstellungen: '/einstellungen', lizenzen: '/lizenzen', zeichen: '/zeichen', tutor: '/tutor' };
 const ansichtAus = (pfad: string): Ansicht => (Object.keys(PFADE) as Ansicht[]).find((a) => PFADE[a] === pfad) ?? 'heute';
 const DUNKEL = 'engram-dunkel';
 /** Ohne eigene Wahl gilt die Einstellung des Geräts. */
@@ -75,16 +78,17 @@ export function App({ lager }: { lager: Lager }) {
   }, []);
   /** Anderes Lernmodul, derselbe Bereich. Eintrag und Filter in der Adresse gehören zum alten. */
   const wechsle = useCallback((fach: string) => {
-    if (['abschluss', 'lizenzen', 'zeichen'].includes(ansichtAus(location.pathname))) gehe('heute');
+    if (['abschluss', 'lizenzen', 'zeichen', 'tutor'].includes(ansichtAus(location.pathname))) gehe('heute');
     else history.replaceState(null, '', location.pathname);
     lager.waehle(fach);
   }, [gehe, lager]);
   const kreis = lager.hat() ? lager.kreis() : undefined;
   const einheit = lager.hat() ? darstellungFuer(lager.fach).einheit[1] : 'Einträge';
-  useEffect(() => { const name = { heute: 'Heute', lernen: 'Lernen', ueben: 'Frei üben', abschluss: 'Tagesabschluss', graph: 'Graph', woerter: einheit, statistik: 'Statistik', einstellungen: 'Einstellungen', lizenzen: 'Lizenzen', zeichen: kreis?.name ?? 'Heute' }[ansicht]; document.title = `${name} · Engram`; }, [ansicht, einheit, kreis?.name]);
+  useEffect(() => { const name = { heute: 'Heute', lernen: 'Lernen', ueben: 'Frei üben', abschluss: 'Tagesabschluss', graph: 'Graph', woerter: einheit, statistik: 'Statistik', einstellungen: 'Einstellungen', lizenzen: 'Lizenzen', zeichen: kreis?.name ?? 'Heute', tutor: 'Verstehen' }[ansicht]; document.title = `${name} · Engram`; }, [ansicht, einheit, kreis?.name]);
   const heim = useCallback(() => gehe('heute'), [gehe]), fertig = useCallback(() => gehe('abschluss', true), [gehe]);
 
   const ueben = useCallback((filter?: Listenfilter) => { history.pushState({ filter }, '', PFADE.ueben); setAnsicht('ueben'); }, []);
+  const zumTutor = useCallback(() => { gehe('einstellungen'); setTimeout(() => document.getElementById('ki-tutor')?.scrollIntoView()); }, [gehe]);
   /** Eine Übungsrunde nimmt wie das Lernen den ganzen Bildschirm. */
   const [inRunde, setInRunde] = useState(false);
   const zumEintrag = useCallback((id: string) => { const zeichen = !!lager.kreis() && lager.lage().inhalt.eintrag(id)?.art === lager.lage().inhalt.schleife!.art, a = zeichen ? 'zeichen' : 'woerter'; history.pushState({ fokus: true }, '', `${PFADE[a]}?eintrag=${encodeURIComponent(id)}`); setAnsicht(a); }, [lager]);
@@ -93,7 +97,7 @@ export function App({ lager }: { lager: Lager }) {
   // Ton für die nächsten Tage laden, sobald gerade nicht gelernt wird
   const bereit = lager.phase === 'bereit' && lager.hat() && lager.online && !lager.abgelaufen;
   useEffect(() => {
-    if (!bereit || ansicht === 'lernen' || inRunde) return;
+    if (!bereit || ansicht === 'lernen' || ansicht === 'tutor' || inRunde) return;
     let an = true;
     const t = setTimeout(() => { void lager.ladeSchrift(); void lade(lager.vorrat(), undefined, () => an); }, 1500);
     return () => { an = false; clearTimeout(t); };
@@ -110,7 +114,7 @@ export function App({ lager }: { lager: Lager }) {
     );
   }
   const bereich = lager.bereiche().find((b) => b.id === lager.lernbereich)?.name;
-  const f = lager.faecher.find((x) => x.id === lager.fach), zusatz = f && darstellungFuer(f.id).zusatz, lernt = ansicht === 'lernen' && lager.hat(), voll = lernt || (ansicht === 'ueben' && inRunde);
+  const f = lager.faecher.find((x) => x.id === lager.fach), zusatz = f && darstellungFuer(f.id).zusatz, lernt = ansicht === 'lernen' && lager.hat(), thema = ansicht === 'tutor' && lager.konto?.tutor ? new URLSearchParams(location.search).get('thema') : null, voll = lernt || !!thema || (ansicht === 'ueben' && inRunde);
   const nav: ['heute' | 'woerter' | 'graph' | 'statistik' | 'einstellungen', string][] = [['heute', 'Heute'], ['woerter', f && lager.hat() ? darstellungFuer(f.id).einheit[1] : 'Einträge'], ['graph', 'Graph'], ['statistik', 'Statistik'], ['einstellungen', 'Einstellungen']];
   return (
     <div class={`${rahmen}${voll ? ' lernt' : ''}`}><div class="app">
@@ -127,7 +131,8 @@ export function App({ lager }: { lager: Lager }) {
         {(lager.abgelaufen || lager.fehler) && !voll && (
           <p class="balken" role="alert">{lager.fehler || 'Deine Anmeldung ist abgelaufen. Du kannst weiterlernen, übertragen wird nach dem Anmelden.'} {lager.abgelaufen && <a href="/auth/login">Anmelden</a>}</p>
         )}
-        <Auffang>{ansicht === 'einstellungen' ? <Einstellungen lager={lager} lizenzen={() => gehe('lizenzen')} />
+        <Auffang>{thema ? <Tutor key={thema} id={thema} lager={lager} beenden={heim} einstellungen={zumTutor} />
+          : ansicht === 'einstellungen' ? <Einstellungen lager={lager} lizenzen={() => gehe('lizenzen')} />
           : ansicht === 'lizenzen' ? <Lizenzen lager={lager} zurueck={() => gehe('einstellungen')} />
           : ansicht === 'graph' && lager.hat() ? <Graph key={lager.fach} lager={lager} dunkel={dunkel} />
           : ansicht === 'woerter' && lager.hat() ? <Liste key={lager.fach} lager={lager} ueben={ueben} imGraph={(id) => { history.pushState(null, '', `/graph?eintrag=${encodeURIComponent(id)}`); setAnsicht('graph'); }} />
@@ -137,6 +142,7 @@ export function App({ lager }: { lager: Lager }) {
           : ansicht === 'zeichen' && kreis ? <Zeichen key={lager.fach} lager={lager} starte={starte} />
           : lernt ? <Lernen key={lager.fach} lager={lager} dunkel={dunkel} beenden={heim} fertig={fertig} />
             : ansicht === 'abschluss' && lager.hat() && (!kreis || kreis.id !== lager.lernbereich) && lager.lernlage().stand.tag(lager.lerntag).schritte.length ? <Abschluss lager={lager} zumEintrag={zumEintrag} heim={heim} lernen={() => gehe('lernen')} />
+              : lager.konto?.tutor && lager.fach === WISSEN && lager.hat() ? <Wissen lager={lager} oeffne={(id) => { history.pushState(null, '', `${PFADE.tutor}?thema=${encodeURIComponent(id)}`); setAnsicht('tutor'); }} lernen={() => gehe('lernen')} ueben={() => ueben()} einstellungen={zumTutor} />
               : <Heute lager={lager} nachschlagen={(art) => { waehleVor(lager.fach, { art }); gehe('woerter'); }} ueben={() => ueben()} lernen={() => gehe('lernen')} abschluss={() => gehe('abschluss')} einstellungen={() => gehe('einstellungen')} uebersicht={() => gehe('zeichen')} />}</Auffang>
       </main>
     </div></div>

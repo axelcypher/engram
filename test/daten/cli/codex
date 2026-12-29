@@ -1,0 +1,17 @@
+#!/usr/bin/env node
+// Steht in Tests für die echte CLI. Merkt sich in CODEX_HOME, womit sie gestartet wurde.
+const fs = require('node:fs'), { join } = require('node:path');
+const ort = process.env.CODEX_HOME, a = process.argv.slice(2), marke = join(ort, 'da'), stapel = join(ort, 'antworten.json');
+/** Die nächste vorbereitete Antwort, wenn der Test welche hingelegt hat. */
+const naechste = () => { if (!fs.existsSync(stapel)) return undefined; const x = JSON.parse(fs.readFileSync(stapel, 'utf8')), n = x.shift(); fs.writeFileSync(stapel, JSON.stringify(x)); return n ?? { leer: true }; };
+fs.appendFileSync(join(ort, 'starts.jsonl'), JSON.stringify({ a, env: Object.keys(process.env).sort() }) + '\n');
+if (a[0] === 'login' && a[1] === '--device-auth') {
+  console.log('\u001b[1mWelcome\u001b[0m\n\n1. Open this link\n   \u001b[94mhttps://auth.openai.com/codex/device\u001b[0m\n\n2. Enter this one-time code \u001b[90m(expires in 15 minutes)\u001b[0m\n   \u001b[94mABCD-12EFG\u001b[0m\n');
+  setTimeout(() => {}, 60_000);
+} else if (a[0] === 'login' && a[1] === 'status') { if (fs.existsSync(marke)) console.log('Logged in using ChatGPT'); else { console.error('Not logged in'); process.exitCode = 1; } }
+else if (a[0] === 'logout') console.log('Not logged in');
+else if (a[0] === 'exec') {
+  const t = fs.readFileSync(0, 'utf8');
+  fs.writeFileSync(a[a.indexOf('-o') + 1], t.includes('KAPUTT') ? 'kein JSON' : JSON.stringify(naechste() ?? { laenge: t.length }));
+  console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 20, output_tokens: 3 } }));
+} else process.exitCode = 9;

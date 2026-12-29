@@ -41,6 +41,8 @@ export interface Fachmodul {
   suchtexte?: (eintrag: Eintrag) => string[];
   /** Dieselbe Suche in anderer Schrift, zum Beispiel Rōmaji als Kana. Trifft nur Wortanfänge. */
   suchfrage?: (text: string) => string[];
+  /** Arten ohne Fähigkeiten, die im Graphen trotzdem für sich stehen, weil sie verstanden sind, sobald es sie gibt. */
+  verstanden?: string[];
   /** Verbindungen im Graphen, in der Reihenfolge der Anzeige. */
   linien?: Linienregel[];
   /** Was die Schleife über ganze Wörter wissen muss, siehe schleife.ts. */

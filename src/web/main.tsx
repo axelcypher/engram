@@ -8,6 +8,7 @@ import './graph.css';
 import './statistik.css';
 import './ueben.css';
 import './aussprache.css';
+import './tutor.css';
 
 const lager = new Lager();
 render(<App lager={lager} />, document.getElementById('app')!);

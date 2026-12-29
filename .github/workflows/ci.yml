@@ -20,7 +20,23 @@ permissions:
   packages: write
 
 jobs:
+  # Eigenes Image für den Tutor-Dienst, gleiche Version. Es steht bereit, bevor der Deploy-PR aufgeht.
+  tutor:
+    uses: axelcypher/ci-workflows/.github/workflows/container.yml@v1
+    with:
+      runs-on: '"ubuntu-latest"'
+      image: ghcr.io/${{ github.repository }}-tutor
+      dockerfile: tutor/Dockerfile
+      release-on-main: true
+      create-release: false
+      smoke-command: |
+        docker run --rm -e HOME=/tmp "$IMAGE" sh -c './node_modules/.bin/claude --version && ./node_modules/.bin/codex --version'
+        docker run --rm -d --name tutor -e TUTOR_KEY=nur-fuer-den-probelauf-ohne-jeden-wert "$IMAGE"
+        for _ in $(seq 20); do docker exec tutor node -e "fetch('http://127.0.0.1:8090/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))" && gut=1 && break; sleep 1; done
+        docker logs tutor; docker stop tutor; [ -n "${gut:-}" ]
+    secrets: inherit
   ci:
+    needs: tutor
     uses: axelcypher/ci-workflows/.github/workflows/container.yml@v1
     with:
       runs-on: '"ubuntu-latest"'

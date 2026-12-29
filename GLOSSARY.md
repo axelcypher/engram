@@ -33,4 +33,9 @@ Der Code benutzt diese deutschen Wörter.
 - **Verweis**: ein eigener Eintrag, der mit dem gleichen im Kartensatz zusammengeführt ist.
 - **Überlagerung**: eigene Änderungen, Einträge und akzeptierte Antworten eines Kontos über dem Kartensatz.
 - **Abgleich**: Gerät und Server tauschen Ereignisse aus.
+- **Tutor**: erklärt ein Thema mit einer KI. Die Regeln des Ablaufs stehen im Kern, die KI liefert nur Inhalte dafür.
+- **Weg**: die Schritte eines Themas im Tutor, jeder mit einer Aussage und dem, worauf er aufbaut. Nicht zu verwechseln mit dem Schritt eines Lerntags.
+- **Vorwissen**: die Fragen, bevor der Weg entsteht.
+- **Zwischenfrage**: eigene Frage an den Tutor. Sie ändert nichts am Ablauf.
+- **Login-Konsole**: meldet die CLIs des Tutors an und ab. Sie kennt sechs feste Befehle.
 - **Lager**: Zustand der App im Browser.

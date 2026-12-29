@@ -24,6 +24,38 @@ services:
       POSTGRES_DB: engram
       POSTGRES_PASSWORD: ${DB_PASSWORD:?}
     volumes: ['db:/var/lib/postgresql/data']
+  # Nur für den KI-Tutor, sonst weglassen. Dann fehlen in „engram“ auch TUTOR_URL und TUTOR_KEY.
+  # Dazu gehören dort: TUTOR_URL: http://tutor:8090, TUTOR_KEY: ${TUTOR_KEY:?}, networks: [default, tutor]
+  tutor:
+    profiles: [tutor]
+    build: { context: ., dockerfile: tutor/Dockerfile }
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs: ['/tmp:size=256m,mode=1777']
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    environment:
+      TUTOR_KEY: ${TUTOR_KEY:-}
+      HTTPS_PROXY: http://ausgang:8091
+    volumes: ['tutor:/daten']
+    networks: [tutor]
+  # Der einzige Weg des Tutor-Dienstes ins Internet, nur zu den Adressen der beiden Anbieter.
+  ausgang:
+    profiles: [tutor]
+    build: { context: ., dockerfile: tutor/Dockerfile }
+    command: ['node', 'dist/tutor/ausgangmain.js']
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    environment:
+      PORT: '8091'
+    networks: [default, tutor]
+networks:
+  tutor:
+    internal: true
 volumes:
   medien:
   db:
+  tutor:

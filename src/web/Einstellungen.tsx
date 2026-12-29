@@ -7,6 +7,7 @@ import type { Lager } from './lager.ts';
 import { modulname } from './speicher.ts';
 import { nennungen } from './Lizenzen.tsx';
 import { mehrzahl } from './teile.tsx';
+import { Tutorkonto } from './Tutorkonto.tsx';
 import { lade } from './ton.ts';
 
 interface Bericht { ton?: number; bericht?: { behalten?: string[] } }
@@ -16,6 +17,7 @@ export function Einstellungen({ lager, lizenzen }: { lager: Lager; lizenzen: () 
     <div class="seite">
       <h1>Einstellungen</h1>
       {lager.hat() && <Lernziel lager={lager} />}
+      {lager.konto?.tutor && <Tutorkonto />}
       {lager.hat() && <Offline lager={lager} />}
       {lager.konto?.verwaltet && <Einspielen lager={lager} />}
       <h2>Konto</h2>

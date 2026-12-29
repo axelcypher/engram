@@ -1,0 +1,568 @@
+/* Fach „Wissen“ und KI-Tutor */
+.a-tutor {
+  --b: #dfe5b6;
+  --t: #38410a;
+  --e: #7c8a1e;
+  --o: #59640f;
+}
+.dunkel .a-tutor {
+  --b: #363d17;
+  --t: #ecf2c8;
+  --e: #a5b63c;
+  --o: #cbd77f;
+}
+input.feld {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 50px;
+  padding: 0 14px;
+  font:
+    400 18px/1.2 "Inter Variable",
+    sans-serif;
+  color: var(--ink);
+  background: var(--feld);
+  border: 1px solid var(--line);
+  border-bottom: 2px solid var(--e, var(--acc));
+  border-radius: 10px 10px 4px 4px;
+  outline: 0;
+}
+input.feld:focus {
+  box-shadow: 0 10px 22px -14px var(--e, var(--acc));
+}
+
+/* Startseite */
+.wissen .leiste {
+  margin-bottom: 0;
+}
+.wneu {
+  display: flex;
+  gap: 10px;
+  margin-top: 26px;
+}
+.wneu .go {
+  min-height: 50px;
+}
+.wer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  color: var(--mute);
+  font-size: 13px;
+}
+.wer .gwechsel {
+  margin: 0;
+}
+.whinweis {
+  margin: 12px 0 0;
+  font-size: 13.5px;
+}
+.themen button {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 62px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.themen button:hover {
+  background: var(--accweich);
+}
+.themen b {
+  display: block;
+  font-size: 15.5px;
+  overflow-wrap: anywhere;
+}
+.themen small,
+.themen em {
+  font-style: normal;
+  color: var(--mute);
+  font-size: 13px;
+}
+.neben2 .wzahl {
+  margin: 0;
+}
+.wzahl b {
+  font-size: 34px;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.wdazu {
+  margin: 4px 0 0;
+  color: var(--mute);
+}
+.wissen .neben2 .go {
+  margin-top: 14px;
+  font-size: 14px;
+}
+
+/* Lernansicht */
+.tweg {
+  flex: 1;
+  display: flex;
+  gap: 5px;
+  min-width: 40px;
+}
+.tweg button {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+.tweg button:disabled {
+  cursor: default;
+}
+.tweg i {
+  display: block;
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.tweg .war i {
+  background: var(--e);
+}
+.tweg .war:hover i {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--e) 30%, transparent);
+}
+.tweg .ist i {
+  background: var(--acc);
+  box-shadow: 0 0 0 3px var(--accweich);
+}
+.tweg .kannte i {
+  background: repeating-linear-gradient(90deg, var(--e) 0 4px, transparent 4px 8px);
+}
+.tutor > p {
+  margin-top: 0;
+}
+.tutor .bq {
+  margin: 0;
+}
+.tutor .tname {
+  padding: 8px 16px;
+  font-size: 26px;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+.tutor .tfrage {
+  padding: 8px 16px;
+  font-size: 22px;
+  line-height: 1.4;
+}
+.tutor .tantwort {
+  margin: 14px 0 0 auto;
+  padding: 8px 16px;
+  font-size: 19px;
+}
+.tutor .ttext {
+  width: auto;
+  margin: 20px 0 0;
+  padding: 6px 24px;
+  font-size: 18px;
+  line-height: 1.6;
+  white-space: pre-line;
+}
+.tutor .ttext + .ttext {
+  margin-top: 12px;
+}
+.tzeilen {
+  margin: 20px 0 0;
+  padding: 14px 18px;
+  background: var(--feld);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--e);
+  border-radius: 4px 10px 10px 4px;
+}
+.tzeilen figcaption {
+  margin-bottom: 6px;
+  color: var(--mute);
+  font-size: 13px;
+}
+.tzeilen div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 3px 0;
+  font-size: 17px;
+  line-height: 1.5;
+}
+.tzeilen div > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tzeilen em {
+  flex: none;
+  max-width: 45%;
+  font-style: normal;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--o);
+}
+.turteil {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 22px 0 0;
+  padding: 4px 11px;
+  border-radius: 7px;
+  font-weight: 600;
+}
+.tutor > .turteil {
+  margin-top: 22px;
+}
+.turteil.ja {
+  background: #c3f0af;
+  color: #173d08;
+}
+.turteil.nein {
+  background: #f3e2b5;
+  color: #4d3703;
+}
+.tutor .turteil + .ttext {
+  margin-top: 12px;
+}
+.tutor .opt {
+  width: 100%;
+}
+.tutor .eingabe .opt {
+  justify-content: center;
+  margin-top: 8px;
+}
+.trueck {
+  margin-top: 30px;
+}
+.tdazu {
+  color: var(--mute);
+  font-size: 13.5px;
+}
+.tutor .tdazu {
+  margin: 18px 0 0;
+  font-size: 15px;
+}
+.tdazu b {
+  color: var(--ink);
+}
+.tfehler {
+  margin: 14px 0 0;
+  font-weight: 500;
+}
+.tutor > .tfehler {
+  margin-top: 26px;
+  text-align: center;
+}
+.twartet {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--mute);
+  font-size: 15px;
+}
+.tutor > .twartet,
+.mitte > .twartet {
+  margin-top: 34px;
+  justify-content: center;
+}
+.twartet small {
+  display: block;
+  font-size: 13px;
+}
+.twartet i {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--e, var(--acc));
+  animation: atmet 2s ease-in-out infinite;
+}
+@keyframes atmet {
+  50% {
+    opacity: 0.25;
+    transform: scale(0.7);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .twartet i {
+    animation: none;
+  }
+}
+.tplan,
+.tkette,
+.tkarten {
+  list-style: none;
+  margin: 22px 0 0;
+  padding: 0;
+}
+.tutor .leiste {
+  margin-bottom: 0;
+}
+.tplan li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  min-height: 58px;
+}
+.tplan li + li::before {
+  content: "";
+  position: absolute;
+  left: 14px;
+  top: -15px;
+  height: 30px;
+  border-left: 2px solid var(--kante);
+}
+.tplan b {
+  font-size: 16.5px;
+  overflow-wrap: anywhere;
+}
+.tplan .kannb {
+  color: var(--mute);
+  font-weight: 500;
+}
+.tplan .link {
+  font-size: 14px;
+}
+.tkn {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--e);
+  color: var(--o);
+}
+.tkn.kann {
+  background: var(--e);
+  color: var(--surface);
+}
+.tkette {
+  margin-top: 14px;
+  font-size: 16.5px;
+  line-height: 1.5;
+}
+.tkette li {
+  padding: 5px 0 5px 16px;
+  border-left: 2px solid var(--e);
+}
+.tkarten {
+  margin-top: 10px;
+}
+.tkarten li {
+  border-bottom: 1px solid var(--line);
+  padding: 12px 4px;
+}
+.tkarten label {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  margin: -12px -4px;
+  padding: 12px 4px;
+  cursor: pointer;
+}
+.tkarten b,
+.tkarten span > span {
+  display: block;
+}
+.tkarten span > span {
+  color: var(--mute);
+  font-size: 14.5px;
+}
+.ueb > .tzw {
+  position: absolute;
+  right: 18px;
+  bottom: 82px;
+  z-index: 5;
+  width: min(410px, calc(100% - 36px));
+  max-height: calc(100% - 140px);
+  display: flex;
+  flex-direction: column;
+  padding: 10px 18px 18px;
+  background: var(--surface);
+  border: 1px solid var(--kante);
+  border-radius: 14px;
+  box-shadow: 0 14px 36px #0000003d;
+}
+.tzwk {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.tzwl {
+  overflow: auto;
+}
+.tzwl p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.tzwl > div {
+  margin-bottom: 14px;
+}
+.tzwl .tzwf {
+  margin-bottom: 6px;
+  color: var(--mute);
+  font-size: 14px;
+}
+.tzwa {
+  padding: 2px 0 2px 14px;
+  border-left: 3px solid var(--e);
+  line-height: 1.55;
+  white-space: pre-line;
+}
+.tzw form,
+.tkonsole form {
+  display: flex;
+  gap: 8px;
+}
+.tzw input.feld,
+.tkonsole input.feld {
+  height: 44px;
+  font-size: 16px;
+}
+.tzw .go,
+.tkonsole .go {
+  padding: 0 16px;
+  font-size: 14px;
+}
+
+/* Login-Konsole und Messung in den Einstellungen */
+.tkonto {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.tkontok {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+}
+.tkontok small {
+  display: block;
+  color: var(--mute);
+  font-size: 13px;
+}
+.tkontob {
+  display: flex;
+  gap: 8px;
+}
+.tkontob .kn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.tkonsole {
+  margin-top: 12px;
+}
+.tkonsole pre {
+  max-height: 220px;
+  margin: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  font:
+    13px/1.5 ui-monospace,
+    Consolas,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--feld);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.tkonsole p {
+  margin: 10px 0 0;
+}
+.tkonsole form {
+  margin-top: 10px;
+}
+.tcode {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.tcode b {
+  font:
+    600 24px/1.3 ui-monospace,
+    Consolas,
+    monospace;
+  letter-spacing: 0.04em;
+  user-select: all;
+}
+.tende {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.tmess {
+  overflow-x: auto;
+  margin: 14px 0 4px;
+}
+.tmess table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tmess caption {
+  padding-bottom: 4px;
+  text-align: left;
+  color: var(--mute);
+}
+.tmess th,
+.tmess td {
+  padding: 7px 16px 7px 0;
+  text-align: right;
+  font-weight: 400;
+  border-bottom: 1px solid var(--line);
+}
+.tmess th:first-child {
+  text-align: left;
+}
+.tmess thead th {
+  color: var(--mute);
+}
+
+@container (max-width: 720px) {
+  .wneu {
+    flex-direction: column;
+  }
+  .wneu input.feld {
+    flex: none;
+  }
+  .a-tutor .kopf {
+    flex-wrap: nowrap;
+  }
+  .a-tutor .kopf .leise span {
+    display: none;
+  }
+  .tutor .tname {
+    font-size: 22px;
+  }
+  .tutor .tfrage {
+    font-size: 19px;
+  }
+  .tutor .tantwort {
+    font-size: 17px;
+  }
+  .tutor .ttext {
+    padding: 4px 18px;
+    font-size: 16.5px;
+  }
+  .tzeilen div {
+    font-size: 16px;
+  }
+  .ueb > .tzw {
+    right: 10px;
+    bottom: 76px;
+    width: calc(100% - 20px);
+  }
+}

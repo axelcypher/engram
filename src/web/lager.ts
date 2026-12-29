@@ -15,6 +15,8 @@ export interface Konto {
   id: string;
   name: string;
   verwaltet: boolean;
+  /** Der KI-Tutor ist eingerichtet und für dieses Konto freigeschaltet. */
+  tutor?: boolean;
 }
 
 const KONTO = 'engram-konto', BEREICH = 'engram-bereich', SENDEN_HOECHSTENS = 500;
