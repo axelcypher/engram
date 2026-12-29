@@ -27,8 +27,12 @@ Mit `MCP_API_KEY` (mindestens 32 Zeichen) bietet Engram unter `<PUBLIC_URL>/mcp`
 | `stelle_ein` | schreiben | Tagesziel, Mengen, Pausen, Hauptfach, Gruppe |
 | `bearbeite_eintrag` | schreiben | Notiz, aussetzen, vorziehen, verschieben, eigene Antworten, Fehler melden |
 | `eigener_eintrag` | schreiben | eigene Einträge und Beispiele |
+| `tutor_lies` | lesen | Themen des KI-Tutors, eines davon ganz, oder die Messung |
+| `tutor_tu` | schreiben | mit dem KI-Tutor ein Thema beginnen und bearbeiten |
 
-Der Zugang kann alles, was ein angemeldeter Mensch in der App kann, mit zwei Ausnahmen: Die eigene Aussprache aufnehmen geht nur am Gerät, und kein Werkzeug legt Konten an, löscht sie oder rührt an der Anmeldung.
+Die beiden letzten gibt es nur mit eingerichtetem Tutor. Sie gelten nur für freigeschaltete Konten.
+
+Der Zugang kann alles, was ein angemeldeter Mensch in der App kann, mit drei Ausnahmen: Die eigene Aussprache aufnehmen geht nur am Gerät, die Anmeldung der KI-Anbieter nur in den Einstellungen, und kein Werkzeug legt Konten an, löscht sie oder rührt an der Anmeldung.
 
 ## Den Kartensatz ändern
 

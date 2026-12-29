@@ -36,6 +36,8 @@ export interface Eigenes {
   /** Bei Beispielen der Eintrag, zu dem sie gehören. */
   zu?: string;
   thema?: string;
+  /** Je Beziehungsart die Einträge, auf die er zeigt. */
+  bezug?: Record<string, string[]>;
 }
 
 export const leereUeberlagerung = (): Ueberlagerung => ({ felder: new Map(), eigene: [], akzeptiert: new Map(), verweise: new Map(), entfernt: new Set() });
@@ -104,6 +106,12 @@ export class Inhalt {
     const themen = ueber.eigene.length ? themenart(this) : undefined, beziehungen: Beziehung[] = [];
     // Erst die Einträge, dann ihre Beispiele
     for (const x of [...ueber.eigene].sort((a, b) => Number(!!a.zu) - Number(!!b.zu))) this.nimmEigenes(x, beziehungen, themen);
+    // Beziehungen zwischen eigenen Einträgen, sobald es beide gibt
+    for (const x of ueber.eigene) for (const [art, ziele] of Object.entries(x.bezug ?? {})) {
+      const von = this.verweise.get(x.id) ?? x.id;
+      if (!this.eintraege.has(von) || !this.fach.beziehungsarten.some((b) => b.art === art)) continue;
+      for (const z of ziele) { const nach = this.verweise.get(z) ?? z; if (nach !== von && this.eintraege.has(nach)) beziehungen.push({ id: `${x.id}|${art}|${z}`, art, von, nach }); }
+    }
     for (const [id, f] of ueber.felder) {
       const e = this.eintraege.get(id), zu = Object.entries(f).filter(([k]) => k.startsWith(ZUORDNUNG));
       if (e?.teile && zu.length) this.eintraege.set(id, { ...e, teile: e.teile.map((t) => this.ordneZu(t, zu)) });

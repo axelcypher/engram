@@ -1,5 +1,17 @@
 # Änderungen
 
+## 0.15.0
+
+Ein KI-Tutor, der ein Thema erklärt, bis es sitzt. Ohne eigene Einrichtung bleibt er aus.
+
+- **Neues Fach „Wissen“:** Ein Satz reicht als Thema. Nach ein paar kurzen Fragen zum Vorwissen entsteht ein Weg aus wenigen Schritten. Was man kennt, überspringt man.
+- **Schritt für Schritt:** Erst lesen, dann eine Frage aus dem Kopf. War die Antwort falsch, wird es anders erklärt. Fehlt eine Grundlage, kommt sie vorher dran.
+- **Zwischenfragen** gehen jederzeit, danach geht es an derselben Stelle weiter, auch auf einem anderen Gerät.
+- **Karten:** Am Ende wählt man, was man behalten will. Es kommt ab dem nächsten Tag in die Wiederholungen. Der Graph zeigt, was worauf aufbaut.
+- **Claude oder GPT:** Beide laufen über ihre CLI mit dem eigenen Abo, in einem getrennten Dienst ohne Werkzeuge. An- und abmelden geht in den Einstellungen, mehr kann die Konsole nicht.
+- **Messung:** Dauer und Verbrauch der Aufrufe stehen in den Einstellungen.
+- **Agenten** bekommen dafür `tutor_lies` und `tutor_tu`.
+
 ## 0.14.0
 
 Der Anschluss für Agenten kann jetzt, was die App kann.

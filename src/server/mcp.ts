@@ -12,6 +12,8 @@ import { erledige, meldungen } from './meldungen.ts';
 import { einesNachDemAnderen, holePaket, PAKETQUELLEN } from './pakete.ts';
 import { nimmZip, nimmZurueck, pflege } from './pflege.ts';
 import { faecher, lies, suche, verlauf } from './suche.ts';
+import { registriereTutorwerkzeuge } from './tutor/mcptutor.ts';
+import type { Tutor } from './tutor/tutor.ts';
 
 const HINWEISE = `Pflegt die Kartensätze einer Lern-App. Ein Fach besteht aus drei Satzarten: „eintrag“ (Wörter, Sätze, Themen …), „beziehung“ (von, nach, art) und „medium“ (Aufnahme zu einem Eintrag). Was ein Fach kennt, sagt „faecher“.
 
@@ -50,7 +52,7 @@ const LESEN = { readOnlyHint: true, openWorldHint: false }, SCHREIBEN = { readOn
 
 export interface Einspielen { freigaben: Freigaben; adresse: string }
 
-function baueServer(db: Db, ablage: Medienablage, teile: Teilannahme, begleiter: Lernbegleiter, { freigaben, adresse }: Einspielen, quellen: readonly string[], zusatz: string | undefined, melde: (was: object, text: string) => void): McpServer {
+function baueServer(db: Db, ablage: Medienablage, teile: Teilannahme, begleiter: Lernbegleiter, tutor: Tutor | undefined, { freigaben, adresse }: Einspielen, quellen: readonly string[], zusatz: string | undefined, melde: (was: object, text: string) => void): McpServer {
   const server = new McpServer({ name: 'engram', version: '1' }, { instructions: zusatz ? `${HINWEISE}\n\n${zusatz}` : HINWEISE });
   const antworte = async (arbeit: () => Promise<unknown>, vorweg = 'Nichts geändert.') => {
     try { return { content: [{ type: 'text' as const, text: JSON.stringify(await arbeit()) }] }; } catch (e) {
@@ -175,12 +177,13 @@ function baueServer(db: Db, ablage: Medienablage, teile: Teilannahme, begleiter:
     inputSchema: z.strictObject({ ids: z.array(z.uuid()).min(1).max(200), wer, vermerk: z.string().trim().min(1).max(500).describe('Was daraus geworden ist') }),
   }, ({ ids, wer: w, vermerk }) => antworte(async () => ({ erledigt: await erledige(db, ids, `${w}: ${vermerk}`) })));
   registriereLernen(server, antworte, db, ablage, begleiter, tonart);
+  if (tutor) registriereTutorwerkzeuge(server, antworte, db, tutor);
   return server;
 }
 
 /** Anschluss für Agenten: Streamable HTTP ohne Sitzungen, mit einem Schlüssel für alle. */
-export function registriereMcp(app: FastifyInstance, db: Db, ablage: Medienablage, k: { schluessel: string; hinweise?: string; quellen?: string[] }, einspielen: Einspielen): void {
-  const teile = new Teilannahme(), begleiter = new Lernbegleiter(db), soll = hash(`Bearer ${k.schluessel}`), mcp = createMcpHandler(() => baueServer(db, ablage, teile, begleiter, einspielen, k.quellen ?? PAKETQUELLEN, k.hinweise, (was, text) => app.log.info(was, text)), { onerror: (e) => app.log.warn({ fehler: e.message }, 'MCP') });
+export function registriereMcp(app: FastifyInstance, db: Db, ablage: Medienablage, k: { schluessel: string; hinweise?: string; quellen?: string[] }, tutor: Tutor | undefined, einspielen: Einspielen): void {
+  const teile = new Teilannahme(), begleiter = new Lernbegleiter(db), soll = hash(`Bearer ${k.schluessel}`), mcp = createMcpHandler(() => baueServer(db, ablage, teile, begleiter, tutor, einspielen, k.quellen ?? PAKETQUELLEN, k.hinweise, (was, text) => app.log.info(was, text)), { onerror: (e) => app.log.warn({ fehler: e.message }, 'MCP') });
   app.addHook('onClose', () => mcp.close());
   app.route({
     method: ['GET', 'POST', 'DELETE'], url: '/mcp', exposeHeadRoute: false,

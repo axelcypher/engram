@@ -8,6 +8,8 @@ export interface Konto {
   id: string;
   name: string;
   verwaltet: boolean;
+  /** Kennung beim Anbieter der Anmeldung. */
+  subjekt: string;
 }
 
 const TAGE = 60, COOKIE = 'engram', FLUSS = 'engram_anmeldung';
@@ -38,10 +40,10 @@ export class Anmeldung {
   async konto(req: FastifyRequest): Promise<Konto | null> {
     const wert = req.cookies[COOKIE];
     if (!wert) return null;
-    const r = await this.db.query<Konto & { subjekt: string }>('select k.id, k.name, k.verwaltet, k.subjekt from anmeldung a join konto k on k.id = a.konto where a.schluessel = $1 and a.ablauf > now()', [hash(wert)]);
+    const r = await this.db.query<Konto>('select k.id, k.name, k.verwaltet, k.subjekt from anmeldung a join konto k on k.id = a.konto where a.schluessel = $1 and a.ablauf > now()', [hash(wert)]);
     const x = r.rows[0], liste = this.k.verwaltung;
     // Mit fester Liste gilt sie sofort, nicht erst ab der nächsten Anmeldung.
-    return x ? { id: x.id, name: x.name, verwaltet: liste.length ? liste.includes(x.subjekt) : x.verwaltet } : null;
+    return x ? { id: x.id, name: x.name, subjekt: x.subjekt, verwaltet: liste.length ? liste.includes(x.subjekt) : x.verwaltet } : null;
   }
 
   private async beginne(antwort: FastifyReply, aussteller: string, subjekt: string, name: string, idToken?: string): Promise<void> {

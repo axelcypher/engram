@@ -1,6 +1,6 @@
 import { FSRS, generatorParameters } from 'ts-fsrs';
 import type { Inhalt, Ueberlagerung } from './inhalt.ts';
-import { WERT } from './eigen.ts';
+import { BEZUG, WERT } from './eigen.ts';
 import { rundenstand } from './pruefung.ts';
 import { leereSchleife, serie, zaehle } from './schleife.ts';
 import { tageZwischen, tagPlus } from './tag.ts';
@@ -139,7 +139,8 @@ export function ueberlagerungAus(ereignisse: Ereignis[], fach: string): Ueberlag
       const art = text(f.art);
       if (f.fach !== fach || !art || f.geloescht) return [];
       const werte = Object.fromEntries(Object.entries(f).flatMap(([k, v]) => (k.startsWith(WERT) && typeof v === 'string' ? [[k.slice(WERT.length), v]] : [])));
-      return [{ id, art, werte, zu: text(f.zu), thema: text(f.thema) }];
+      const bezug = Object.fromEntries(Object.entries(f).flatMap(([k, v]) => (k.startsWith(BEZUG) && Array.isArray(v) ? [[k.slice(BEZUG.length), v.filter((x): x is string => typeof x === 'string')]] : [])));
+      return [{ id, art, werte, zu: text(f.zu), thema: text(f.thema), ...(Object.keys(bezug).length && { bezug }) }];
     }),
   };
 }

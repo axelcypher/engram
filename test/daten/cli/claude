@@ -1,0 +1,21 @@
+#!/usr/bin/env node
+// Steht in Tests für die echte CLI. Merkt sich in CLAUDE_CONFIG_DIR, womit sie gestartet wurde.
+const fs = require('node:fs'), { join } = require('node:path');
+const ort = process.env.CLAUDE_CONFIG_DIR, a = process.argv.slice(2), marke = join(ort, 'da'), stapel = join(ort, 'antworten.json');
+/** Die nächste vorbereitete Antwort, wenn der Test welche hingelegt hat. */
+const naechste = () => { if (!fs.existsSync(stapel)) return undefined; const x = JSON.parse(fs.readFileSync(stapel, 'utf8')), n = x.shift(); fs.writeFileSync(stapel, JSON.stringify(x)); return n ?? { leer: true }; };
+fs.appendFileSync(join(ort, 'starts.jsonl'), JSON.stringify({ a, env: Object.keys(process.env).sort(), cwd: fs.readdirSync('.') }) + '\n');
+if (a[0] === 'auth' && a[1] === 'login') {
+  console.log('Opening browser to sign in…\nIf the browser didn\'t open, visit: https://claude.ai/oauth/authorize?code=true&state=abc\n\nSiehe auch https://example.org/falsch');
+  process.stdout.write('Paste code here if prompted > ');
+  require('node:readline').createInterface({ input: process.stdin }).once('line', (z) => { if (z !== 'richtig') { console.error("Couldn't log in: That code wasn't accepted."); process.exit(1); } fs.writeFileSync(marke, ''); console.log('Login successful.'); process.exit(0); });
+} else if (a[0] === 'auth' && a[1] === 'status') {
+  if (fs.existsSync(marke)) console.log('Login method: Claude subscription account\nSign-in ends: between 2030-11-20 and 2030-11-23 (2030-11-23T17:04:11.000Z)'); else { console.log('Not logged in'); process.exitCode = 1; }
+} else if (a[0] === 'auth' && a[1] === 'logout') { fs.rmSync(marke, { force: true }); console.log('Successfully logged out'); }
+else if (a[0] === '-p') {
+  const t = fs.readFileSync(0, 'utf8'), fertig = naechste();
+  if (fertig) { fs.appendFileSync(join(ort, 'anfragen.jsonl'), JSON.stringify(t) + '\n'); console.log(JSON.stringify(fertig.limit ? { is_error: true, result: 'usage limit reached' } : { is_error: false, structured_output: fertig, usage: { input_tokens: 100, output_tokens: 20 } })); }
+  else if (t.includes('LIMIT')) console.log(JSON.stringify({ is_error: true, result: "You've hit your session limit" }));
+  else if (t.includes('LANGE')) setTimeout(() => {}, 60_000);
+  else console.log(JSON.stringify({ is_error: false, result: '', structured_output: { laenge: t.length, grund: fs.readFileSync(a[a.indexOf('--system-prompt-file') + 1], 'utf8') }, usage: { input_tokens: 10, cache_read_input_tokens: 5, output_tokens: 7 } }));
+} else process.exitCode = 9;

@@ -14,6 +14,8 @@ import { istMcp, registriereMcp } from './mcp.ts';
 import { meldungen } from './meldungen.ts';
 import type { Konfiguration } from './konfiguration.ts';
 import { Medienablage } from './medien.ts';
+import { registriereTutor } from './tutor/routen.ts';
+import { Tutor } from './tutor/tutor.ts';
 
 const packe = promisify(gzip);
 const ZIP_HOECHSTENS = 100 * 1024 * 1024, MIT_FREIGABE = '/einspielen';
@@ -27,7 +29,8 @@ export async function baueApp(db: Db, k: Konfiguration, web?: string): Promise<F
     // Ohne Abfrageteil: Bei der Rückkehr von der Anmeldung steht dort der Code.
     serializers: { req: (r: FastifyRequest) => ({ method: r.method, url: r.url.split('?')[0], remoteAddress: r.ip }) },
   }, trustProxy: k.proxy, bodyLimit: 4 * 1024 * 1024 });
-  const ablage = new Medienablage(k.medien), anmeldung = new Anmeldung(db, k);
+  const ablage = new Medienablage(k.medien), anmeldung = new Anmeldung(db, k), tutor = k.tutor && new Tutor(db, k.tutor);
+  await tutor?.richteEin();
   await app.register(cookie);
   app.decorateRequest('konto', undefined);
 
@@ -64,10 +67,12 @@ export async function baueApp(db: Db, k: Konfiguration, web?: string): Promise<F
   const nurVerwaltung = <T,>(f: (konto: Konto, req: FastifyRequest, antwort: FastifyReply) => Promise<T>) =>
     mitKonto<T | FastifyReply>(async (konto, req, antwort) => (konto.verwaltet ? f(konto, req, antwort) : antwort.code(403).send({ fehler: ['Dafür fehlt die Berechtigung.'] })));
 
-  app.get('/api/ich', mitKonto(async (konto) => ({ id: konto.id, name: konto.name, verwaltet: konto.verwaltet })));
+  app.get('/api/ich', mitKonto(async (konto) => ({ id: konto.id, name: konto.name, verwaltet: konto.verwaltet, ...(tutor?.erlaubt(konto) && { tutor: true }) })));
+  if (tutor) registriereTutor(app, tutor);
 
-  app.get('/api/faecher', mitKonto(async () =>
-    (await db.query("select id, version, fassung, manifest->'fach'->>'name' as name, manifest->'fach'->>'modulname' as modulname, eingespielt, (select count(*)::int from basis b where b.fach = fach.id) as geaendert from fach order by angelegt, id")).rows));
+  app.get('/api/faecher', mitKonto(async (konto) =>
+    // „Wissen“ füllt sich nur mit dem Tutor. Wer ihn nicht hat, sieht das Fach nur, wenn schon etwas von ihm darin steht.
+    (await db.query("select id, version, fassung, manifest->'fach'->>'name' as name, manifest->'fach'->>'modulname' as modulname, eingespielt, (select count(*)::int from basis b where b.fach = fach.id) as geaendert from fach where id <> 'wissen' or $2 or exists (select 1 from ereignis where konto = $1 and typ = 'setze' and daten->>'bereich' = 'eigen' and daten->>'feld' = 'fach' and daten->>'wert' = 'wissen') order by angelegt, id", [konto.id, tutor?.erlaubt(konto) ?? false])).rows));
 
   // Alle Inhalte eines Fachs in einem Stück; ändert sich nur mit einem neuen Kartensatz.
   const buendel = new Map<string, { marke: string; daten: Promise<Buffer> }>();
@@ -142,7 +147,7 @@ export async function baueApp(db: Db, k: Konfiguration, web?: string): Promise<F
   });
 
   app.get('/api/meldungen', nurVerwaltung(async () => meldungen(db)));
-  if (k.mcp) registriereMcp(app, db, ablage, k.mcp, { freigaben, adresse: new URL(MIT_FREIGABE, k.adresse).href });
+  if (k.mcp) registriereMcp(app, db, ablage, k.mcp, tutor, { freigaben, adresse: new URL(MIT_FREIGABE, k.adresse).href });
 
   if (web && existsSync(web)) {
     await app.register(statisch, { root: web, setHeaders: (r, pfad) => { r.header('cache-control', pfad.includes(`${join(web, 'assets')}`) ? 'public, max-age=31536000, immutable' : 'no-cache'); } });

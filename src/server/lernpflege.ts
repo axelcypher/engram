@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { bereichsfeld } from '../core/bereiche.ts';
-import { doppelte, type Eigenform, eigeneWerte, eigenformen, formFuer, fuehreEigenenZusammen, gruppenVon, kontextart, loescheEigenen, type Neu, setzeEigen, speichereBeispiel, speichereEigenen, stellenOhneEintrag, themenart, type Werte, zusammenfuehrbar } from '../core/eigen.ts';
+import { doppelte, type Eigenform, eigeneWerte, formFuer, fuehreEigenenZusammen, gruppenVon, kontextart, loescheEigenen, type Neu, setzeEigen, speichereBeispiel, speichereEigenen, stellenOhneEintrag, themenart, waehlbareFormen, type Werte, zusammenfuehrbar } from '../core/eigen.ts';
 import { zustand } from '../core/graph.ts';
 import { kartenId } from '../core/lernstand.ts';
 import { gruppen } from '../core/schleife.ts';
@@ -145,7 +145,7 @@ const istEigen = (id = ''): boolean => id.startsWith(EIGEN);
 export async function eigenes(db: Db, konto: string, wer: string, w: Eigenwunsch): Promise<object> {
   if (w.aktion === 'formular' || (w.aktion === 'anlegen' && !w.zu)) {
     if (!w.fach) fehler('Bitte „fach“ nennen.');
-    const p = await Agentenplan.oeffne(db, konto, w.fach), inhalt = p.inhalt(), formen = eigenformen(inhalt);
+    const p = await Agentenplan.oeffne(db, konto, w.fach), inhalt = p.inhalt(), formen = waehlbareFormen(inhalt);
     if (w.aktion === 'formular') {
       return {
         arten: formen.map((f) => ({ art: f.art, name: f.name, felder: f.felder.map((x) => ({ id: x.id, name: x.name, pflicht: !!x.pflicht, hinweis: x.hinweis, werte: x.werte && Object.fromEntries(x.werte) })), beispiel: !!f.beispiel })),

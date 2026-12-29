@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { ausschnitt, baueGraph, einstieg, type Filter, ganzer, linienUm, suche, ZUSTAENDE, type Zustand, zustand } from '../core/graph.ts';
+import { ausschnitt, baueGraph, einstieg, type Filter, ganzer, knoten, linienUm, suche, ZUSTAENDE, type Zustand, zustand } from '../core/graph.ts';
 import { kranz } from '../core/kranz.ts';
 import { neueEintraege } from '../core/sitzung.ts';
 import { sicht } from '../core/bereiche.ts';
@@ -53,7 +53,7 @@ export function Graph({ lager, dunkel, start, zurueck }: { lager: Lager; dunkel:
 
   const bereiche = lager.planbereiche(), blick = sicht(lage, bereich);
   const zustaende = new Map<string, Zustand>();
-  for (const e of blick.inhalt.reihe) zustaende.set(e.id, zustand(blick.inhalt, blick.stand, e, lerntag)!);
+  for (const e of knoten(blick.inhalt)) zustaende.set(e.id, zustand(blick.inhalt, blick.stand, e, lerntag)!);
   const zahl = new Map<Zustand, number>();
   for (const z of zustaende.values()) zahl.set(z, (zahl.get(z) ?? 0) + 1);
   const kraenze = useMemo(() => new Map(blick.inhalt.reihe.map((e) => [e.id, kranz(blick.inhalt, blick.stand, e)])), [blick.inhalt, blick.stand]);
@@ -67,7 +67,7 @@ export function Graph({ lager, dunkel, start, zurueck }: { lager: Lager; dunkel:
   const angaben = (): Knotenangabe[] => sichtbar.knoten.map((id) => {
     const k = d.kurz(id, lage), r = inhalt.rolle(id);
     const gebiet = inhalt.beziehungenVon(id).find((b) => b.von === id && inhalt.rolle(b.nach) === 'gruppe')?.nach;
-    return { id, gebiet: r === 'gruppe' ? { id, name: k.titel } : gebiet && !filter.gruppe ? { id: gebiet, name: inhalt.eintrag(gebiet)?.titel ?? '' } : undefined, sorte: d.arten[inhalt.eintrag(id)?.art ?? ''], klasse: k.klasse, titel: k.titel, text: k.text, lang: k.lang, zustand: zustaende.get(id), kranz: kraenze.get(id), form: r === 'gruppe' ? 'gruppe' : r === 'kontext' ? 'kontext' : r ? 'zeichen' : 'eintrag' };
+    return { id, gebiet: r === 'gruppe' ? { id, name: k.titel } : gebiet && !filter.gruppe ? { id: gebiet, name: inhalt.eintrag(gebiet)?.titel ?? '' } : undefined, sorte: d.arten[inhalt.eintrag(id)?.art ?? ''], klasse: k.klasse, titel: k.titel, text: k.text, lang: k.lang, zustand: zustaende.get(id), kranz: kraenze.get(id), form: r === 'gruppe' ? 'gruppe' : r === 'kontext' ? 'kontext' : r && !inhalt.modul.verstanden?.includes(inhalt.eintrag(id)!.art) ? 'zeichen' : 'eintrag' };
   });
 
   useLayoutEffect(() => {

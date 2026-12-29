@@ -3,6 +3,8 @@ import { type Bedeutung, type Eintrag, type Ereignis, EIGENE_FORM, type FachDekl
 
 /** Im Protokoll steht jedes Formularfeld einzeln als `wert.<Feld>`, damit zwei Geräte verschiedene Felder ändern können. */
 export const WERT = 'wert.';
+/** Verbindungen eigener Einträge stehen als `bezug.<Beziehungsart>`, eine Liste von IDs. */
+export const BEZUG = 'bezug.';
 /** Platzhalter für ein leeres Pflichtfeld, solange nur nach Doppelten gesucht wird. */
 export const LEER = '〜';
 
@@ -24,6 +26,8 @@ export type Gebaut<T> = { fehler: Record<string, string>; wert?: undefined } | {
 export interface Eigenform {
   art: string;
   name: string;
+  /** Legt nur die App an. Im Formular steht diese Art nicht zur Wahl. */
+  intern?: boolean;
   felder: Eigenfeld[];
   baue: (w: Werte) => Gebaut<Eigenfelder>;
   /** Felder aus dem, wonach gesucht wurde. */
@@ -82,6 +86,8 @@ function standardform(art: string): Eigenform {
 export function eigenformen(inhalt: Inhalt): Eigenform[] {
   return inhalt.modul.eigenformen ?? inhalt.fach.arten.filter((a) => a.faehigkeiten.length).map((a) => standardform(a.art));
 }
+/** Was man selbst neu anlegen kann. */
+export const waehlbareFormen = (inhalt: Inhalt): Eigenform[] => eigenformen(inhalt).filter((f) => !f.intern);
 export const formFuer = (inhalt: Inhalt, art: string): Eigenform | undefined => eigenformen(inhalt).find((f) => f.art === art);
 
 /** Einträge, die es schon gibt: gleiche zuerst. `e.id` zählt nicht mit. */

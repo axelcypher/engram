@@ -1,0 +1,9 @@
+{
+  "name": "engram-tutor",
+  "private": true,
+  "description": "CLIs für den Tutor-Dienst, auf feste Versionen gesetzt",
+  "dependencies": {
+    "@anthropic-ai/claude-code": "2.1.358",
+    "@openai/codex": "0.180.0"
+  }
+}

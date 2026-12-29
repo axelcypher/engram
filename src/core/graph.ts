@@ -89,7 +89,7 @@ export function baueGraph(inhalt: Inhalt, stand: Lernstand): Graph {
 /** Lernstand eines Eintrags für die Anzeige. Themen, Sätze und Angaben zum Nachschlagen haben keinen. */
 export function zustand(inhalt: Inhalt, stand: Lernstand, e: Eintrag, lerntag: string): Zustand | undefined {
   const leit = inhalt.leitend(e);
-  if (!leit) return undefined;
+  if (!leit) return inhalt.modul.verstanden?.includes(e.art) ? 'gekonnt' : undefined;
   if (stand.ausgesetzt(e.id, undefined, lerntag)) return 'ausgesetzt';
   const f = inhalt.gezeigt(e);
   if (f !== leit) {
@@ -118,12 +118,18 @@ export interface Sichtbar {
   kanten: Kante[];
 }
 
+/** Einträge, die im Graphen für sich stehen: alles Lernbare und, was schon verstanden ist. */
+export const knoten = (inhalt: Inhalt): Eintrag[] => {
+  const v = inhalt.modul.verstanden;
+  return v?.length ? [...inhalt.reihe, ...[...inhalt.eintraege.values()].filter((e) => !e.entfallen && v.includes(e.art))] : inhalt.reihe;
+};
+
 const andere = (k: Kante, id: string) => (k.a === id ? k.b : k.a);
 
 /** Der ganze Graph nach Filter. Kanji, Themen und Sätze erscheinen nur neben einem Eintrag, der zu sehen ist. */
 export function ganzer(g: Graph, inhalt: Inhalt, f: Filter, zustaende: ReadonlyMap<string, Zustand>): Sichtbar {
   const mitglieder = f.gruppe ? new Set((inhalt.beziehungenVon(f.gruppe)).filter((b) => b.nach === f.gruppe).map((b) => b.von)) : undefined;
-  const basis = new Set(inhalt.reihe.filter((e) => (!f.art || e.art === f.art) && (!mitglieder || mitglieder.has(e.id)) && (!f.zustand || zustaende.get(e.id) === f.zustand)).map((e) => e.id));
+  const basis = new Set(knoten(inhalt).filter((e) => (!f.art || e.art === f.art) && (!mitglieder || mitglieder.has(e.id)) && (!f.zustand || zustaende.get(e.id) === f.zustand)).map((e) => e.id));
   const dabei = new Set(basis), kanten: Kante[] = [], nachschlagen: Kante[] = [];
   for (const k of g.kanten) {
     if (!f.linien.has(k.art.id)) continue;
@@ -193,7 +199,7 @@ export function verwandtschaft(g: Graph, id: string): Verwandtschaft[] {
 /** Womit der Graph auf einem kleinen Bildschirm beginnt: das zuletzt Eingeführte mit einer Verbindung, sonst das Nächste. */
 export function einstieg(g: Graph, inhalt: Inhalt, stand: Lernstand, linien: ReadonlySet<string>): string | undefined {
   const hat = (id: string) => (g.je.get(id) ?? []).some((k) => linien.has(k.art.id));
-  return [...stand.eingefuehrt.keys()].reverse().find((id) => { const e = inhalt.eintrag(id); return e && !e.entfallen && !inhalt.abseits(e) && hat(id); }) ?? inhalt.reihe.find((e) => hat(e.id))?.id ?? inhalt.reihe[0]?.id;
+  return [...stand.eingefuehrt.keys()].reverse().find((id) => { const e = inhalt.eintrag(id); return e && !e.entfallen && !inhalt.abseits(e) && hat(id); }) ?? knoten(inhalt).find((e) => hat(e.id))?.id ?? knoten(inhalt)[0]?.id;
 }
 
 const vergleichbar = (s: string) => s.normalize('NFKC').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');

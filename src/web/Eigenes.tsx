@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { BEISPIELFELDER, doppelte, type Eigenfeld, type Eigenform, eigenformen, eigeneWerte, formFuer, fuehreEigenenZusammen, gruppenVon, LEER, loescheEigenen, speichereBeispiel, speichereEigenen, stellenOhneEintrag, themenart, type Werte } from '../core/eigen.ts';
+import { BEISPIELFELDER, doppelte, type Eigenfeld, type Eigenform, eigeneWerte, formFuer, fuehreEigenenZusammen, gruppenVon, LEER, loescheEigenen, speichereBeispiel, speichereEigenen, stellenOhneEintrag, themenart, waehlbareFormen, type Werte } from '../core/eigen.ts';
 import { EIGEN, type Eintrag } from '../core/types.ts';
 import { darstellungFuer } from '../subjects/darstellungen.ts';
 import type { Lager } from './lager.ts';
@@ -60,7 +60,7 @@ const bisher = (form: Eigenform, w: Werte, id: string): Eintrag | undefined => {
 
 /** Formular für einen eigenen Eintrag, neu oder zum Ändern. */
 export function EigenerEintrag({ lager, e, text, fertig, abbrechen, oeffne }: { lager: Lager; e?: Eintrag; text?: string; fertig: (id: string) => void; abbrechen: () => void; oeffne: (id: string) => void }) {
-  const lage = lager.lage(), { inhalt } = lage, fach = inhalt.fach.id, d = darstellungFuer(fach), formen = eigenformen(inhalt), schluessel = `${lager.konto?.id}|${fach}|${e?.id ?? NEU}`;
+  const lage = lager.lage(), { inhalt } = lage, fach = inhalt.fach.id, d = darstellungFuer(fach), formen = waehlbareFormen(inhalt), schluessel = `${lager.konto?.id}|${fach}|${e?.id ?? NEU}`;
   const [anfang] = useState((): Entwurf => {
     const alt = liesEntwurf(schluessel), start = e ? eigeneWerte(inhalt, e.id) : {};
     // Wer nach etwas anderem gesucht hat, fängt damit neu an
@@ -68,7 +68,7 @@ export function EigenerEintrag({ lager, e, text, fertig, abbrechen, oeffne }: { 
   });
   const [w, setW] = useState<Werte>(anfang.w), start = anfang.start;
   const [fehler, setFehler] = useState<Record<string, string>>({}), [zuordnen, setZuordnen] = useState<ReadonlySet<string>>(new Set());
-  const form = formen.find((f) => f.art === (e?.art ?? w.art)) ?? formen[0]!, ref = useRef<HTMLFormElement>(null), laeuft = useRef(false);
+  const form = formFuer(inhalt, e?.art ?? w.art ?? '') ?? formen[0]!, ref = useRef<HTMLFormElement>(null), laeuft = useRef(false);
   const [id] = useState(() => e?.id ?? neueId());
   const lang = form.felder.find((f) => f.lang)?.lang, gruppen = useMemo(() => gruppenVon(inhalt), [inhalt]);
   useEffect(() => { ref.current?.querySelector<HTMLElement>('input, select')?.focus({ preventScroll: true }); }, []);
