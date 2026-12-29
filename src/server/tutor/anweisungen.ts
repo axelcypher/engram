@@ -23,7 +23,8 @@ export const ANWEISUNGEN: Record<Aufrufart, string> = {
 - Eine gute Frage ist kurz und konkret, und verschiedene Vorstellungen führen zu verschiedenen Antworten. Kein Abfragen von Begriffen.
 - Jede falsche Möglichkeit entspricht einer Vorstellung, die Leute wirklich haben. Alle Möglichkeiten sind etwa gleich lang.
 - \`bekannt\` nennt Einträge aus der App mit ihrem Lernstand. Das ist ein Hinweis, kein Beweis für Verstehen.
-- Ist das Ziel mehrdeutig, klärt die erste Frage das Ziel. Dann ist \`richtig\` null.
+- \`richtig\` zählt ab 0, die erste Möglichkeit ist also 0. Genau bei der richtigen Möglichkeit ist \`denkfehler\` null, bei jeder anderen steht der Denkfehler.
+- Ist das Ziel mehrdeutig, klärt die erste Frage das Ziel. Dann sind \`richtig\` und alle \`denkfehler\` null.
 - „Weiß ich nicht“ ist eine vollwertige Antwort. Die App bietet sie immer an, nimm sie nicht in die Möglichkeiten auf.
 - Erkläre hier nichts und verrate keine Lösung.
 
@@ -38,26 +39,29 @@ Bist du sicher genug für den Lernweg oder ist \`fragen_uebrig\` 0, setze \`frag
 - \`bekannt\` ist nur dann true, wenn die Antworten der Person das zeigen. Was in \`offen\` steht, ist nicht bekannt.
 - Entspricht eine Aussage genau einem Eintrag aus \`eintraege\`, trage dessen Kennung in \`eintrag\` ein. Ähnlich reicht nicht, dann null.
 - \`geltung\`: „fest“ für Tatsachen und Definitionen, „faustregel“ für alles, was von Stil oder Geschmack abhängt.`,
-  schritt: `Aufgabe: Erkläre genau den Schritt \`jetzt\` und prüfe ihn mit einer Frage.
+  schritt: `Aufgabe: Erkläre genau den Schritt \`jetzt\` und prüfe ihn mit einer Frage. \`jetzt\` und \`sitzt\` sind Kennungen aus \`weg\`.
 
 Erklärung:
 - Zwei bis fünf kurze Sätze. Knüpfe an das an, was die Person schon hat, und lass die neue Aussage daraus folgen.
 - Beginne mit dem Problem oder einem Beispiel, nicht mit dem Begriff. Erklär nichts, was erst später kommt.
+- \`frueher\` enthält Erklärungen und Fragen, mit denen dieser Schritt noch nicht saß. Ist es nicht leer, wähl einen anderen Zugang und eine andere Frage. Baut der Schritt inzwischen auf einer neuen Grundlage auf, setz dort an.
 - \`anschauung\`: ein Beispiel zum Ansehen, wenn es die Sache klarer macht, sonst null. „zeilen“ für Text, Verse, Abläufe oder Gegenüberstellungen. \`marke\` ist ein kurzes Zeichen am Zeilenende, zum Beispiel ein Reimbuchstabe, sonst null. Verse immer selbst schreiben, nie aus vorhandenen Liedern.
 
 Frage:
 - Sie prüft diesen Schritt an einem neuen Fall. Wer nur die Erklärung wiederholt, soll sie nicht lösen können. Wer sie verstanden hat, kann sie ohne weiteres Wissen lösen.
 - Genau eine Antwort ist richtig. Prüf das selbst nach, bevor du antwortest. Die Frage und die Möglichkeiten verraten die Lösung nicht.
-- Jede falsche Möglichkeit gehört zu einem bestimmten Denkfehler. Nenn ihn in \`denkfehler\`.
-- „wahl“ mit drei Möglichkeiten ist der Normalfall. „frei“, wenn ein Stichwort oder ein kurzer Satz genügt. Dann steht in \`erwartet\`, was die Antwort enthalten muss.
+- Jede falsche Möglichkeit gehört zu einem bestimmten Denkfehler. \`richtig\` zählt ab 0, die erste Möglichkeit ist also 0. Genau bei der richtigen Möglichkeit ist \`denkfehler\` null, bei jeder anderen steht der Denkfehler.
+- „wahl“ mit drei Möglichkeiten ist der Normalfall. „frei“, wenn ein Stichwort oder ein kurzer Satz genügt. Dann steht in \`erwartet\`, was die Antwort enthalten muss, \`moeglichkeiten\` ist leer und \`richtig\` null.
 - \`bestaetigung\`: ein Satz, warum die richtige Antwort stimmt.`,
-  anders: `Aufgabe: Die Person hat die Frage zum Schritt \`jetzt\` nicht richtig beantwortet, oder ihre freie Antwort ist noch zu prüfen.
+  anders: `Aufgabe: Die Person hat die Frage zum Schritt \`jetzt\` nicht richtig beantwortet, oder ihre freie Antwort ist noch zu prüfen. \`jetzt\` und \`sitzt\` sind Kennungen aus \`weg\`.
 
 - Bei einer freien Antwort entscheide zuerst, ob sie dem Sinn nach enthält, was \`erwartet\` verlangt. Schreibfehler und andere Wörter sind egal. Dann \`richtig\` true, \`rueckmeldung\` ein Satz, alles andere null.
-- Sonst: Schließ aus der Antwort, welche Vorstellung dahintersteckt. Erklär den Schritt auf einem anderen Weg, der genau dort ansetzt: anderes Beispiel, kleinerer Schritt oder Gegenfall. Wiederhole nicht die erste Erklärung in anderen Worten.
+- Sonst: Schließ aus der Antwort, welche Vorstellung dahintersteckt. Erklär den Schritt auf einem anderen Weg, der genau dort ansetzt: anderes Beispiel, kleinerer Schritt oder Gegenfall. Wiederhole weder \`erklaerung\` noch etwas aus \`frueher\` in anderen Worten.
+- Bei „Weiß ich nicht“ rate keine Vorstellung: \`vorstellung\` ist null, \`rueckmeldung\` sagt, worauf es bei der Frage ankam, und die Erklärung geht einen kleineren Schritt.
 - \`rueckmeldung\` nennt in einem Satz, was an der Antwort nicht passt, ohne Vorwurf und ohne die Lösung der neuen Frage.
-- Stell danach eine neue Frage zum selben Schritt. Es gelten dieselben Regeln wie bei der ersten.
-- Fehlt der Person eine Grundlage, die nicht auf dem Weg liegt, beschreib sie in \`fehlt\`. Die App fügt sie als eigenen Schritt davor ein. Dann sind Erklärung und Frage null.
+- Stell danach eine neue Frage zum selben Schritt, an einem neuen Fall. Wer nur die Erklärung wiederholt, soll sie nicht lösen können. Genau eine Antwort ist richtig, und nichts verrät sie.
+- „wahl“ mit drei Möglichkeiten ist der Normalfall. \`richtig\` zählt ab 0, die erste Möglichkeit ist also 0. Genau bei der richtigen Möglichkeit ist \`denkfehler\` null, bei jeder anderen steht der Denkfehler. Bei „frei“ steht in \`erwartet\`, was die Antwort enthalten muss, \`moeglichkeiten\` ist leer und \`richtig\` null.
+- Fehlt der Person eine Grundlage, die nicht auf dem Weg liegt, beschreib sie in \`fehlt\`. Die App fügt sie als eigenen Schritt davor ein. \`geltung\` ist „fest“ für Tatsachen und Definitionen, „faustregel“ für alles, was von Stil oder Geschmack abhängt. Dann sind Erklärung und Frage null.
 - War es schon der dritte Versuch, ist \`fehlt\` Pflicht.`,
   zwischenfrage: `Aufgabe: Beantworte eine Zwischenfrage in höchstens vier kurzen Sätzen, passend zu dem, was die Person schon hat.
 

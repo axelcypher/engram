@@ -27,6 +27,7 @@ const weg = { titel: 'Bögen', schritte: [
 const frage = (text: string) => ({ art: 'wahl', text, moeglichkeiten: m('Genau so', 'Andersherum', 'Gar nicht'), richtig: 0, erwartet: null, bestaetigung: 'Darum.' });
 const schritt = (t = 'Was passiert?') => ({ erklaerung: 'So geht das.', anschauung: { art: 'zeilen', titel: null, zeilen: [{ text: 'Zeile', marke: 'a' }] }, frage: frage(t) });
 const anders = { richtig: false, rueckmeldung: 'Noch nicht.', vorstellung: 'x', erklaerung: 'Andersherum erklärt.', anschauung: null, frage: frage('Und jetzt?'), fehlt: null };
+const gilt = { ...anders, richtig: true, rueckmeldung: 'Trägt.', vorstellung: null, erklaerung: null, frage: null };
 const abschluss = { zusammenhang: ['Erst Druck.', 'Dann Bogen.'], karten: [{ schritt: 's2', frage: 'Warum trägt ein Bogen?', antwort: 'Weil er Druck zur Seite lenkt.', kernpunkt: 'Druck zur Seite' }, { schritt: 's3', frage: 'Was hält die Seitenkraft?', antwort: 'Das Widerlager.', kernpunkt: 'Widerlager' }] };
 
 describe.skipIf(!url)('Tutor in Engram', () => {
@@ -37,13 +38,13 @@ describe.skipIf(!url)('Tutor in Engram', () => {
   const starts = async () => (await Promise.all(['claude', 'codex'].map((c) => readFile(join(daten, c, 'starts.jsonl'), 'utf8').catch(() => '')))).join('').split('\n').filter(Boolean).map((z) => JSON.parse(z).a as string[]);
   const ruhig = (id: string) => vi.waitFor(async () => { const t = (await hole(`/api/tutor/themen/${id}`)).j as Tutorsicht; if ((t.wartet && !t.wartet.fehler) || t.zwischen.some((z) => z.antwort === undefined && !z.fehler)) throw new Error('wartet'); return t; }, { timeout: 10_000, interval: 40 });
   const tu = async (id: string, tat: Tat) => { const r = await sende(`/api/tutor/themen/${id}`, tat); expect(r.status, JSON.stringify(r.j)).toBe(200); return ruhig(id); };
-  const antworte = (t: Tutorsicht, text: string): Tat => { const r = t.runden[t.jetzt!]!; return { art: 'antworte', schritt: t.jetzt!, runde: r.length - 1, wahl: r.at(-1)!.frage.moeglichkeiten.indexOf(text) }; };
+  const antworte = (t: Tutorsicht, text: string): Tat => { const r = t.runden[t.jetzt!]!; return { art: 'antworte', schritt: t.jetzt!, runde: r.length - 1, wahl: r.at(-1)!.frage.moeglichkeiten.indexOf(text), grund: 'Deshalb.' }; };
   const beginne = async (cli = 'claude') => { const r = await sende('/api/tutor/themen', { ziel: 'Warum trägt ein Bogen?', cli }); expect(r.status, JSON.stringify(r.j)).toBe(200); return r.j.id as string; };
   /** Bis zum ersten Schritt. */
   const bisSchritt = async (cli = 'claude', ...mehr: object[]) => {
     await lege(cli, vorfrage, einschaetzung, weg, ...mehr);
     const id = await beginne(cli), t = await ruhig(id);
-    await tu(id, { art: 'vorwissen', frage: 0, wahl: t.vorfrage!.moeglichkeiten.indexOf('Der Bogen') });
+    await tu(id, { art: 'vorwissen', frage: 0, wahl: t.vorfrage!.moeglichkeiten.indexOf('Der Bogen'), grund: 'Weil er drückt.' });
     return id;
   };
   const starte = async () => {
@@ -120,7 +121,7 @@ describe.skipIf(!url)('Tutor in Engram', () => {
   });
 
   it('führt ein Thema von der ersten Frage bis zu den Karten', async () => {
-    const id = await bisSchritt('claude', schritt(), anders, { antwort: 'Kurz gesagt so.', verraet: false }, schritt('Wer hält?'), abschluss);
+    const id = await bisSchritt('claude', schritt(), anders, { antwort: 'Kurz gesagt so.', verraet: false }, gilt, schritt('Wer hält?'), gilt, abschluss);
     let t = await ruhig(id);
     expect(t).toMatchObject({ phase: 'weg', titel: 'Bögen', weg: [{ stand: 'kannte' }, { stand: 'offen' }, { stand: 'offen' }] });
     t = await tu(id, { art: 'beginne' });
@@ -159,17 +160,17 @@ describe.skipIf(!url)('Tutor in Engram', () => {
     expect(inhalt.beziehungenVon(nach('Bögen').id)).toHaveLength(4);
 
     const messung = (await hole('/api/tutor/messung')).j;
-    expect(messung.letzte).toHaveLength(8);
+    expect(messung.letzte).toHaveLength(10);
     expect(messung.je).toContainEqual(expect.objectContaining({ cli: 'claude', schritt: 'schritt', aufrufe: 2, fehler: 0, tokens_ein: 200, tokens_aus: 40 }));
     expect((await hole('/api/tutor')).j.themen).toMatchObject([{ id, titel: 'Bögen', phase: 'fertig', schritte: 3, fertig: 3, karten: 1 }]);
   });
 
   it('gibt beim nächsten Thema mit, was schon da ist, und verbindet statt zu verdoppeln', async () => {
-    const id = await bisSchritt('claude', schritt());
+    const id = await bisSchritt('claude', schritt(), gilt);
     await tu(id, antworte(await tu(id, { art: 'beginne' }), 'Genau so'));
     const plan = await vi.waitFor(async () => { const p = await Agentenplan.oeffne(db, konto, 'wissen'); if (p.inhalt().eigene.length < 2) throw new Error('noch nicht'); return p; });
     const da = plan.inhalt().eigene.find((e) => e.art === 'aussage')!;
-    await lege('claude', vorfrage, einschaetzung, { ...weg, schritte: weg.schritte.map((s) => (s.id === 'b' ? { ...s, eintrag: da.id } : { ...s, name: `${s.name} neu`, eintrag: 'erfunden' })) }, schritt(), schritt('Wer?'));
+    await lege('claude', vorfrage, einschaetzung, { ...weg, schritte: weg.schritte.map((s) => (s.id === 'b' ? { ...s, eintrag: da.id } : { ...s, name: `${s.name} neu`, eintrag: 'erfunden' })) }, schritt(), gilt, schritt('Wer?'), gilt);
     const zwei = await beginne(), t0 = await ruhig(zwei);
     await tu(zwei, { art: 'vorwissen', frage: 0, wahl: null });
     expect(t0.vorfrage).toBeDefined();

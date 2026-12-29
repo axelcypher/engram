@@ -20,23 +20,30 @@ const Anschauung = ({ a }: { a: Zeilen }) => (
 const Erklaerung = ({ r }: { r: Rundensicht }) => <>{r.erklaerung.split(/\n{2,}/).map((t, i) => <p key={i} class="klammer ttext">{t}</p>)}{r.anschauung && <Anschauung a={r.anschauung} />}</>;
 const antworttext = (r: Rundensicht) => (!r.antwort || r.antwort.weissNicht ? 'Weiß ich nicht' : (r.antwort.text ?? r.frage.moeglichkeiten[r.antwort.wahl!] ?? ''));
 
-function Wahl({ moeglichkeiten, nimm, zu }: { moeglichkeiten: string[]; nimm: (i: number | null) => void; zu: boolean }) {
+const Gesagt = ({ r }: { r: Rundensicht }) => <><p class="ba tantwort">{antworttext(r)}</p>{r.antwort?.grund && <p class="tweil">{r.antwort.grund}</p>}</>;
+
+/** Erst wählen, dann begründen. „Weiß ich nicht“ geht sofort ab. */
+function Wahl({ moeglichkeiten, nimm, zu, gewaehlt, grund, ab }: { moeglichkeiten: string[]; nimm: (i: number | null) => void; zu: boolean; gewaehlt?: number; grund?: { text: string; setze: (t: string) => void }; ab?: () => void }) {
+  const feld = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { if (gewaehlt !== undefined) { fokussiere(feld.current); feld.current?.scrollIntoView({ block: 'nearest' }); } }, [gewaehlt]);
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
-      if (zu || e.ctrlKey || e.metaKey || e.altKey || e.repeat || (e.target as HTMLElement).tagName === 'INPUT') return;
+      if (zu || e.ctrlKey || e.metaKey || e.altKey || e.repeat || /^(INPUT|TEXTAREA)$/.test((e.target as HTMLElement).tagName)) return;
       if (e.key === '0') nimm(null); else if (moeglichkeiten[Number(e.key) - 1]) nimm(Number(e.key) - 1);
     };
     document.addEventListener('keydown', f);
     return () => document.removeEventListener('keydown', f);
   });
-  return <div class="wahl">{moeglichkeiten.map((t, i) => <button key={t} type="button" class="opt" disabled={zu} onClick={() => nimm(i)}><kbd>{i + 1}</kbd><span>{t}</span></button>)}<button type="button" class="opt weiss" disabled={zu} onClick={() => nimm(null)}><kbd>0</kbd><span>Weiß ich nicht</span></button></div>;
+  return <div class="wahl">{moeglichkeiten.map((t, i) => <button key={t} type="button" class={`opt${gewaehlt === i ? ' gewaehlt' : ''}`} aria-pressed={grund ? gewaehlt === i : undefined} disabled={zu} onClick={() => nimm(i)}><kbd>{i + 1}</kbd><span>{t}</span></button>)}
+    {grund && gewaehlt !== undefined && <label class="tgrund"><span>Warum?</span><textarea ref={feld} rows={2} maxLength={1000} value={grund.text} disabled={zu} enterkeyhint="send" onInput={(e) => grund.setze(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ab?.(); } }} /></label>}
+    <button type="button" class="opt weiss" disabled={zu} onClick={() => nimm(null)}><kbd>0</kbd><span>Weiß ich nicht</span></button></div>;
 }
 
 /** Ein Thema mit dem KI-Tutor. Der Stand liegt auf dem Server, hier steht nur, was davon gerade zu sehen ist. */
 export function Tutor({ id, lager, beenden, einstellungen }: { id: string; lager: Lager; beenden: () => void; einstellungen: () => void }) {
   const [s, setS] = useState<Thema>(), [fehler, setFehler] = useState(''), [sendet, setSendet] = useState(false);
   /** Welche Runde schon gelesen ist, also ihre Frage zeigt; und auf welchen früheren Schritt jemand zurückblickt. */
-  const [gelesen, setGelesen] = useState(''), [rueck, setRueck] = useState<string>(), [text, setText] = useState(''), [offen, setOffen] = useState(false), [zwischen, setZwischen] = useState(''), [ohne, setOhne] = useState<ReadonlySet<number>>(new Set()), [clis, setClis] = useState<Uebersicht['clis']>([]);
+  const [gelesen, setGelesen] = useState(''), [rueck, setRueck] = useState<string>(), [text, setText] = useState(''), [gewaehlt, setGewaehlt] = useState<number>(), [offen, setOffen] = useState(false), [zwischen, setZwischen] = useState(''), [ohne, setOhne] = useState<ReadonlySet<number>>(new Set()), [clis, setClis] = useState<Uebersicht['clis']>([]);
   const flaeche = useRef<HTMLDivElement>(null), haupt = useRef<HTMLButtonElement>(null), feld = useRef<HTMLInputElement>(null), zfeld = useRef<HTMLInputElement>(null), nr = useRef(0), sendend = useRef(false);
 
   /** Eine Antwort, die unterwegs überholt wurde, gilt nicht mehr. */
@@ -77,7 +84,7 @@ export function Tutor({ id, lager, beenden, einstellungen }: { id: string; lager
     if (offen) return;
     if (feld.current) fokussiere(feld.current); else (haupt.current ?? flaeche.current)?.focus({ preventScroll: true });
   }, [stelle]);
-  useEffect(() => { setText(''); }, [schritt?.id, n]);
+  useEffect(() => { setText(''); setGewaehlt(undefined); }, [schritt?.id, n, s?.vorfrage?.nummer]);
   useEffect(() => { if (offen) zfeld.current?.focus(); }, [offen]);
 
   if (!s) return <section class="ueb a-tutor" aria-label="Lernen"><div class="kopf"><Zu beenden={beenden} /></div><div class="body"><div class="mitte">{fehler ? <p class="hint" role="alert">{fehler}</p> : <Wartet text="Dein Thema wird geöffnet" />}</div></div></section>;
@@ -85,20 +92,21 @@ export function Tutor({ id, lager, beenden, einstellungen }: { id: string; lager
   const nummer = schritt ? s.weg.indexOf(schritt) + 1 : 0, von = s.weg.length, offene = s.weg.filter((x) => x.stand === 'offen').length, lernt = s.phase === 'lernen' || !!rueck, karten = s.abschluss?.karten ?? [], behalten = karten.flatMap((_, i) => (ohne.has(i) ? [] : [i]));
   const lies = () => setGelesen(`${schritt!.id}|${n}`), geh = (x?: string) => { setRueck(x); setOffen(false); };
   const sende = async (tat: Tat) => { setOffen(false); return tue(tat); };
-  const antworte = (a: { wahl?: number; text?: string }) => void sende({ art: 'antworte', schritt: schritt!.id, runde: n, ...a });
+  const antworte = (a: { wahl?: number; grund?: string; text?: string }) => void sende({ art: 'antworte', schritt: schritt!.id, runde: n, ...a });
   const fragZwischen = async () => { const t = zwischen.trim(); if (t && !antwortet && (await tue({ art: 'zwischenfrage', text: t }))) setZwischen(''); };
-  const zu = sendet || !!wartetAuf;
+  const zu = sendet || !!wartetAuf, grund = { text, setze: setText };
 
   let inhalt: ComponentChildren = null, knopf: { text: string; tue: () => void; zu?: boolean } | undefined, zweit: { text: string; tue: () => void } | undefined;
-  const urteil = (x: Rundensicht, gut: boolean) => <><p class="lab">Aus dem Kopf</p><p class="bq tfrage">{x.frage.text}</p><p class="ba tantwort">{antworttext(x)}</p><p class={`turteil ${gut ? 'ja' : 'nein'}`}>{gut && <Haken />}{gut ? 'Stimmt' : x.fehlt ? 'Dafür fehlt noch etwas' : 'Noch nicht, anders erklärt'}</p></>;
+  const urteil = (x: Rundensicht, gut: boolean) => <><p class="lab">Aus dem Kopf</p><p class="bq tfrage">{x.frage.text}</p><Gesagt r={x} /><p class={`turteil ${gut ? 'ja' : 'nein'}`}>{gut && <Haken />}{gut ? 'Stimmt' : x.urteil?.auswahlStimmt ? 'Die Wahl stimmt, die Begründung noch nicht' : x.fehlt ? 'Dafür fehlt noch etwas' : 'Noch nicht, anders erklärt'}</p></>;
 
   if (rueck && schritt) {
     const gut = r?.urteil?.richtig;
-    inhalt = <><p class="lab">Schritt {nummer} von {von}, schon verstanden</p><p class="bq tname">{schritt.name}</p>{r ? <Erklaerung r={r} /> : <p class="klammer ttext">{schritt.aussage}</p>}{r && gut && <div class="trueck"><p class="bq tfrage">{r.frage.text}</p><p class="ba tantwort">{antworttext(r)}</p><p class="klammer ttext">{r.urteil!.rueckmeldung ?? r.urteil!.bestaetigung}</p></div>}</>;
+    inhalt = <><p class="lab">Schritt {nummer} von {von}, schon verstanden</p><p class="bq tname">{schritt.name}</p>{r ? <Erklaerung r={r} /> : <p class="klammer ttext">{schritt.aussage}</p>}{r && gut && <div class="trueck"><p class="bq tfrage">{r.frage.text}</p><Gesagt r={r} /><p class="klammer ttext">{r.urteil!.rueckmeldung ?? r.urteil!.bestaetigung}</p></div>}</>;
     knopf = { text: s.phase === 'lernen' ? 'Zurück zum Schritt' : 'Zurück', tue: () => geh() };
   } else if (s.phase === 'vorwissen' && s.vorfrage && !wartetAuf) {
-    const v = s.vorfrage;
-    inhalt = <><p class="lab">Was weißt du schon? Frage {v.nummer + 1}, höchstens {v.hoechstens}</p><p class="bq tfrage">{v.text}</p><Wahl moeglichkeiten={v.moeglichkeiten} zu={zu} nimm={(wahl) => void sende({ art: 'vorwissen', frage: v.nummer, wahl })} /></>;
+    const v = s.vorfrage, ab = () => { if (!zu && gewaehlt !== undefined && text.trim()) void sende({ art: 'vorwissen', frage: v.nummer, wahl: gewaehlt, grund: text.trim() }); };
+    inhalt = <><p class="lab">Was weißt du schon? Frage {v.nummer + 1}, höchstens {v.hoechstens}</p><p class="bq tfrage">{v.text}</p><Wahl moeglichkeiten={v.moeglichkeiten} zu={zu} gewaehlt={gewaehlt} grund={v.begruenden ? grund : undefined} ab={ab} nimm={(wahl) => { if (wahl === null || !v.begruenden) void sende({ art: 'vorwissen', frage: v.nummer, wahl }); else setGewaehlt(wahl); }} /></>;
+    if (gewaehlt !== undefined) knopf = { text: 'Antworten', tue: ab, zu: zu || !text.trim() };
   } else if (s.phase === 'weg' && !wartetAuf && von > 0) {
     inhalt = <>
       <h1>Dein Weg</h1>
@@ -111,12 +119,12 @@ export function Tutor({ id, lager, beenden, einstellungen }: { id: string; lager
       inhalt = <>{urteil(r, r.urteil.richtig)}<p class="klammer ttext">{r.urteil.rueckmeldung ?? r.urteil.bestaetigung}</p>{r.fehlt && r.fehlt.id !== schritt.id && <p class="tdazu">Zuerst kommt ein neuer Schritt: <b>{r.fehlt.name}</b></p>}</>;
       knopf = { text: 'Weiter', tue: () => void sende({ art: 'weiter', schritt: schritt.id }), zu };
     } else if (r.antwort) {
-      inhalt = <><p class="lab">Aus dem Kopf</p><p class="bq tfrage">{r.frage.text}</p><p class="ba tantwort">{antworttext(r)}</p></>;
+      inhalt = <><p class="lab">Aus dem Kopf</p><p class="bq tfrage">{r.frage.text}</p><Gesagt r={r} /></>;
     } else if (fragt) {
-      const frei = r.frage.art === 'frei', ab = () => { if (text.trim()) antworte({ text: text.trim() }); };
-      inhalt = <><p class="lab">Aus dem Kopf</p><p class="bq tfrage">{r.frage.text}</p>{frei ? <div class="eingabe"><input ref={feld} aria-label="Deine Antwort" maxLength={2000} value={text} autocomplete="off" enterkeyhint="send" onInput={(e) => setText(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ab(); } }} /><p class="erwartet">In deinen Worten, ein Stichwort reicht</p><button type="button" class="opt weiss" disabled={zu} onClick={() => antworte({})}>Weiß ich nicht</button></div> : <Wahl moeglichkeiten={r.frage.moeglichkeiten} zu={zu} nimm={(wahl) => antworte(wahl === null ? {} : { wahl })} />}</>;
+      const frei = r.frage.art === 'frei', ab = () => { if (!zu && text.trim() && (frei || gewaehlt !== undefined)) antworte(frei ? { text: text.trim() } : { wahl: gewaehlt, grund: text.trim() }); };
+      inhalt = <><p class="lab">Aus dem Kopf</p><p class="bq tfrage">{r.frage.text}</p>{frei ? <div class="eingabe"><input ref={feld} aria-label="Deine Antwort" maxLength={2000} value={text} autocomplete="off" enterkeyhint="send" onInput={(e) => setText(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ab(); } }} /><p class="erwartet">In deinen Worten, ein Stichwort reicht</p><button type="button" class="opt weiss" disabled={zu} onClick={() => antworte({})}>Weiß ich nicht</button></div> : <Wahl moeglichkeiten={r.frage.moeglichkeiten} zu={zu} gewaehlt={gewaehlt} grund={grund} ab={ab} nimm={(wahl) => (wahl === null ? antworte({}) : setGewaehlt(wahl))} />}</>;
       zweit = { text: 'Noch einmal lesen', tue: () => setGelesen('') };
-      if (frei) knopf = { text: 'Antworten', tue: ab, zu: zu || !text.trim() };
+      if (frei || gewaehlt !== undefined) knopf = { text: 'Antworten', tue: ab, zu: zu || !text.trim() };
     } else if (vorher?.urteil) {
       inhalt = <>{urteil(vorher, false)}<p class="klammer ttext">{vorher.urteil.rueckmeldung}</p><Erklaerung r={r} /></>;
       knopf = { text: 'Noch einmal versuchen', tue: lies };

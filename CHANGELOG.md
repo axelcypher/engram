@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.16.0
+
+- **KI-Tutor fragt nach dem Warum:** Zu jeder Auswahl gehört eine kurze Begründung, auch bei den Fragen zum Vorwissen. Ein Schritt sitzt erst, wenn auch sie trägt. So zählt Geratenes nicht als gelernt. „Weiß ich nicht“ braucht keine.
+- Beginnt ein Schritt neu, erfährt die KI jetzt, welche Erklärungen und Fragen schon nicht geholfen haben. So kommt nicht dasselbe noch einmal.
+- Bei „Weiß ich nicht“ geht die nächste Erklärung einen kleineren Schritt.
+- Eingeschobene Grundlagen zeigen, ob sie eine Faustregel sind.
+- Begonnene Themen laufen unverändert weiter.
+
 ## 0.15.0
 
 Ein KI-Tutor, der ein Thema erklärt, bis es sitzt. Ohne eigene Einrichtung bleibt er aus.

@@ -233,6 +233,50 @@ input.feld:focus {
   justify-content: center;
   margin-top: 8px;
 }
+.tutor .opt.gewaehlt {
+  border-color: var(--e);
+  background: var(--b);
+  color: var(--t);
+}
+.tgrund {
+  display: block;
+  margin: 10px 0 2px;
+}
+.tgrund span {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--mute);
+  font-size: 14px;
+}
+.tgrund textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 72px;
+  padding: 10px 14px;
+  resize: vertical;
+  font:
+    400 17px/1.45 "Inter Variable",
+    sans-serif;
+  color: var(--ink);
+  background: var(--feld);
+  border: 1px solid var(--line);
+  border-bottom: 2px solid var(--e);
+  border-radius: 10px 10px 4px 4px;
+  outline: 0;
+}
+.tgrund textarea:focus {
+  box-shadow: 0 10px 22px -14px var(--e);
+}
+.tutor .tweil {
+  margin: 6px 4px 0 auto;
+  max-width: 85%;
+  text-align: right;
+  color: var(--mute);
+  font-size: 15.5px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
 .trueck {
   margin-top: 30px;
 }
