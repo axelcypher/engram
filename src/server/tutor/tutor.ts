@@ -38,11 +38,12 @@ const melde = (cli: TutorCli, art: Fehlerart | 'dienst'): string => {
 export const anfrage = (art: Aufrufart, daten: object): string => `${ANWEISUNGEN[art]}\n\n<angaben>\n${JSON.stringify(daten).replace(/</g, '\\u003c')}\n</angaben>`;
 
 const cli = z.enum(['claude', 'codex']), stelle = z.int().min(0).max(50), kennung = z.string().min(1).max(20);
+const grund = z.string().max(1000).describe('Warum diese Wahl, in den Worten des Menschen. Pflicht zu jeder Auswahl, außer die Frage hat „begruenden“: false');
 export const TAT = z.discriminatedUnion('art', [
-  z.strictObject({ art: z.literal('vorwissen'), frage: stelle, wahl: stelle.nullable().describe('null: weiß ich nicht') }),
+  z.strictObject({ art: z.literal('vorwissen'), frage: stelle, wahl: stelle.nullable().describe('null: weiß ich nicht'), grund: grund.optional() }),
   z.strictObject({ art: z.literal('kenne'), schritt: kennung, ja: z.boolean() }),
   z.strictObject({ art: z.literal('beginne') }),
-  z.strictObject({ art: z.literal('antworte'), schritt: kennung, runde: stelle, wahl: stelle.optional(), text: z.string().max(2000).optional() }).describe('Ohne wahl und text: weiß ich nicht'),
+  z.strictObject({ art: z.literal('antworte'), schritt: kennung, runde: stelle, wahl: stelle.optional(), grund: grund.optional(), text: z.string().max(2000).optional() }).describe('Ohne wahl und text: weiß ich nicht'),
   z.strictObject({ art: z.literal('weiter'), schritt: kennung }),
   z.strictObject({ art: z.literal('zwischenfrage'), text: z.string().max(1000) }),
   z.strictObject({ art: z.literal('nochmal'), cli: cli.optional() }),

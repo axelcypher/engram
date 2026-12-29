@@ -3,7 +3,7 @@
 export type TutorCli = 'claude' | 'codex';
 export const CLINAMEN: Record<TutorCli, string> = { claude: 'Claude', codex: 'GPT' };
 export type Aufrufart = 'vorwissen' | 'weg' | 'schritt' | 'anders' | 'zwischenfrage' | 'abschluss';
-export const MAX_VORFRAGEN = 4, MAX_VERSUCHE = 3, MAX_SCHRITTE = 12, WEISS_NICHT = 'Weiß ich nicht';
+export const MAX_VORFRAGEN = 4, MAX_VERSUCHE = 3, MAX_SCHRITTE = 12, MAX_FRUEHER = 3, WEISS_NICHT = 'Weiß ich nicht';
 
 export interface Moeglichkeit { text: string; denkfehler: string | null }
 export interface Zeilen { art: 'zeilen'; titel: string | null; zeilen: { text: string; marke: string | null }[] }
@@ -17,15 +17,18 @@ export interface Schritt {
   id: string; name: string; aussage: string; baut_auf: string[];
   /** Kennung eines Eintrags in Engram, der genau das schon sagt. */
   eintrag: string | null;
-  /** Bei einer eingeschobenen Grundlage unbekannt. */
+  /** `null` nur bei Grundlagen, die vor 0.16.0 eingeschoben wurden. */
   geltung: 'fest' | 'faustregel' | null;
   stand: Schrittstand;
   /** Eintrag, zu dem der Schritt wird, sobald er sitzt. */
   knoten: string;
   nichtSofort?: boolean;
 }
-/** `wahl` ist die Stelle in der Antwort der KI, nicht die gezeigte. `null` heißt „Weiß ich nicht“. */
-export type Antwort = { wahl: number } | { text: string } | null;
+/**
+ * `wahl` ist die Stelle in der Antwort der KI, nicht die gezeigte. `null` heißt „Weiß ich nicht“.
+ * `grund` ist die Begründung zur Auswahl. Sie fehlt nur in Ständen vor 0.16.0.
+ */
+export type Antwort = { wahl: number; grund?: string } | { text: string } | null;
 export interface Runde {
   erklaerung: string; anschauung: Zeilen | null; frage: Frage;
   /** Gemischte Reihenfolge der Möglichkeiten. */
@@ -34,16 +37,20 @@ export interface Runde {
   /** Neuer Schritt, der vorher drankommt. */
   fehlt?: string;
 }
+/** Eine Runde, mit der ein Schritt noch nicht saß, so wie die KI sie bekommt. */
+export interface Frueher { erklaerung: string; frage: string; antwort: string; begruendung: string | null }
 export interface Zwischenfrage { frage: string; schritt: string | null; antwort?: string; verraet?: boolean; fehler?: string }
 export interface Tutorstand {
   ziel: string; titel: string | null; cli: TutorCli; thema: string;
   phase: 'vorwissen' | 'weg' | 'lernen' | 'abschluss' | 'fertig';
-  vorfragen: (Vorfrage & { folge: number[]; antwort?: number | null })[];
+  vorfragen: (Vorfrage & { folge: number[]; antwort?: number | null; grund?: string })[];
   einschaetzung: Einschaetzung | null;
   weg: Schritt[];
   /** Der Schritt auf dem Bildschirm. */
   jetzt: string | null;
   runden: Record<string, Runde[]>;
+  /** Gescheiterte Runden je Schritt aus der Zeit vor einem Neubeginn. Fehlt in Ständen vor 0.16.0. */
+  frueher?: Record<string, Frueher[]>;
   zwischen: Zwischenfrage[];
   abschluss: { zusammenhang: string[]; karten: Karte[] } | null;
   /** Angenommene Karten mit ihrem Eintrag. */
@@ -76,10 +83,10 @@ export const versuche = (s: Tutorstand): number => (s.jetzt ? (s.runden[s.jetzt]
 
 /** `schritt`, `frage` und `runde` nennen, was sie vor sich hatte. Ein altes Fenster ändert so nichts. */
 export type Tat =
-  | { art: 'vorwissen'; frage: number; wahl: number | null }
+  | { art: 'vorwissen'; frage: number; wahl: number | null; grund?: string }
   | { art: 'kenne'; schritt: string; ja: boolean }
   | { art: 'beginne' }
-  | { art: 'antworte'; schritt: string; runde: number; wahl?: number; text?: string }
+  | { art: 'antworte'; schritt: string; runde: number; wahl?: number; grund?: string; text?: string }
   | { art: 'weiter'; schritt: string }
   | { art: 'zwischenfrage'; text: string }
   | { art: 'nochmal'; cli?: TutorCli }
@@ -87,11 +94,19 @@ export type Tat =
 export type Auftrag = { art: Exclude<Aufrufart, 'zwischenfrage'> } | { art: 'zwischenfrage'; nummer: number };
 export interface Folge { stand: Tutorstand; auftrag?: Auftrag }
 
+const OHNE_GRUND = 'Schreib dazu, warum. Sonst zählt auch Geratenes.';
 const UEBERHOLT = 'Hier ging es inzwischen weiter, vielleicht auf einem anderen Gerät.';
+
+/** Die letzten Runden, mit denen der Schritt nicht saß, auch von vor einem Neubeginn. */
+const gescheitert = (s: Tutorstand, id: string, runden = s.runden[id] ?? []): Frueher[] =>
+  [...(s.frueher?.[id] ?? []), ...runden.flatMap((r) => (r.antwort === undefined || r.richtig ? [] : [{ erklaerung: r.erklaerung, frage: r.frage.text, antwort: antworttext(r.frage, r.antwort), begruendung: begruendung(r.antwort) }]))].slice(-MAX_FRUEHER);
 
 function naechster(s: Tutorstand): Auftrag {
   const n = s.weg.find((x) => x.stand === 'offen');
   if (!n) { s.phase = 'abschluss'; s.jetzt = null; s.wartet = { art: 'abschluss' }; return { art: 'abschluss' }; }
+  const bisher = gescheitert(s, n.id);
+  if (bisher.length) s.frueher = { ...s.frueher, [n.id]: bisher };
+  // Die Fehlversuche zählen danach neu, gescheiterte Erklärungen bleiben der KI bekannt.
   s.phase = 'lernen'; s.jetzt = n.id; s.runden[n.id] = []; s.wartet = { art: 'schritt' };
   return { art: 'schritt' };
 }
@@ -128,6 +143,8 @@ export function tue(alt: Tutorstand, t: Tat, q: Quelle): Folge {
       const f = s.vorfragen[t.frage];
       if (s.phase !== 'vorwissen' || !f || f.antwort !== undefined || t.frage !== s.vorfragen.length - 1) return nein(UEBERHOLT);
       f.antwort = t.wahl === null ? null : (f.folge[t.wahl] ?? nein('Diese Antwort gibt es nicht.'));
+      // Klärt die Frage nur das Ziel, gibt es nichts zu begründen.
+      if (f.antwort !== null && f.richtig !== null) f.grund = t.grund?.trim() || nein(OHNE_GRUND);
       s.wartet = { art: 'vorwissen' };
       return { stand: s, auftrag: { art: 'vorwissen' } };
     }
@@ -137,11 +154,10 @@ export function tue(alt: Tutorstand, t: Tat, q: Quelle): Folge {
     case 'antworte': {
       const r = runde(s);
       if (s.phase !== 'lernen' || !r || t.schritt !== s.jetzt || t.runde !== s.runden[t.schritt]!.length - 1 || r.antwort !== undefined) return nein(UEBERHOLT);
-      const x = schritt(s), frei = r.frage.art === 'frei', text = t.text?.trim();
-      r.antwort = t.wahl === undefined && !text ? null : frei ? { text: text || nein('Hier ist eine eigene Antwort gefragt.') } : { wahl: r.folge[t.wahl ?? -1] ?? nein('Diese Antwort gibt es nicht.') };
-      if (r.antwort && 'wahl' in r.antwort && r.antwort.wahl === r.frage.richtig) { r.richtig = true; x.stand = 'sitzt'; return { stand: s }; }
-      // Eine freie Antwort beurteilt erst die KI.
-      if (!r.antwort || 'wahl' in r.antwort) { r.richtig = false; x.nichtSofort = true; }
+      const x = schritt(s), frei = r.frage.art === 'frei', text = t.text?.trim(), grund = t.grund?.trim();
+      r.antwort = t.wahl === undefined && !text ? null : frei ? { text: text || nein('Hier ist eine eigene Antwort gefragt.') } : { wahl: r.folge[t.wahl ?? -1] ?? nein('Diese Antwort gibt es nicht.'), grund: grund || nein(OHNE_GRUND) };
+      // Eine freie Antwort und die Begründung zur richtigen Auswahl beurteilt erst die KI. Geraten sitzt nicht.
+      if (!r.antwort || ('wahl' in r.antwort && !trifft(r))) { r.richtig = false; x.nichtSofort = true; }
       s.wartet = { art: 'anders' };
       return { stand: s, auftrag: { art: 'anders' } };
     }
@@ -168,6 +184,9 @@ export interface Fundstelle { id: string; name: string; text: string }
 
 const wegdaten = (s: Tutorstand) => s.weg.map(({ id, name, aussage, baut_auf, geltung }) => ({ id, name, aussage, baut_auf, geltung }));
 const sitzt = (s: Tutorstand) => s.weg.filter((x) => x.stand !== 'offen').map((x) => x.id);
+const begruendung = (a: Antwort): string | null => (a && 'wahl' in a ? (a.grund ?? null) : null);
+/** Die Auswahl stimmt. Ob der Schritt sitzt, hängt noch an der Begründung. */
+const trifft = (r: Runde): boolean => !!r.antwort && 'wahl' in r.antwort && r.antwort.wahl === r.frage.richtig;
 const antworttext = (f: { moeglichkeiten: Moeglichkeit[] }, a: Antwort): string => (a === null ? WEISS_NICHT : 'text' in a ? a.text : f.moeglichkeiten[a.wahl]!.text);
 
 /** Die Angaben eines Aufrufs, genau nach dem Auftrag je Schritt. */
@@ -176,11 +195,11 @@ export function angaben(s: Tutorstand, a: Auftrag, mit: { bekannt: Bekannt[]; ei
   switch (a.art) {
     case 'vorwissen': return {
       ziel: s.ziel, bekannt: mit.bekannt, fragen_uebrig: MAX_VORFRAGEN - s.vorfragen.length,
-      verlauf: s.vorfragen.map((f) => ({ frage: f.text, prueft: f.prueft, antwort: antworttext(f, f.antwort === null || f.antwort === undefined ? null : { wahl: f.antwort }), richtig: f.richtig === null ? null : f.antwort === f.richtig })),
+      verlauf: s.vorfragen.map((f) => ({ frage: f.text, prueft: f.prueft, antwort: antworttext(f, f.antwort === null || f.antwort === undefined ? null : { wahl: f.antwort }), begruendung: f.grund ?? null, richtig: f.richtig === null ? null : f.antwort === f.richtig })),
     };
     case 'weg': return { ziel, einschaetzung: s.einschaetzung, eintraege: mit.eintraege };
-    case 'schritt': return { ziel, einschaetzung: s.einschaetzung, weg: wegdaten(s), sitzt: sitzt(s), jetzt: s.jetzt };
-    case 'anders': { const r = runde(s)!; return { ziel, weg: wegdaten(s), sitzt: sitzt(s), jetzt: s.jetzt, erklaerung: r.erklaerung, frage: r.frage, antwort: antworttext(r.frage, r.antwort ?? null), versuch: versuche(s) }; }
+    case 'schritt': return { ziel, einschaetzung: s.einschaetzung, weg: wegdaten(s), sitzt: sitzt(s), jetzt: s.jetzt, frueher: gescheitert(s, s.jetzt!) };
+    case 'anders': { const r = runde(s)!; return { ziel, weg: wegdaten(s), sitzt: sitzt(s), jetzt: s.jetzt, erklaerung: r.erklaerung, frage: r.frage, antwort: antworttext(r.frage, r.antwort ?? null), auswahl_richtig: r.frage.art === 'frei' ? null : trifft(r), begruendung: begruendung(r.antwort ?? null), versuch: versuche(s), frueher: gescheitert(s, s.jetzt!, s.runden[s.jetzt!]!.slice(0, -1)) }; }
     case 'zwischenfrage': { const z = s.zwischen[a.nummer]!, r = z.schritt ? s.runden[z.schritt]?.at(-1) : undefined; return { ziel, weg: wegdaten(s), jetzt: z.schritt, offene_frage: r && r.antwort === undefined ? r.frage : null, frage: z.frage }; }
     case 'abschluss': return { ziel, weg: wegdaten(s), nicht_sofort: s.weg.filter((x) => x.nichtSofort).map((x) => x.id), eintraege: mit.eintraege };
   }
@@ -220,7 +239,7 @@ export interface Lieferungen {
   vorwissen: { frage: Vorfrage | null; einschaetzung: Einschaetzung | null };
   weg: { titel: string; schritte: { id: string; name: string; aussage: string; baut_auf: string[]; bekannt: boolean; eintrag: string | null; geltung: 'fest' | 'faustregel' }[] };
   schritt: { erklaerung: string; anschauung: Zeilen | null; frage: Frage };
-  anders: { richtig: boolean; rueckmeldung: string; vorstellung: string | null; erklaerung: string | null; anschauung: Zeilen | null; frage: Frage | null; fehlt: { name: string; aussage: string } | null };
+  anders: { richtig: boolean; rueckmeldung: string; vorstellung: string | null; erklaerung: string | null; anschauung: Zeilen | null; frage: Frage | null; fehlt: { name: string; aussage: string; geltung: 'fest' | 'faustregel' } | null };
   zwischenfrage: { antwort: string; verraet: boolean };
   abschluss: { zusammenhang: string[]; karten: Karte[] };
 }
@@ -274,7 +293,7 @@ export function nimmAn(alt: Tutorstand, a: Auftrag, antwort: unknown, q: Quelle,
       const l = antwort as Lieferungen['anders'], r = runde(s)!, x = schritt(s), n = versuche(s);
       if (!voll(l.rueckmeldung)) falsch('Die Rückmeldung fehlt.');
       if (l.richtig) {
-        if (!r.antwort || !('text' in r.antwort)) falsch('Diese Antwort hat Engram schon geprüft, sie ist nicht richtig.');
+        if (!r.antwort || ('wahl' in r.antwort && !trifft(r))) falsch('Diese Antwort hat Engram schon geprüft, sie ist nicht richtig.');
         r.richtig = true; r.rueckmeldung = l.rueckmeldung; x.stand = 'sitzt';
         return { stand: s };
       }
@@ -284,7 +303,7 @@ export function nimmAn(alt: Tutorstand, a: Auftrag, antwort: unknown, q: Quelle,
         // Irgendwann führt noch eine Stufe tiefer nicht weiter. Dann beginnt derselbe Schritt neu.
         if (s.weg.length >= MAX_SCHRITTE) { r.fehlt = x.id; return { stand: s }; }
         const id = `f${s.weg.filter((y) => y.id.startsWith('f')).length + 1}`;
-        s.weg.splice(s.weg.indexOf(x), 0, { id, name: l.fehlt.name, aussage: l.fehlt.aussage, baut_auf: [], eintrag: null, geltung: null, stand: 'offen', knoten: q.id() });
+        s.weg.splice(s.weg.indexOf(x), 0, { id, name: l.fehlt.name, aussage: l.fehlt.aussage, baut_auf: [], eintrag: null, geltung: l.fehlt.geltung, stand: 'offen', knoten: q.id() });
         x.baut_auf.push(id);
         r.fehlt = id;
         return { stand: s };
@@ -320,13 +339,13 @@ export interface Rundensicht {
   erklaerung: string; anschauung: Zeilen | null;
   frage: { art: 'wahl' | 'frei'; text: string; moeglichkeiten: string[] };
   /** Erst nach der Antwort. `richtig` und `wahl` sind gezeigte Stellen. */
-  antwort?: { weissNicht: boolean; wahl?: number; text?: string };
-  urteil?: { richtig: boolean; rueckmeldung?: string; loesung?: number; bestaetigung?: string; denkfehler?: string };
+  antwort?: { weissNicht: boolean; wahl?: number; grund?: string; text?: string };
+  urteil?: { richtig: boolean; rueckmeldung?: string; loesung?: number; bestaetigung?: string; denkfehler?: string; auswahlStimmt?: boolean };
   fehlt?: { id: string; name: string };
 }
 export interface Tutorsicht {
   ziel: string; titel: string; cli: TutorCli; thema: string; phase: Tutorstand['phase'];
-  vorfrage?: { nummer: number; text: string; moeglichkeiten: string[]; hoechstens: number };
+  vorfrage?: { nummer: number; text: string; moeglichkeiten: string[]; hoechstens: number; begruenden: boolean };
   weg: { id: string; name: string; aussage: string; faustregel: boolean; stand: Schrittstand; baut_auf: string[]; nichtSofort: boolean; eintrag: string | null }[];
   jetzt: string | null;
   runden: Record<string, Rundensicht[]>;
@@ -340,12 +359,12 @@ function rundensicht(s: Tutorstand, r: Runde): Rundensicht {
   const zeige = (i: number) => r.folge.indexOf(i), f = r.frage, fertig = r.antwort !== undefined && r.richtig !== undefined;
   return {
     erklaerung: r.erklaerung, anschauung: r.anschauung, frage: { art: f.art, text: f.text, moeglichkeiten: r.folge.map((i) => f.moeglichkeiten[i]!.text) },
-    ...(r.antwort !== undefined && { antwort: r.antwort === null ? { weissNicht: true } : 'text' in r.antwort ? { weissNicht: false, text: r.antwort.text } : { weissNicht: false, wahl: zeige(r.antwort.wahl) } }),
+    ...(r.antwort !== undefined && { antwort: r.antwort === null ? { weissNicht: true } : 'text' in r.antwort ? { weissNicht: false, text: r.antwort.text } : { weissNicht: false, wahl: zeige(r.antwort.wahl), grund: r.antwort.grund } }),
     ...(fertig && {
       urteil: {
         richtig: r.richtig!, rueckmeldung: r.rueckmeldung, bestaetigung: f.bestaetigung,
         ...(f.richtig !== null && { loesung: zeige(f.richtig) }),
-        ...(r.antwort && 'wahl' in r.antwort && !r.richtig && { denkfehler: f.moeglichkeiten[r.antwort.wahl]!.denkfehler ?? undefined }),
+        ...(r.antwort && 'wahl' in r.antwort && !r.richtig && { denkfehler: f.moeglichkeiten[r.antwort.wahl]!.denkfehler ?? undefined, auswahlStimmt: trifft(r) }),
       },
     }),
     ...(r.fehlt && { fehlt: { id: r.fehlt, name: s.weg.find((x) => x.id === r.fehlt)?.name ?? '' } }),
@@ -357,7 +376,7 @@ export function sicht(s: Tutorstand): Tutorsicht {
   const i = s.vorfragen.length - 1, v = s.vorfragen[i];
   return {
     ziel: s.ziel, titel: s.titel ?? s.ziel, cli: s.cli, thema: s.thema, phase: s.phase,
-    ...(s.phase === 'vorwissen' && v && v.antwort === undefined && { vorfrage: { nummer: i, text: v.text, moeglichkeiten: v.folge.map((n) => v.moeglichkeiten[n]!.text), hoechstens: MAX_VORFRAGEN } }),
+    ...(s.phase === 'vorwissen' && v && v.antwort === undefined && { vorfrage: { nummer: i, text: v.text, moeglichkeiten: v.folge.map((n) => v.moeglichkeiten[n]!.text), hoechstens: MAX_VORFRAGEN, begruenden: v.richtig !== null } }),
     weg: s.weg.map((x) => ({ id: x.id, name: x.name, aussage: x.aussage, faustregel: x.geltung === 'faustregel', stand: x.stand, baut_auf: x.baut_auf, nichtSofort: !!x.nichtSofort, eintrag: x.eintrag })),
     jetzt: s.jetzt, runden: Object.fromEntries(Object.entries(s.runden).map(([id, r]) => [id, r.map((x) => rundensicht(s, x))])), zwischen: s.zwischen, abschluss: s.abschluss, behalten: s.behalten.map((b) => b.karte), wartet: s.wartet,
   };

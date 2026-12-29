@@ -13,14 +13,17 @@ const wahl = (text = 'Welche?'): Frage => ({ art: 'wahl', text, moeglichkeiten: 
 const frei: Frage = { art: 'frei', text: 'Warum?', moeglichkeiten: [], richtig: null, erwartet: 'Etwas', bestaetigung: 'Darum.' };
 const einSchritt = (frage: Frage = wahl()) => ({ erklaerung: 'So ist das.', anschauung: null, frage });
 const anders = (mehr: object = {}) => ({ richtig: false, rueckmeldung: 'Nicht ganz.', vorstellung: null, erklaerung: 'Anders gesagt.', anschauung: null, frage: wahl('Und hier?'), fehlt: null, ...mehr });
-const fehlt = anders({ erklaerung: null, frage: null, fehlt: { name: 'Grundlage', aussage: 'Das zuerst.' } });
+const fehlt = anders({ erklaerung: null, frage: null, fehlt: { name: 'Grundlage', aussage: 'Das zuerst.', geltung: 'faustregel' } });
 const nimm = (s: Tutorstand, a: Auftrag['art'], x: unknown) => nimmAn(s, { art: a } as Auftrag, x, q).stand;
 const tu = (s: Tutorstand, t: Tat) => tue(s, t, q).stand;
 const imWeg = () => nimm(nimm(neuerStand('Mein Ziel', 'claude', q), 'vorwissen', einschaetzung), 'weg', weg);
 const imLernen = (f?: Frage) => nimm(tu(imWeg(), { art: 'beginne' }), 'schritt', einSchritt(f));
 /** Gezeigte Stelle einer Möglichkeit. */
 const stelle = (s: Tutorstand, text: string) => sicht(s).runden[s.jetzt!]!.at(-1)!.frage.moeglichkeiten.indexOf(text);
-const antworte = (s: Tutorstand, text: string): Tat => ({ art: 'antworte', schritt: s.jetzt!, runde: s.runden[s.jetzt!]!.length - 1, wahl: stelle(s, text) });
+const antworte = (s: Tutorstand, text: string): Tat => ({ art: 'antworte', schritt: s.jetzt!, runde: s.runden[s.jetzt!]!.length - 1, wahl: stelle(s, text), grund: 'Deshalb.' });
+const gilt = anders({ richtig: true, rueckmeldung: 'Trägt.', erklaerung: null, frage: null });
+/** Richtig gewählt und tragend begründet. */
+const richtig = (s: Tutorstand) => nimm(tu(s, antworte(s, 'Stimmt')), 'anders', gilt);
 
 describe('Vorwissen', () => {
   it('fragt höchstens viermal, dann ist die Einschätzung Pflicht', () => {
@@ -30,9 +33,9 @@ describe('Vorwissen', () => {
       s = nimm(s, 'vorwissen', vorfrage(`Frage ${i}`));
       const v = sicht(s).vorfrage!;
       expect(v.nummer).toBe(i);
-      s = tu(s, { art: 'vorwissen', frage: i, wahl: i === 1 ? null : v.moeglichkeiten.indexOf(i ? 'Falsch A' : 'Stimmt') });
+      s = tu(s, { art: 'vorwissen', frage: i, wahl: i === 1 ? null : v.moeglichkeiten.indexOf(i ? 'Falsch A' : 'Stimmt'), ...(i !== 1 && { grund: ` Weil ${i} ` }) });
     }
-    expect(angaben(s, { art: 'vorwissen' }, { bekannt: [], eintraege: [] })).toMatchObject({ fragen_uebrig: 0, verlauf: [{ antwort: 'Stimmt', richtig: true }, { antwort: 'Weiß ich nicht', richtig: false }, { antwort: 'Falsch A', richtig: false }, { richtig: false }] });
+    expect(angaben(s, { art: 'vorwissen' }, { bekannt: [], eintraege: [] })).toMatchObject({ fragen_uebrig: 0, verlauf: [{ antwort: 'Stimmt', begruendung: 'Weil 0', richtig: true }, { antwort: 'Weiß ich nicht', begruendung: null, richtig: false }, { antwort: 'Falsch A', richtig: false }, { richtig: false }] });
     expect(() => nimm(s, 'vorwissen', vorfrage())).toThrow(Formatfehler);
     const f = nimmAn(s, { art: 'vorwissen' }, einschaetzung, q);
     expect(f.auftrag).toEqual({ art: 'weg' });
@@ -42,6 +45,15 @@ describe('Vorwissen', () => {
     const s = nimm(neuerStand('Mein Ziel', 'claude', q), 'vorwissen', vorfrage());
     expect(JSON.stringify(sicht(s))).not.toMatch(/Irrtum|prueft|richtig|Grundlage/);
     expect(sicht(s).vorfrage!.moeglichkeiten).not.toEqual(['Stimmt', 'Falsch A', 'Falsch B']);
+  });
+  it('verlangt zu einer Auswahl eine Begründung, außer die Frage klärt nur das Ziel', () => {
+    const s = nimm(neuerStand('Mein Ziel', 'claude', q), 'vorwissen', vorfrage());
+    expect(sicht(s).vorfrage!.begruenden).toBe(true);
+    for (const grund of [undefined, '  ']) expect(() => tu(s, { art: 'vorwissen', frage: 0, wahl: 0, grund })).toThrow(/warum/);
+    const ziel = vorfrage(); ziel.frage.richtig = null as unknown as number; ziel.frage.moeglichkeiten.forEach((x) => { x.denkfehler = null; });
+    const z = nimm(neuerStand('Mein Ziel', 'claude', q), 'vorwissen', ziel);
+    expect(sicht(z).vorfrage!.begruenden).toBe(false);
+    expect(angaben(tu(z, { art: 'vorwissen', frage: 0, wahl: 0 }), { art: 'vorwissen' }, { bekannt: [], eintraege: [] })).toMatchObject({ verlauf: [{ begruendung: null, richtig: null }] });
   });
   it('rät nicht, welche Möglichkeit richtig ist', () => {
     expect(richtigeStelle(m('a', 'b'), 0)).toBe(0);
@@ -71,13 +83,29 @@ describe('Weg', () => {
 });
 
 describe('Lernen', () => {
-  it('prüft eine Auswahl selbst, ruft nur bei Fehlern auf und zeigt die Lösung erst danach', () => {
+  it('lässt einen Schritt erst sitzen, wenn auch die Begründung trägt', () => {
+    const s = imLernen(), t = antworte(s, 'Stimmt');
+    expect(() => tu(s, { ...t, grund: ' ' } as Tat)).toThrow(/warum/);
+    const f = tue(s, t, q);
+    expect(f.auftrag).toEqual({ art: 'anders' });
+    expect(f.stand.weg[1]!.stand).toBe('offen');
+    // Solange geprüft wird, verrät die App nicht, dass die Auswahl stimmt.
+    expect(sicht(f.stand).runden.s2![0]!.urteil).toBeUndefined();
+    expect(() => tu(f.stand, { art: 'weiter', schritt: 's2' })).toThrow(/inzwischen/);
+    expect(angaben(f.stand, { art: 'anders' }, { bekannt: [], eintraege: [] })).toMatchObject({ antwort: 'Stimmt', auswahl_richtig: true, begruendung: 'Deshalb.', versuch: 1 });
+    const geraten = nimm(f.stand, 'anders', anders());
+    expect(geraten.weg[1]).toMatchObject({ stand: 'offen', nichtSofort: true });
+    expect(sicht(geraten).runden.s2![0]).toMatchObject({ antwort: { grund: 'Deshalb.' }, urteil: { richtig: false, auswahlStimmt: true } });
+    expect(geraten.runden.s2).toHaveLength(2);
+    expect(richtig(geraten).weg[1]).toMatchObject({ stand: 'sitzt', nichtSofort: true });
+  });
+  it('prüft eine Auswahl selbst und zeigt die Lösung erst danach', () => {
     const s = imLernen();
     expect(JSON.stringify(sicht(s))).not.toMatch(/Irrtum|Darum|erwartet/);
-    const gut = tue(s, antworte(s, 'Stimmt'), q);
-    expect(gut.auftrag).toBeUndefined();
-    expect(gut.stand.weg[1]!.stand).toBe('sitzt');
-    expect(sicht(gut.stand).runden.s2![0]!.urteil).toMatchObject({ richtig: true, bestaetigung: 'Darum.', loesung: stelle(s, 'Stimmt') });
+    const gut = richtig(s);
+    expect(gut.weg[1]!.stand).toBe('sitzt');
+    expect(gut.weg[1]!.nichtSofort).toBeUndefined();
+    expect(sicht(gut).runden.s2![0]!.urteil).toMatchObject({ richtig: true, bestaetigung: 'Darum.', loesung: stelle(s, 'Stimmt') });
     const nicht = tue(s, antworte(s, 'Falsch A'), q);
     expect(nicht.auftrag).toEqual({ art: 'anders' });
     expect(nicht.stand.weg[1]).toMatchObject({ stand: 'offen', nichtSofort: true });
@@ -86,7 +114,7 @@ describe('Lernen', () => {
   it('holt den nächsten Schritt erst, wenn die Person weitergeht', () => {
     let s = imLernen();
     expect(() => tu(s, { art: 'weiter', schritt: 's2' })).toThrow(/inzwischen/);
-    s = tu(s, antworte(s, 'Stimmt'));
+    s = richtig(s);
     expect(offene(s)).toEqual([]);
     expect(tue(s, { art: 'weiter', schritt: 's2' }, q)).toMatchObject({ auftrag: { art: 'schritt' }, stand: { jetzt: 's3' } });
     expect(() => tu(tu(s, { art: 'weiter', schritt: 's2' }), { art: 'weiter', schritt: 's2' })).toThrow(/inzwischen/);
@@ -102,6 +130,8 @@ describe('Lernen', () => {
     // „Weiß ich nicht“ und eine falsche Auswahl kann die KI nicht für richtig erklären.
     const w = tu(s, { art: 'antworte', schritt: 's2', runde: 0 });
     expect(() => nimm(w, 'anders', anders({ richtig: true }))).toThrow(Formatfehler);
+    const a = imLernen();
+    expect(() => nimm(tu(a, antworte(a, 'Falsch A')), 'anders', gilt)).toThrow(Formatfehler);
   });
   it('schiebt nach dem dritten Fehlversuch die fehlende Grundlage davor', () => {
     let s = imLernen();
@@ -113,14 +143,45 @@ describe('Lernen', () => {
     expect(() => nimm(s, 'anders', anders())).toThrow(Formatfehler);
     s = nimm(s, 'anders', fehlt);
     expect(s.weg.map((x) => x.id)).toEqual(['s1', 'f1', 's2', 's3']);
+    expect(s.weg[1]).toMatchObject({ geltung: 'faustregel' });
     expect(s.weg[2]!.baut_auf).toEqual(['s1', 'f1']);
     expect(sicht(s).runden.s2!.at(-1)!.fehlt).toEqual({ id: 'f1', name: 'Grundlage' });
     const f = tue(s, { art: 'weiter', schritt: 's2' }, q);
     expect(f).toMatchObject({ auftrag: { art: 'schritt' }, stand: { jetzt: 'f1' } });
     // Danach beginnt der alte Schritt von vorn.
     s = nimm(f.stand, 'schritt', einSchritt());
-    s = tu(tu(s, antworte(s, 'Stimmt')), { art: 'weiter', schritt: 'f1' });
+    s = tu(richtig(s), { art: 'weiter', schritt: 'f1' });
     expect(s).toMatchObject({ jetzt: 's2', runden: { s2: [] } });
+  });
+  it('nennt der KI, womit ein Schritt noch nicht saß, auch nach einem Neubeginn', () => {
+    const frueher = (s: Tutorstand, art: 'schritt' | 'anders') => (angaben(s, { art }, { bekannt: [], eintraege: [] }) as { frueher: object[] }).frueher;
+    let s = imLernen();
+    s = tu(s, antworte(s, 'Falsch A'));
+    // Die gerade beantwortete Runde steht schon in den übrigen Angaben.
+    expect(frueher(s, 'anders')).toEqual([]);
+    s = nimm(s, 'anders', anders());
+    s = tu(s, { art: 'antworte', schritt: 's2', runde: 1 });
+    const erste = { erklaerung: 'So ist das.', frage: 'Welche?', antwort: 'Falsch A', begruendung: 'Deshalb.' }, zweite = { erklaerung: 'Anders gesagt.', frage: 'Und hier?', antwort: 'Weiß ich nicht', begruendung: null };
+    expect(frueher(s, 'anders')).toEqual([erste]);
+    s = tu(nimm(s, 'anders', fehlt), { art: 'weiter', schritt: 's2' });
+    expect([s.jetzt, frueher(s, 'schritt')]).toEqual(['f1', []]);
+    s = nimm(s, 'schritt', einSchritt());
+    s = tu(richtig(s), { art: 'weiter', schritt: 'f1' });
+    expect([s.jetzt, frueher(s, 'schritt')]).toEqual(['s2', [erste, zweite]]);
+    // Neu gezählt wird trotzdem, und mehr als drei Runden gehen nicht mit.
+    s = nimm(s, 'schritt', einSchritt(wahl('Neu?')));
+    s = tu(s, antworte(s, 'Falsch B'));
+    expect(angaben(s, { art: 'anders' }, { bekannt: [], eintraege: [] })).toMatchObject({ versuch: 1, frueher: [erste, zweite] });
+    s = nimm(s, 'anders', anders());
+    s = tu(s, antworte(s, 'Falsch B'));
+    s = nimm(s, 'anders', anders());
+    s = tu(s, antworte(s, 'Falsch B'));
+    expect(frueher(s, 'anders').map((r) => (r as { frage: string }).frage)).toEqual(['Und hier?', 'Neu?', 'Und hier?']);
+  });
+  it('macht mit einem Stand von vor 0.16.0 weiter', () => {
+    const { frueher: _, ...alt } = imLernen();
+    const s = tu(alt, antworte(alt, 'Falsch A'));
+    expect(angaben(s, { art: 'anders' }, { bekannt: [], eintraege: [] })).toMatchObject({ frueher: [] });
   });
   it('lässt den Weg nicht endlos wachsen', () => {
     let s = imLernen();
@@ -141,7 +202,7 @@ describe('Lernen', () => {
     const g = nimmAn(f.stand, f.auftrag!, { antwort: 'Darum.', verraet: false }, q).stand;
     expect({ ...g, zwischen: [] }).toEqual(s);
     // Weiterlernen geht auch, während sie noch offen ist.
-    expect(tu(f.stand, antworte(s, 'Stimmt')).weg[1]!.stand).toBe('sitzt');
+    expect(richtig(f.stand).weg[1]!.stand).toBe('sitzt');
   });
   it('behält den Stand, wenn ein Aufruf scheitert, und wiederholt ihn auf Wunsch', () => {
     const s = tu(imWeg(), { art: 'beginne' }), k = scheitere(s, { art: 'schritt' }, 'Limit');
